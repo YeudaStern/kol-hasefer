@@ -1265,6 +1265,56 @@
                 </div>
               </div>
 
+              <!-- Delivery Options: Email & Direct Download -->
+              <div class="space-y-2.5 pt-1">
+                <div
+                  class="text-xs font-bold text-slate-500 flex items-center gap-1.5"
+                >
+                  <i
+                    data-lucide="send"
+                    class="w-3.5 h-3.5 text-gold-amber"
+                  ></i>
+                  קבלת תוצאת הפענוח (מייל או הורדה ישירה)
+                </div>
+                <div class="space-y-2">
+                  <div class="relative">
+                    <i
+                      data-lucide="mail"
+                      class="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                    ></i>
+                    <input
+                      type="email"
+                      id="ocr-delivery-email"
+                      dir="ltr"
+                      oninput="saveOcrEmailPreference()"
+                      placeholder="name@example.com — אופציונלי לשליחה למייל"
+                      class="w-full pr-9 pl-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-gold focus:bg-white text-xs font-medium text-midnight outline-none transition text-right placeholder:text-slate-400"
+                    />
+                  </div>
+                  <div
+                    class="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200"
+                  >
+                    <label
+                      class="flex items-center gap-2 text-xs font-semibold text-midnight cursor-pointer"
+                    >
+                      <input
+                        type="checkbox"
+                        id="opt-ocr-autodownload"
+                        class="accent-midnight rounded"
+                      />
+                      <span>הורד קובץ אוטומטית בסיום הפענוח</span>
+                    </label>
+                    <select
+                      id="opt-ocr-download-format"
+                      class="text-xs font-bold text-midnight bg-white border border-slate-200 rounded-lg px-2 py-1 outline-none focus:border-gold"
+                    >
+                      <option value="doc">Word (.doc)</option>
+                      <option value="txt">טקסט (.txt)</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
               <!-- Primary OCR CTA -->
               <button
                 id="btn-run-ocr-ai"
@@ -1274,6 +1324,56 @@
                 <i data-lucide="scan-line" class="w-5 h-5 text-gold-light"></i>
                 <span>פענח כתב יד / מסמך עם AI</span>
               </button>
+
+              <!-- Post-Scan Direct Download & Email Quick Actions -->
+              <div
+                id="ocr-result-actions"
+                class="hidden rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-3"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <div
+                    class="flex items-center gap-2 text-xs font-bold text-emerald-800"
+                  >
+                    <i
+                      data-lucide="check-circle-2"
+                      class="w-4 h-4 text-emerald-600"
+                    ></i>
+                    <span>הפענוח הושלם! הורד או שלח למייל:</span>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onclick="exportEditorToWord()"
+                    class="px-3 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm"
+                  >
+                    <i
+                      data-lucide="file-down"
+                      class="w-3.5 h-3.5 text-gold-light"
+                    ></i>
+                    הורד Word
+                  </button>
+                  <button
+                    type="button"
+                    onclick="exportEditorToTxt()"
+                    class="px-3 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-midnight text-xs font-bold transition flex items-center justify-center gap-1.5"
+                  >
+                    <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
+                    הורד TXT
+                  </button>
+                  <button
+                    type="button"
+                    onclick="sendDecodedResultByEmail()"
+                    class="col-span-2 px-3 py-2 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight text-xs font-bold transition flex items-center justify-center gap-1.5"
+                  >
+                    <i
+                      data-lucide="mail"
+                      class="w-3.5 h-3.5 text-gold-amber"
+                    ></i>
+                    <span id="btn-ocr-send-email-label">שלח תוצאה למייל</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             <!-- Shared Animated Progress Indicator -->
@@ -1492,6 +1592,13 @@
                 >
                   <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
                   הורד TXT
+                </button>
+                <button
+                  onclick="sendDecodedResultByEmail()"
+                  class="px-3.5 py-2 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-xs font-bold text-midnight transition flex items-center gap-1.5"
+                >
+                  <i data-lucide="mail" class="w-3.5 h-3.5 text-gold-amber"></i>
+                  שלח למייל
                 </button>
                 <button
                   onclick="exportEditorToWord()"
@@ -2273,10 +2380,12 @@
         BALANCE: "kol_hasefer_v2_balance",
         HISTORY: "kol_hasefer_v2_history",
         KOSHER: "kol_hasefer_v2_kosher",
+        EMAIL: "kol_hasefer_v2_email",
       };
 
       const MAX_AUDIO_BYTES = 7 * 1024 * 1024; // 7MB safe inlineData limit for demo
-      const MAX_IMAGE_BYTES = 7 * 1024 * 1024;
+      const MAX_IMAGE_BYTES = 20 * 1024 * 1024; // 20MB raw photo allowed (auto-compressed client-side)
+      const MAX_PDF_BYTES = 3.2 * 1024 * 1024; // ~3.2MB binary stays safely under Vercel 4.5MB JSON limit
       const MAX_DOC_BYTES = 15 * 1024 * 1024; // 15MB for client-side parsed Word/Excel
 
       // Global App State
@@ -2343,6 +2452,28 @@
 
           const kosher = JSON.parse(localStorage.getItem(STORAGE_KEYS.KOSHER));
           if (kosher && kosher.phone) state.kosherPhone = kosher;
+
+          const savedEmail = localStorage.getItem(STORAGE_KEYS.EMAIL);
+          const emailInput = document.getElementById("ocr-delivery-email");
+          if (savedEmail && emailInput) emailInput.value = savedEmail;
+        } catch (e) {}
+      }
+
+      function saveOcrEmailPreference() {
+        try {
+          const val =
+            document.getElementById("ocr-delivery-email")?.value?.trim() || "";
+          if (val) {
+            localStorage.setItem(STORAGE_KEYS.EMAIL, val);
+          } else {
+            localStorage.removeItem(STORAGE_KEYS.EMAIL);
+          }
+          const lbl = document.getElementById("btn-ocr-send-email-label");
+          if (lbl) {
+            lbl.textContent = val
+              ? `שלח תוצאה ל-${val}`
+              : "שלח תוצאה למייל";
+          }
         } catch (e) {}
       }
 
@@ -2869,6 +3000,65 @@
         if (file) loadOcrImageFile(file);
       }
 
+      function compressImageForOcr(file) {
+        return new Promise((resolve, reject) => {
+          // Keep small images untouched for maximum sharpness
+          if (
+            file.size <= 1.2 * 1024 * 1024 &&
+            (file.type === "image/jpeg" ||
+              file.type === "image/png" ||
+              file.type === "image/webp")
+          ) {
+            blobToBase64(file)
+              .then((base64) =>
+                resolve({ base64, mimeType: file.type || "image/jpeg" }),
+              )
+              .catch(reject);
+            return;
+          }
+
+          const img = new Image();
+          const objectUrl = URL.createObjectURL(file);
+          img.onload = () => {
+            URL.revokeObjectURL(objectUrl);
+            try {
+              const MAX_DIM = 2048;
+              let { width, height } = img;
+              if (width > MAX_DIM || height > MAX_DIM) {
+                const scale = Math.min(MAX_DIM / width, MAX_DIM / height);
+                width = Math.round(width * scale);
+                height = Math.round(height * scale);
+              }
+              const canvas = document.createElement("canvas");
+              canvas.width = width;
+              canvas.height = height;
+              const ctx = canvas.getContext("2d");
+              ctx.fillStyle = "#FFFFFF";
+              ctx.fillRect(0, 0, width, height);
+              ctx.drawImage(img, 0, 0, width, height);
+              const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+              const base64 = dataUrl.split(",")[1];
+              resolve({ base64, mimeType: "image/jpeg" });
+            } catch (e) {
+              blobToBase64(file)
+                .then((base64) =>
+                  resolve({ base64, mimeType: file.type || "image/jpeg" }),
+                )
+                .catch(reject);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(objectUrl);
+            blobToBase64(file)
+              .then((base64) =>
+                resolve({ base64, mimeType: file.type || "image/jpeg" }),
+              )
+              .catch(reject);
+          };
+          img.src = objectUrl;
+        });
+      }
+
       async function loadOcrImageFile(file) {
         const kind = detectOcrFileType(file);
         if (!kind) {
@@ -2879,22 +3069,23 @@
           return;
         }
 
+        document.getElementById("ocr-result-actions")?.classList.add("hidden");
+
         if (kind === "image") {
           if (file.size > MAX_IMAGE_BYTES) {
-            showToast("התמונה גדולה מדי (עד 7MB). נסה תמונה קלה יותר.", "error");
+            showToast("התמונה גדולה מדי (עד 20MB). נסה תמונה קלה יותר.", "error");
             return;
           }
-          const base64 = await blobToBase64(file);
-          const mime = file.type || "image/jpeg";
-          setOcrPreview(base64, mime, file.name);
+          const { base64, mimeType } = await compressImageForOcr(file);
+          setOcrPreview(base64, mimeType, file.name);
           showToast('התמונה נטענה! לחץ על "פענח כתב יד / מסמך עם AI"', "success");
           return;
         }
 
         if (kind === "pdf") {
-          if (file.size > MAX_IMAGE_BYTES) {
+          if (file.size > MAX_PDF_BYTES) {
             showToast(
-              "קובץ ה-PDF גדול מדי (עד 7MB). נסה קובץ קטן יותר.",
+              "קובץ ה-PDF גדול מדי (עד 3.2MB). נסה לדחוס או לפצל את ה-PDF.",
               "error",
             );
             return;
@@ -3175,6 +3366,7 @@
         document.getElementById("ocr-preview-img").src = "";
         document.getElementById("ocr-preview-doc").classList.add("hidden");
         document.getElementById("ocr-preview-card").classList.add("hidden");
+        document.getElementById("ocr-result-actions")?.classList.add("hidden");
       }
 
       // Generate a realistic Hebrew Torah handwritten-style note on HTML5 Canvas for instant testing
@@ -3377,7 +3569,37 @@ ${commonRules}`;
           persistState();
           updateBalanceUI();
 
+          // Reveal quick post-scan download & email actions
+          const resultActions = document.getElementById("ocr-result-actions");
+          if (resultActions) {
+            resultActions.classList.remove("hidden");
+            saveOcrEmailPreference();
+            if (window.lucide) lucide.createIcons();
+          }
+
           showToast(lbl.successMsg, "success");
+
+          // Auto-download file if enabled
+          const autoDownload = document.getElementById(
+            "opt-ocr-autodownload",
+          )?.checked;
+          if (autoDownload) {
+            const fmt =
+              document.getElementById("opt-ocr-download-format")?.value ||
+              "doc";
+            if (fmt === "txt") {
+              exportEditorToTxt();
+            } else {
+              exportEditorToWord();
+            }
+          }
+
+          // Auto-send to email if user entered an email address
+          const deliveryEmail =
+            document.getElementById("ocr-delivery-email")?.value?.trim() || "";
+          if (deliveryEmail) {
+            await sendDecodedResultByEmail({ auto: true });
+          }
         } catch (err) {
           showToast(`שגיאה בפענוח: ${err.message}`, "error");
         } finally {
@@ -3385,6 +3607,79 @@ ${commonRules}`;
           btn.disabled = false;
           btn.classList.remove("opacity-60", "cursor-not-allowed");
         }
+      }
+
+      async function sendDecodedResultByEmail({ auto = false } = {}) {
+        const text = document.getElementById("torah-editor").innerText.trim();
+        if (!text) {
+          if (!auto) showToast("אין טקסט מפוענח לשליחה במייל", "error");
+          return;
+        }
+        const title =
+          document.getElementById("editor-doc-title").value.trim() ||
+          "תוצאת פענוח — קול הספר AI";
+
+        const emailInput = document.getElementById("ocr-delivery-email");
+        const email = emailInput?.value?.trim() || "";
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+        if (!email || !emailRegex.test(email)) {
+          if (!auto) {
+            showToast("אנא הזן כתובת מייל תקינה בשדה המייל", "error");
+            switchStudioTab("ocr");
+            emailInput?.focus();
+          } else if (email) {
+            showToast("כתובת המייל שהוזנה אינה תקינה — לא נשלח מייל", "error");
+          }
+          return;
+        }
+
+        try {
+          const res = await fetch("/api/send-email", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              to: email,
+              subject: `${title} — קול הספר AI`,
+              text,
+            }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.sent) {
+            showToast(`תוצאת הפענוח נשלחה בהצלחה ל-${email}!`, "success");
+            return;
+          }
+        } catch (e) {
+          // Fallback to mail client below
+        }
+
+        // Fallback when server email provider (RESEND_API_KEY) is not configured:
+        // Open Gmail / mailto pre-filled with the decoded text
+        const subject = `${title} — קול הספר AI`;
+        const maxUrlBody = 1800;
+        let body = text;
+        let truncated = false;
+        if (body.length > maxUrlBody) {
+          body =
+            body.slice(0, maxUrlBody) +
+            "\n\n[הטקסט המלא הועתק ללוח — הדבק כאן (Ctrl+V)]";
+          truncated = true;
+          try {
+            await navigator.clipboard?.writeText(text);
+          } catch (e) {}
+        }
+
+        const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        const win = window.open(gmailUrl, "_blank", "noopener,noreferrer");
+        if (!win) {
+          window.location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+        }
+        showToast(
+          truncated
+            ? `נפתח מייל ל-${email} (הטקסט המלא הועתק גם ללוח)`
+            : `נפתח חלון שליחת מייל ל-${email} עם תוצאת הפענוח!`,
+          "info",
+        );
       }
 
       function showProgress(visible, title = "", step = "", pct = 0) {
