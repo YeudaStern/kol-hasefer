@@ -19,6 +19,10 @@
     <!-- Lucide Icons CDN -->
     <script src="https://unpkg.com/lucide@latest"></script>
 
+    <!-- Document Parsers: Mammoth (Word .docx) & SheetJS (Excel .xlsx/.xls/.csv) -->
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
     <!-- Tailwind Custom Design Tokens -->
     <script>
       tailwind.config = {
@@ -1099,7 +1103,7 @@
                 <input
                   type="file"
                   id="ocr-file-input"
-                  accept="image/jpeg,image/png,image/webp,image/*"
+                  accept="image/jpeg,image/png,image/webp,image/*,.pdf,application/pdf,.doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.xls,.xlsx,.csv,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
                   class="hidden"
                   onchange="handleOcrImageInput(event)"
                 />
@@ -1114,13 +1118,13 @@
                 <div
                   class="w-11 h-11 rounded-xl bg-white border border-slate-200 text-gold-amber mx-auto flex items-center justify-center mb-3 shadow-sm"
                 >
-                  <i data-lucide="image-plus" class="w-5 h-5"></i>
+                  <i data-lucide="file-up" class="w-5 h-5"></i>
                 </div>
                 <div class="text-sm font-bold text-midnight">
-                  העלה תמונת כתב יד או דף סרוק
+                  העלה תמונת כתב יד, PDF, Word או Excel
                 </div>
                 <div class="text-xs text-slate-500 mt-1">
-                  JPG, PNG, WEBP • חידושי תורה, מחברות או דפוס ישן
+                  JPG, PNG, WEBP, PDF, DOC/DOCX, XLS/XLSX • חידושי תורה, מחברות ומסמכים
                 </div>
                 <div
                   class="mt-3 flex items-center justify-center gap-2"
@@ -1178,6 +1182,37 @@
                     alt="תצוגה מקדימה של כתב יד"
                     class="max-h-56 rounded-xl shadow-sm object-contain border border-slate-200 bg-white"
                   />
+                  <div
+                    id="ocr-preview-doc"
+                    class="hidden w-full rounded-xl bg-white border border-slate-200 p-4 shadow-sm space-y-3"
+                  >
+                    <div class="flex items-center gap-3">
+                      <div
+                        id="ocr-doc-icon-wrap"
+                        class="w-11 h-11 rounded-xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center shrink-0"
+                      >
+                        <i data-lucide="file-text" class="w-5 h-5"></i>
+                      </div>
+                      <div class="min-w-0 flex-1 text-right">
+                        <div
+                          id="ocr-doc-badge"
+                          class="text-xs font-bold text-midnight"
+                        >
+                          מסמך PDF
+                        </div>
+                        <div
+                          id="ocr-doc-meta"
+                          class="text-[11px] text-slate-500 mt-0.5 truncate"
+                        >
+                          מוכן לפענוח באמצעות AI
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      id="ocr-doc-snippet"
+                      class="hidden text-xs text-slate-600 bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 max-h-28 overflow-y-auto whitespace-pre-wrap text-right font-torah leading-relaxed"
+                    ></div>
+                  </div>
                 </div>
               </div>
 
@@ -1237,7 +1272,7 @@
                 class="w-full py-3.5 rounded-2xl bg-gradient-to-l from-midnight to-midnight-700 hover:opacity-95 text-white font-bold text-sm sm:text-base shadow-elevated transition flex items-center justify-center gap-2"
               >
                 <i data-lucide="scan-line" class="w-5 h-5 text-gold-light"></i>
-                <span>פענח כתב יד עם AI</span>
+                <span>פענח כתב יד / מסמך עם AI</span>
               </button>
             </div>
 
@@ -2242,6 +2277,7 @@
 
       const MAX_AUDIO_BYTES = 7 * 1024 * 1024; // 7MB safe inlineData limit for demo
       const MAX_IMAGE_BYTES = 7 * 1024 * 1024;
+      const MAX_DOC_BYTES = 15 * 1024 * 1024; // 15MB for client-side parsed Word/Excel
 
       // Global App State
       const state = {
@@ -2259,9 +2295,12 @@
         recordedChunks: [],
         recSeconds: 0,
         recTimerId: null,
-        // OCR state
+        // OCR state (Images, PDF, Word, Excel)
+        ocrMode: "image", // "image" | "pdf" | "word" | "excel"
         ocrBase64: null,
         ocrMimeType: "image/png",
+        ocrExtractedText: "",
+        ocrEmbeddedImages: [],
         ocrFileName: "",
         // Editor & Modal state
         editorFontSize: 19,
@@ -2443,6 +2482,11 @@
               return text;
             }
 
+            if (response.status === 413) {
+              throw new Error(
+                "הקובץ גדול מדי לשליחה לשרת. נסה קובץ קטן יותר (מומלץ עד 3MB).",
+              );
+            }
             if (response.status === 429 || response.status >= 500) {
               lastError = new Error(`שגיאת שרת זמנית (${response.status})`);
               if (attempt < delays.length) {
@@ -2744,38 +2788,392 @@
         );
       }
 
-      // ==================== HANDWRITING OCR (REAL GEMINI VISION) ====================
+      // ==================== HANDWRITING OCR & DOCUMENT SCAN (IMAGES, PDF, WORD, EXCEL) ====================
+      function formatFileSize(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+      }
+
+      function detectOcrFileType(file) {
+        const name = (file.name || "").toLowerCase();
+        const type = (file.type || "").toLowerCase();
+        if (name.endsWith(".pdf") || type === "application/pdf") return "pdf";
+        if (
+          name.endsWith(".docx") ||
+          type ===
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        ) {
+          return "docx";
+        }
+        if (name.endsWith(".doc") || type === "application/msword") {
+          return "doc";
+        }
+        if (
+          name.endsWith(".xlsx") ||
+          name.endsWith(".xls") ||
+          name.endsWith(".csv") ||
+          type ===
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" ||
+          type === "application/vnd.ms-excel" ||
+          type === "text/csv"
+        ) {
+          return "excel";
+        }
+        if (
+          type.startsWith("image/") ||
+          /\.(jpe?g|png|webp|gif|bmp|heic|heif)$/i.test(name)
+        ) {
+          return "image";
+        }
+        return null;
+      }
+
+      function isZipBuffer(arrayBuffer) {
+        const bytes = new Uint8Array(arrayBuffer.slice(0, 4));
+        return bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
+      }
+
+      function extractTextFromLegacyDocBuffer(arrayBuffer) {
+        const textUtf8 = new TextDecoder("utf-8", { fatal: false }).decode(
+          arrayBuffer,
+        );
+        const trimmed = textUtf8.trimStart();
+        if (
+          trimmed.startsWith("<html") ||
+          trimmed.startsWith("<!DOCTYPE") ||
+          trimmed.startsWith("<!doctype") ||
+          trimmed.startsWith("<?xml") ||
+          /<body[\s>]/i.test(textUtf8)
+        ) {
+          const doc = new DOMParser().parseFromString(textUtf8, "text/html");
+          doc
+            .querySelectorAll("script, style, head")
+            .forEach((el) => el.remove());
+          return (doc.body?.textContent || "").replace(/\s+\n/g, "\n").trim();
+        }
+        if (trimmed.startsWith("{\\rtf")) {
+          return textUtf8
+            .replace(/\\par[d]?/g, "\n")
+            .replace(/\\'([0-9a-fA-F]{2})/g, "")
+            .replace(/\\[a-z]+-?\d* ?/g, "")
+            .replace(/[{}]/g, "")
+            .replace(/\n{3,}/g, "\n\n")
+            .trim();
+        }
+        return null;
+      }
+
       function handleOcrImageInput(event) {
         const file = event.target.files?.[0];
         if (file) loadOcrImageFile(file);
       }
 
       async function loadOcrImageFile(file) {
-        if (file.size > MAX_IMAGE_BYTES) {
-          showToast("התמונה גדולה מדי (עד 7MB). נסה תמונה קלה יותר.", "error");
+        const kind = detectOcrFileType(file);
+        if (!kind) {
+          showToast(
+            "פורמט קובץ לא נתמך. ניתן להעלות תמונה, PDF, Word (DOC/DOCX) או Excel (XLS/XLSX/CSV).",
+            "error",
+          );
           return;
         }
-        const base64 = await blobToBase64(file);
-        const mime = file.type || "image/jpeg";
-        setOcrPreview(base64, mime, file.name);
-        showToast('התמונה נטענה! לחץ על "פענח כתב יד עם AI"', "success");
+
+        if (kind === "image") {
+          if (file.size > MAX_IMAGE_BYTES) {
+            showToast("התמונה גדולה מדי (עד 7MB). נסה תמונה קלה יותר.", "error");
+            return;
+          }
+          const base64 = await blobToBase64(file);
+          const mime = file.type || "image/jpeg";
+          setOcrPreview(base64, mime, file.name);
+          showToast('התמונה נטענה! לחץ על "פענח כתב יד / מסמך עם AI"', "success");
+          return;
+        }
+
+        if (kind === "pdf") {
+          if (file.size > MAX_IMAGE_BYTES) {
+            showToast(
+              "קובץ ה-PDF גדול מדי (עד 7MB). נסה קובץ קטן יותר.",
+              "error",
+            );
+            return;
+          }
+          const base64 = await blobToBase64(file);
+          setOcrDocumentPreview({
+            mode: "pdf",
+            fileName: file.name,
+            base64,
+            mimeType: "application/pdf",
+            badge: "מסמך PDF",
+            meta: `${formatFileSize(file.size)} • מוכן לפענוח ישיר (כולל כתב יד סרוק)`,
+            snippet: "",
+          });
+          showToast(
+            'קובץ ה-PDF נטען! לחץ על "פענח כתב יד / מסמך עם AI"',
+            "success",
+          );
+          return;
+        }
+
+        if (kind === "docx" || kind === "doc") {
+          if (file.size > MAX_DOC_BYTES) {
+            showToast(
+              "קובץ ה-Word גדול מדי (עד 15MB). נסה קובץ קטן יותר.",
+              "error",
+            );
+            return;
+          }
+          try {
+            const arrayBuffer = await file.arrayBuffer();
+            let extractedText = "";
+            const embeddedImages = [];
+
+            if (kind === "docx" || isZipBuffer(arrayBuffer)) {
+              if (!window.mammoth) {
+                throw new Error(
+                  "ספריית קריאת Word לא נטענה. רענן את הדף ונסה שוב.",
+                );
+              }
+              const rawRes = await window.mammoth.extractRawText({
+                arrayBuffer,
+              });
+              extractedText = (rawRes.value || "").trim();
+
+              // Also extract embedded images (e.g., pasted handwriting scans inside Word)
+              let totalImgBytes = 0;
+              await window.mammoth
+                .convertToHtml(
+                  { arrayBuffer },
+                  {
+                    convertImage: window.mammoth.images.imgElement(
+                      async (image) => {
+                        const contentType = image.contentType || "image/png";
+                        if (
+                          embeddedImages.length < 4 &&
+                          contentType.startsWith("image/")
+                        ) {
+                          const b64 = await image.read("base64");
+                          const approxBytes = Math.ceil((b64.length * 3) / 4);
+                          if (
+                            approxBytes <= 1.5 * 1024 * 1024 &&
+                            totalImgBytes + approxBytes <= 2.5 * 1024 * 1024
+                          ) {
+                            totalImgBytes += approxBytes;
+                            embeddedImages.push({
+                              mimeType: contentType,
+                              data: b64,
+                            });
+                          }
+                        }
+                        return { src: "" };
+                      },
+                    ),
+                  },
+                )
+                .catch(() => {});
+            } else {
+              const legacyText = extractTextFromLegacyDocBuffer(arrayBuffer);
+              if (legacyText === null) {
+                showToast(
+                  "קובץ .doc בפורמט ישן (Word 97-2003) אינו נתמך בדפדפן. שמור אותו כ-DOCX או PDF והעלה שוב.",
+                  "error",
+                );
+                return;
+              }
+              extractedText = legacyText;
+            }
+
+            if (!extractedText && embeddedImages.length === 0) {
+              showToast(
+                "מסמך ה-Word ריק או שלא נמצא בו תוכן לקריאה.",
+                "error",
+              );
+              return;
+            }
+
+            const wordCount = extractedText
+              ? extractedText.split(/\s+/).filter(Boolean).length
+              : 0;
+            const metaParts = [formatFileSize(file.size)];
+            if (wordCount > 0) metaParts.push(`${wordCount} מילים`);
+            if (embeddedImages.length > 0)
+              metaParts.push(`${embeddedImages.length} תמונות מוטמעות`);
+
+            setOcrDocumentPreview({
+              mode: "word",
+              fileName: file.name,
+              extractedText: extractedText.slice(0, 120000),
+              embeddedImages,
+              badge: "מסמך Word",
+              meta: metaParts.join(" • "),
+              snippet: extractedText.slice(0, 400),
+            });
+            showToast(
+              'מסמך ה-Word נטען! לחץ על "פענח כתב יד / מסמך עם AI"',
+              "success",
+            );
+          } catch (err) {
+            showToast(`שגיאה בקריאת קובץ Word: ${err.message}`, "error");
+          }
+          return;
+        }
+
+        if (kind === "excel") {
+          if (file.size > MAX_DOC_BYTES) {
+            showToast(
+              "קובץ ה-Excel גדול מדי (עד 15MB). נסה קובץ קטן יותר.",
+              "error",
+            );
+            return;
+          }
+          try {
+            if (!window.XLSX) {
+              throw new Error(
+                "ספריית קריאת Excel לא נטענה. רענן את הדף ונסה שוב.",
+              );
+            }
+            const arrayBuffer = await file.arrayBuffer();
+            const workbook = window.XLSX.read(arrayBuffer, { type: "array" });
+            const sheetSections = [];
+            let totalRows = 0;
+
+            workbook.SheetNames.forEach((sheetName) => {
+              const sheet = workbook.Sheets[sheetName];
+              const rows = window.XLSX.utils.sheet_to_json(sheet, {
+                header: 1,
+                defval: "",
+              });
+              const nonEmptyRows = rows
+                .map((row) =>
+                  row.map((cell) => String(cell ?? "").trim()),
+                )
+                .filter((row) => row.some((cell) => cell !== ""));
+              if (nonEmptyRows.length > 0) {
+                totalRows += nonEmptyRows.length;
+                const formattedRows = nonEmptyRows
+                  .map((row) => row.join(" | "))
+                  .join("\n");
+                sheetSections.push(
+                  `--- גיליון: ${sheetName} ---\n${formattedRows}`,
+                );
+              }
+            });
+
+            const extractedText = sheetSections.join("\n\n").trim();
+            if (!extractedText) {
+              showToast("קובץ ה-Excel ריק ולא נמצאו בו נתונים.", "error");
+              return;
+            }
+
+            setOcrDocumentPreview({
+              mode: "excel",
+              fileName: file.name,
+              extractedText: extractedText.slice(0, 120000),
+              badge: "גיליון Excel",
+              meta: `${formatFileSize(file.size)} • ${workbook.SheetNames.length} גיליונות • ${totalRows} שורות`,
+              snippet: extractedText.slice(0, 400),
+            });
+            showToast(
+              'קובץ ה-Excel נטען! לחץ על "פענח כתב יד / מסמך עם AI"',
+              "success",
+            );
+          } catch (err) {
+            showToast(`שגיאה בקריאת קובץ Excel: ${err.message}`, "error");
+          }
+        }
       }
 
       function setOcrPreview(base64, mimeType, fileName) {
+        state.ocrMode = "image";
         state.ocrBase64 = base64;
         state.ocrMimeType = mimeType;
+        state.ocrExtractedText = "";
+        state.ocrEmbeddedImages = [];
         state.ocrFileName = fileName;
         document.getElementById("ocr-file-name").textContent = fileName;
-        document.getElementById("ocr-preview-img").src =
-          `data:${mimeType};base64,${base64}`;
+        const imgEl = document.getElementById("ocr-preview-img");
+        const docEl = document.getElementById("ocr-preview-doc");
+        imgEl.src = `data:${mimeType};base64,${base64}`;
+        imgEl.classList.remove("hidden");
+        docEl.classList.add("hidden");
         document.getElementById("ocr-preview-card").classList.remove("hidden");
       }
 
+      function setOcrDocumentPreview({
+        mode,
+        fileName,
+        base64 = null,
+        mimeType = "",
+        extractedText = "",
+        embeddedImages = [],
+        badge = "",
+        meta = "",
+        snippet = "",
+      }) {
+        state.ocrMode = mode;
+        state.ocrBase64 = base64;
+        state.ocrMimeType = mimeType;
+        state.ocrExtractedText = extractedText;
+        state.ocrEmbeddedImages = embeddedImages;
+        state.ocrFileName = fileName;
+
+        document.getElementById("ocr-file-name").textContent = fileName;
+        const imgEl = document.getElementById("ocr-preview-img");
+        const docEl = document.getElementById("ocr-preview-doc");
+        const iconWrap = document.getElementById("ocr-doc-icon-wrap");
+        const badgeEl = document.getElementById("ocr-doc-badge");
+        const metaEl = document.getElementById("ocr-doc-meta");
+        const snippetEl = document.getElementById("ocr-doc-snippet");
+
+        imgEl.classList.add("hidden");
+        imgEl.src = "";
+        docEl.classList.remove("hidden");
+
+        const styles = {
+          pdf: {
+            cls: "w-11 h-11 rounded-xl bg-red-50 text-red-600 border border-red-200 flex items-center justify-center shrink-0",
+            icon: "file-text",
+          },
+          word: {
+            cls: "w-11 h-11 rounded-xl bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0",
+            icon: "file-type",
+          },
+          excel: {
+            cls: "w-11 h-11 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-200 flex items-center justify-center shrink-0",
+            icon: "file-spreadsheet",
+          },
+        };
+        const st = styles[mode] || styles.pdf;
+        iconWrap.className = st.cls;
+        iconWrap.innerHTML = `<i data-lucide="${st.icon}" class="w-5 h-5"></i>`;
+
+        badgeEl.textContent = badge;
+        metaEl.textContent = meta;
+
+        if (snippet) {
+          snippetEl.textContent =
+            snippet.length >= 400 ? `${snippet}...` : snippet;
+          snippetEl.classList.remove("hidden");
+        } else {
+          snippetEl.textContent = "";
+          snippetEl.classList.add("hidden");
+        }
+
+        document.getElementById("ocr-preview-card").classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      }
+
       function clearOcrSelection() {
+        state.ocrMode = "image";
         state.ocrBase64 = null;
+        state.ocrExtractedText = "";
+        state.ocrEmbeddedImages = [];
         state.ocrFileName = "";
         document.getElementById("ocr-file-input").value = "";
         document.getElementById("ocr-camera-input").value = "";
+        document.getElementById("ocr-preview-img").src = "";
+        document.getElementById("ocr-preview-doc").classList.add("hidden");
         document.getElementById("ocr-preview-card").classList.add("hidden");
       }
 
@@ -2841,11 +3239,16 @@
         );
       }
 
-      // --- REAL Gemini Vision Handwriting OCR ---
+      // --- REAL Gemini Vision Handwriting OCR & Document Processing ---
       async function runRealHandwritingOcr() {
-        if (!state.ocrBase64) {
+        const hasInput = Boolean(
+          state.ocrBase64 ||
+            state.ocrExtractedText ||
+            (state.ocrEmbeddedImages && state.ocrEmbeddedImages.length > 0),
+        );
+        if (!hasInput) {
           showToast(
-            'אנא העלה תמונת כתב יד או לחץ על "טען כתב יד לדוגמה"',
+            'אנא העלה תמונה, PDF, Word או Excel, או לחץ על "טען כתב יד לדוגמה"',
             "error",
           );
           return;
@@ -2858,42 +3261,107 @@
           return;
         }
 
+        const mode = state.ocrMode || "image";
+        const progressLabels = {
+          image: {
+            title: "מפענח כתב יד באמצעות Gemini Vision...",
+            step: "קורא את הכתב ומזהה מונחים תורניים...",
+            historyType: "פענוח כתב יד",
+            successMsg: "כתב היד פוענח בהצלחה!",
+          },
+          pdf: {
+            title: "מפענח מסמך PDF באמצעות Gemini AI...",
+            step: "סורק עמודים, כתב יד ומונחים תורניים...",
+            historyType: "פענוח PDF",
+            successMsg: "מסמך ה-PDF פוענח בהצלחה!",
+          },
+          word: {
+            title: "מעבד מסמך Word באמצעות Gemini AI...",
+            step: "מסדר את הטקסט, פותח ראשי תיבות ומפסק...",
+            historyType: "עיבוד Word",
+            successMsg: "מסמך ה-Word עובד בהצלחה!",
+          },
+          excel: {
+            title: "מעבד גיליון Excel באמצעות Gemini AI...",
+            step: "ממיר ומארגן את הנתונים לטקסט מסודר...",
+            historyType: "עיבוד Excel",
+            successMsg: "קובץ ה-Excel עובד בהצלחה!",
+          },
+        };
+        const lbl = progressLabels[mode] || progressLabels.image;
+
         const btn = document.getElementById("btn-run-ocr-ai");
         btn.disabled = true;
         btn.classList.add("opacity-60", "cursor-not-allowed");
-        showProgress(
-          true,
-          "מפענח כתב יד באמצעות Gemini Vision...",
-          "קורא את הכתב ומזהה מונחים תורניים...",
-          45,
-        );
+        showProgress(true, lbl.title, lbl.step, 45);
 
         try {
           const expandAbbr = document.getElementById("opt-ocr-abbr").checked;
           const fixTypos = document.getElementById("opt-ocr-typos").checked;
           const rashiScript = document.getElementById("opt-ocr-rashi").checked;
 
-          const prompt = `אתה מומחה בפענוח כתבי יד בעברית, כתבי קודש, חידושי תורה ודפוסים ישנים (OCR תורני).
-אנא פענח במדויק את כל הטקסט המופיע בתמונה המצורפת.
-הנחיות:
+          const commonRules = `הנחיות:
 - ${expandAbbr ? 'פתח ראשי תיבות תורניים נפוצים בסוגריים או באופן שוטף (כגון ה"ז -> הרי זה, קיי"ל -> קיימא לן, וכ"פ -> וכן פסק, עכ"ל -> עד כאן לשונו).' : "שמור על ראשי התיבות כפי שנכתבו במקור."}
 - ${fixTypos ? "תקן שגיאות קולמוס קלות ופסק את המשפטים לקריאה נוחה." : "העתק במדויק מילה במילה."}
 - ${rashiScript ? 'שים לב לאותיות כתב רש"י או דפוס עתיק.' : ""}
-- החזר אך ורק את הטקסט המפוענח בעברית, ללא הקדמות או הערות משלך.`;
+- החזר אך ורק את הטקסט המפוענח והמסודר בעברית, ללא הקדמות או הערות משלך.`;
+
+          const parts = [];
+
+          if (mode === "image" || mode === "pdf") {
+            const sourceDesc =
+              mode === "pdf"
+                ? "במסמך ה-PDF המצורף (כולל דפים סרוקים, כתב יד או טקסט מודפס, לפי סדר העמודים)"
+                : "בתמונה המצורפת";
+            const prompt = `אתה מומחה בפענוח כתבי יד בעברית, כתבי קודש, חידושי תורה ודפוסים ישנים (OCR תורני).
+אנא פענח במדויק את כל הטקסט המופיע ${sourceDesc}.
+${commonRules}`;
+            parts.push({ text: prompt });
+            parts.push({
+              inlineData: {
+                mimeType: state.ocrMimeType,
+                data: state.ocrBase64,
+              },
+            });
+          } else if (mode === "word") {
+            const hasImages =
+              state.ocrEmbeddedImages && state.ocrEmbeddedImages.length > 0;
+            const prompt = `אתה עורך תורני מומחה ומומחה בפענוח כתבי יד בעברית.
+מצורף תוכן מתוך מסמך Word${hasImages ? " (כולל תמונות מוטמעות במסמך שיש לפענח את הכתוב בהן)" : ""}.
+אנא עבד, נקה וסדר את כל התוכן לטקסט עברי רציף, מדויק וקריא.
+${commonRules}`;
+            parts.push({ text: prompt });
+            if (state.ocrExtractedText) {
+              parts.push({
+                text: `תוכן הטקסט שחולץ ממסמך ה-Word:\n${state.ocrExtractedText}`,
+              });
+            }
+            if (hasImages) {
+              state.ocrEmbeddedImages.forEach((img) => {
+                parts.push({
+                  inlineData: {
+                    mimeType: img.mimeType,
+                    data: img.data,
+                  },
+                });
+              });
+            }
+          } else if (mode === "excel") {
+            const prompt = `אתה עורך תורני ומומחה בארגון נתונים וטקסטים בעברית.
+מצורפים נתונים שחולצו מגיליון Excel.
+אנא ארגן ועבד את כל הנתונים לטקסט עברי ברור ומסודר לפי הגיליונות והשורות (שמור על כל המידע המופיע בטבלאות).
+${commonRules}`;
+            parts.push({ text: prompt });
+            parts.push({
+              text: `נתוני גיליון ה-Excel:\n${state.ocrExtractedText}`,
+            });
+          }
 
           const payload = {
             contents: [
               {
                 role: "user",
-                parts: [
-                  { text: prompt },
-                  {
-                    inlineData: {
-                      mimeType: state.ocrMimeType,
-                      data: state.ocrBase64,
-                    },
-                  },
-                ],
+                parts,
               },
             ],
           };
@@ -2903,13 +3371,13 @@
 
           if (state.pages < 9000) state.pages = Math.max(0, state.pages - 1);
           const docTitle =
-            state.ocrFileName.replace(/\.[^/.]+$/, "") || "פענוח כתב יד";
+            state.ocrFileName.replace(/\.[^/.]+$/, "") || lbl.historyType;
           setEditorContent(docTitle, extractedText);
-          addToHistory(docTitle, extractedText, "פענוח כתב יד");
+          addToHistory(docTitle, extractedText, lbl.historyType);
           persistState();
           updateBalanceUI();
 
-          showToast("כתב היד פוענח בהצלחה!", "success");
+          showToast(lbl.successMsg, "success");
         } catch (err) {
           showToast(`שגיאה בפענוח: ${err.message}`, "error");
         } finally {
