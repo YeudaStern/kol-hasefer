@@ -163,7 +163,27 @@ function renderParagraphs(text) {
     .join('\n');
 }
 
+const IMAGE_SIZE_PCT = {
+  small: 38,
+  medium: 62,
+  large: 85,
+  full: 100,
+};
+
 function renderSectionBlock(sec) {
+  // Standalone Draggable Image Block
+  if (sec.type === 'image' && sec.imageDataUrl) {
+    const pct = IMAGE_SIZE_PCT[sec.imageSize] || 62;
+    const align = sec.imageAlign || 'center';
+    const justify = align === 'right' ? 'flex-start' : align === 'left' ? 'flex-end' : 'center';
+    return `
+      <figure class="img-block" style="display:flex; flex-direction:column; align-items:${justify}; margin: 0 0 12px 0; break-inside: avoid;">
+        <img src="${sec.imageDataUrl}" alt="${escapeHtml(sec.title || 'תמונה בעלון')}" style="width:${pct}%; max-height: 110mm; object-fit: contain; border-radius: 10px; border: 1.5px solid #cbd5e1;" />
+        ${sec.title ? `<figcaption class="img-caption">${escapeHtml(sec.title)}</figcaption>` : ''}
+      </figure>
+    `;
+  }
+
   const layout = sec.layoutStyle || 'two-col';
   const isBoxed = layout === 'boxed';
   const isTwoCol = layout === 'two-col';
@@ -179,11 +199,78 @@ function renderSectionBlock(sec) {
   `;
 }
 
-export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview = false }) {
+/**
+ * Generates rich, realistic Hebrew Torah sample sections for Inspiration Showcase previews
+ * so users can flip through every page of a template and see how a full newsletter looks.
+ */
+export function buildInspirationSampleSections(preset, parasha = 'פרשת השבוע') {
+  const pageCount = Math.max(1, Math.min(6, Number(preset?.pageCount) || 4));
+  const pool = [
+    {
+      id: 'main_parasha',
+      tag: 'מאמר השבוע',
+      title: `האור הפנימי שב${parasha}`,
+      layoutStyle: 'two-col',
+      content: `בס"ד. בכל שבוע ושבוע טמון בפרשת השבוע כוח מיוחד המאיר את דרכו של האדם בעבודת ה׳ ובחיי היומיום. חז"ל מלמדים אותנו כי התורה אינה רק סיפור דברים מהעבר, אלא הוראה חיה לכל דור ולכל יהודי.\n\nכאשר אנו מתבוננים לעומק בדברי רש"י והרמב"ן על ${parasha}, אנו מגלים יסוד מרכזי: הצלחתו של אדם אינה נמדדת בגודל הרעש החיצוני אלא בעקביות, במסירות ובלב הטהור שהוא משקיע במעשים הקטנים.\n\nגם בבית המדרש וגם בתוך הבית פנימה, הארת פנים ומילה טובה של חיזוק מסוגלות להפוך שבוע שגרתי לשבוע של התעלות רוחנית אמיתית.`,
+    },
+    {
+      id: 'halacha',
+      tag: 'הלכה למעשה',
+      title: 'הלכות שבת: טלטול מוקצה לצורך גופו ומקומו',
+      layoutStyle: 'two-col',
+      content: `רבים שואלים כיצד לנהוג כאשר חפץ המוגדר כ"כלי שמלאכתו לאיסור" (כגון עט, פטיש או מפתח של רכב) נשאר מונח על שולחן השבת או על כיסא שרוצים לשבת עליו.\n\nפסק מרן בשולחן ערוך (אורח חיים סימן ש"ח סעיף ג׳) כי כלי שמלאכתו לאיסור מותר לטלטלו לצורך גופו או לצורך מקומו. כלומר, מותר להזיז את הכלי כדי לפנות את המקום לישיבה או לסעודה.\n\nאולם יש לשים לב (משנה ברורה שם) שאם מדובר בחפץ שהוא "מוקצה מחמת חסרון כיס", שמקפידים עליו מאוד שלא יינזק, אסור לטלטלו אפילו לצורך גופו ומקומו.`,
+    },
+    {
+      id: 'story',
+      tag: 'סיפור לשבת',
+      title: 'הכוח של מילה אחת טובה בערב שבת',
+      layoutStyle: 'two-col',
+      content: `מעשה באחד מגדולי הדור שהיה עובר בכל ערב שבת בשוק ומקדים שלום בחיוך רחב לכל בעל מלאכה ולכל ילד שפגש בדרכו.\n\nפעם שאלו אחד מתלמידיו: רבי, הרי זמנו של הרב יקר כל כך בהכנות לשבת קודש, מדוע מתעכב הרב לשוחח דקה ארוכה עם כל עובר ושב?\n\nהשיב לו הרב בחיוך: דע לך, לפעמים אדם עבר שבוע קשה ומלא טרדות, והחיוך הקטן הזה בערב שבת מכניס לו את השבת בשמחה לכל המשפחה. זו ההכנה הגדולה ביותר לשבת!`,
+    },
+    {
+      id: 'vort_table',
+      tag: 'פנינה לשולחן שבת',
+      title: 'וורט קצר לשולחן שבת ב-2 דקות',
+      layoutStyle: 'boxed',
+      content: `שאלו המפרשים: מדוע אנו מברכים זה את זה ב"שבת שלום" ולא רק "שבת טובה"?\n\nכי עיקר מעלתה של השבת היא השלום: שלום בין אדם לבוראו, שלום בתוך המשפחה סביב השולחן, ושלום פנימי בלב האדם שמרגיש ליום אחד שכל מלאכתו עשויה.`,
+    },
+    {
+      id: 'shut',
+      tag: 'קושיה ותירוץ',
+      title: 'שאלה מהפרשה ותשובה בהירה לבית המדרש',
+      layoutStyle: 'two-col',
+      content: `שאלה: כיצד ניתן ליישב בין הצורך בהשתדלות מעשית בפרנסה ובחינוך לבין מידת הביטחון המלאה בהקב"ה?\n\nתשובה: ביאר בעל חובת הלבבות כי ההשתדלות היא כלי בלבד לקיים את גזירת הבורא, ואילו הלב יודע בבירור שהברכה מגיעה רק מלמעלה. מי שחי כך עובד בשלווה ובשמחה.`,
+    },
+    {
+      id: 'kids_quiz',
+      tag: 'פינת הילדים',
+      title: `חידון לילדים לשולחן שבת | ${parasha}`,
+      layoutStyle: 'boxed',
+      content: `• מהו השם של פרשת השבוע שלנו ואיזה פסוק פותח אותה?\n• איזו מידה טובה אנו לומדים מהדמויות המרכזיות בפרשה?\n• כמה נרות שבת מדליקים בערב שבת ומדוע?\n• איזה מזמור אומרים בקבלת שבת לכבוד המלכה?\n• חידת בונוס: ספרו דבר טוב אחד שעשיתם השבוע לחבר או לאח!`,
+    },
+  ];
+
+  const chosen = pool.filter((s) => (preset?.selectedSections || []).includes(s.id));
+  const list = chosen.length > 0 ? chosen : pool.slice(0, 4);
+
+  return list.map((sec, idx) => {
+    const autoPage =
+      pageCount === 1
+        ? 1
+        : idx === 0
+          ? 1
+          : Math.min(pageCount, Math.max(2, Math.ceil(((idx + 1) / list.length) * Math.max(2, pageCount - (pageCount >= 4 ? 1 : 0)))));
+    return { ...sec, page: autoPage, approved: true };
+  });
+}
+
+export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview = false, singlePageOnly = null }) {
   const palette = resolveAlonPalette(config);
   const { hebrewDate } = getHebrewDateInfo();
   const pageCount = Math.max(1, Math.min(6, Number(config.pageCount) || 4));
-  const sections = (config.generatedSections || []).filter((s) => s && (s.content?.trim() || s.title?.trim()));
+  const sections = (config.generatedSections || []).filter(
+    (s) => s && (s.type === 'image' ? Boolean(s.imageDataUrl) : Boolean(s.content?.trim() || s.title?.trim())),
+  );
 
   // Bucket sections by their assigned page (1..pageCount)
   const pagesMap = {};
@@ -266,7 +353,10 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
   `;
 
   const pagesHtml = [];
-  for (let p = 1; p <= pageCount; p++) {
+  const startPage = singlePageOnly ? Math.max(1, Math.min(pageCount, Number(singlePageOnly))) : 1;
+  const endPage = singlePageOnly ? startPage : pageCount;
+
+  for (let p = startPage; p <= endPage; p++) {
     const pageSecs = pagesMap[p];
     const isFirst = p === 1;
     const isLast = p === pageCount;
@@ -477,6 +567,7 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
     .sec-body { font-size: 11pt; line-height: 1.65; text-align: justify; }
     .sec-body.two-col { column-count: 2; column-gap: 18px; column-rule: 1px solid ${palette.border}; }
     .sec-body p { margin: 0 0 6px 0; }
+    .img-caption { font-family: "Heebo", sans-serif; font-size: 9pt; color: #475569; margin-top: 4px; font-weight: 600; text-align: center; }
     .bullet-p { padding-right: 4px; }
     .b-dot { color: ${palette.accent}; font-size: 8.5pt; margin-left: 4px; }
     .empty-page-note {

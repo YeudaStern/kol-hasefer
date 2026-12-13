@@ -830,8 +830,8 @@
               </div>
             </div>
 
-            <!-- Generate CTA + Add My Own Ready Article -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <!-- Generate CTA + Add Ready Article + Add Image -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 id="btn-generate-alon"
                 type="button"
@@ -843,11 +843,46 @@
               <button
                 id="btn-toggle-manual-article"
                 type="button"
-                class="py-3.5 px-3 rounded-2xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight font-extrabold text-xs transition flex items-center justify-center gap-1.5"
+                class="py-3 px-3 rounded-2xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight font-extrabold text-xs transition flex items-center justify-center gap-1.5"
               >
                 <i data-lucide="file-plus-2" class="w-4 h-4 text-gold-amber"></i>
                 הוסף מאמר מוכן שלי
               </button>
+              <button
+                id="btn-toggle-alon-image"
+                type="button"
+                class="py-3 px-3 rounded-2xl bg-slate-100 hover:bg-gold-soft border border-slate-200 hover:border-gold-border text-midnight font-extrabold text-xs transition flex items-center justify-center gap-1.5"
+              >
+                <i data-lucide="image-plus" class="w-4 h-4 text-gold-amber"></i>
+                הוסף תמונה לעלון
+              </button>
+            </div>
+
+            <!-- Collapsible: Add Draggable Image Block -->
+            <div id="alon-image-block-box" class="hidden p-4 rounded-2xl bg-alabaster border-2 border-gold-border space-y-2.5">
+              <div class="text-xs font-extrabold text-midnight">הוסף תמונה לעלון (ניתן לגרור לכל מקום ולשנות גודל בכל עת):</div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input id="alon-img-block-file" type="file" accept="image/*" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs" />
+                <input id="alon-img-block-caption" type="text" placeholder="כיתוב מתחת לתמונה (אופציונלי)" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select id="alon-img-block-page" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-midnight"></select>
+                <select id="alon-img-block-size" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-midnight">
+                  <option value="small">גודל קטן (38%)</option>
+                  <option value="medium" selected>גודל בינוני (62%)</option>
+                  <option value="large">גודל רחב (85%)</option>
+                  <option value="full">רוחב מלא (100%)</option>
+                </select>
+                <select id="alon-img-block-align" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700">
+                  <option value="center" selected>יישור למרכז</option>
+                  <option value="right">יישור לימין</option>
+                  <option value="left">יישור לשמאל</option>
+                </select>
+              </div>
+              <div class="flex justify-end gap-2">
+                <button id="btn-cancel-alon-image" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600">ביטול</button>
+                <button id="btn-add-alon-image" type="button" class="px-4 py-1.5 rounded-xl bg-midnight text-white text-xs font-bold hover:bg-midnight-700 transition">הוסף תמונה לעלון</button>
+              </div>
             </div>
 
             <!-- Collapsible: Add Ready-Made Own Article -->
@@ -1157,6 +1192,46 @@
           <div class="font-bold text-midnight">החבילה הופעלה בהצלחה!</div>
           <p id="receipt-summary-text" class="text-xs text-slate-600"></p>
           <div class="text-[11px] text-slate-500">אסמכתא: <strong id="receipt-id"></strong> | יתרה: <strong id="receipt-balance"></strong></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== FLOATING INSPIRATION SHOWCASE MODAL ==================== -->
+    <div id="alon-inspiration-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/75 backdrop-blur-xs p-3 sm:p-5">
+      <div class="bg-white rounded-3xl w-full max-w-5xl h-[92vh] shadow-2xl border-2 border-gold/60 flex flex-col overflow-hidden">
+        <!-- Modal Top Header -->
+        <div class="px-5 py-3.5 bg-midnight text-white flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div id="inspo-modal-title" class="font-torah text-xl font-bold text-gold-light">הדמיית עלון שבת</div>
+            <div id="inspo-modal-desc" class="text-[11px] text-slate-300"></div>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-inspo-prev" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition">העמוד הקודם</button>
+            <span id="inspo-page-counter" class="text-xs font-extrabold text-gold-light px-2">עמוד 1</span>
+            <button id="btn-inspo-next" type="button" class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold transition">העמוד הבא</button>
+            <button id="btn-close-inspo-modal" type="button" class="p-1.5 rounded-lg hover:bg-white/15 mr-2" aria-label="סגור הדמיה">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Page Pills Bar -->
+        <div class="px-5 py-2 bg-midnight-700 border-b border-gold/30 flex items-center justify-center gap-2 flex-wrap" id="inspo-page-pills"></div>
+
+        <!-- Live Full-Size Sample Page Iframe -->
+        <iframe id="inspo-modal-iframe" title="הדמיית עלון להשראה" class="w-full flex-1 bg-slate-200 border-0"></iframe>
+
+        <!-- Modal Footer Actions -->
+        <div class="px-5 py-3.5 bg-alabaster border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <span class="text-xs text-slate-600 font-semibold">אהבת את הסגנון? תוכל לשנות כל צבע, טקסט, תמונה ומיקום אחרי הבחירה.</span>
+          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <button id="btn-inspo-apply-design" type="button" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 border border-slate-300 text-midnight text-xs font-bold transition">
+              בחר רק עיצוב וצבעים
+            </button>
+            <button id="btn-inspo-apply-full" type="button" class="flex-1 sm:flex-none px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-extrabold shadow-md transition">
+              בחר עיצוב זה והתחל לערוך ולגרור
+            </button>
+          </div>
         </div>
       </div>
     </div>

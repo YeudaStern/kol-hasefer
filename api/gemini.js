@@ -34,7 +34,16 @@ export default async function handler(req, res) {
     return res.status(500).json({ error: 'חסר מפתח GEMINI_API_KEY בשרת' });
   }
 
-  const { taskType = 'transcribe', qualityMode = 'balanced', ...geminiBody } = req.body || {};
+  let parsedBody = req.body;
+  if (typeof parsedBody === 'string') {
+    try {
+      parsedBody = JSON.parse(parsedBody);
+    } catch {
+      return res.status(400).json({ error: 'גוף בקשה לא תקין' });
+    }
+  }
+
+  const { taskType = 'transcribe', qualityMode = 'balanced', ...geminiBody } = parsedBody || {};
 
   const validation = validateGeminiPayload(geminiBody);
   if (!validation.valid) {
@@ -56,7 +65,7 @@ export default async function handler(req, res) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(geminiBody),
-        signal: AbortSignal.timeout(48_000),
+        signal: AbortSignal.timeout(22_000),
       });
 
       const data = await response.json().catch(() => ({ error: { message: 'תשובה לא תקינה מה-AI' } }));

@@ -15,6 +15,7 @@ import { callGeminiAPI } from '../services/api.js';
 import {
   ALON_INSPIRATION_PRESETS,
   ALON_TEMPLATES,
+  buildInspirationSampleSections,
   buildMultiPageAlonHtml,
   openAlonPdfWindow,
   renderTemplateMiniPreviewHtml,
@@ -68,6 +69,9 @@ export const ALON_SECTION_CATALOG = [
 ];
 
 let draggedSectionIdx = null;
+let activeInspirationPreset = null;
+let activeInspirationPage = 1;
+let activeInspirationSamples = [];
 
 function escapeHtml(str) {
   return String(str || '')
@@ -101,8 +105,97 @@ export function getAllAvailableSections() {
   return [...ALON_SECTION_CATALOG, ...(store.alonConfig.customSections || [])];
 }
 
-export function applyInspirationPreset(presetId) {
+export function openInspirationModal(presetId) {
   const preset = ALON_INSPIRATION_PRESETS.find((p) => p.id === presetId);
+  if (!preset) return;
+
+  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+  activeInspirationPreset = preset;
+  activeInspirationPage = 1;
+  activeInspirationSamples = buildInspirationSampleSections(preset, parasha);
+
+  const modal = document.getElementById('alon-inspiration-modal');
+  const titleEl = document.getElementById('inspo-modal-title');
+  const descEl = document.getElementById('inspo-modal-desc');
+  if (titleEl) titleEl.textContent = preset.name;
+  if (descEl) descEl.textContent = preset.desc;
+
+  renderInspirationModalPage();
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+  if (window.lucide) window.lucide.createIcons();
+}
+
+export function closeInspirationModal() {
+  const modal = document.getElementById('alon-inspiration-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
+export function renderInspirationModalPage() {
+  if (!activeInspirationPreset) return;
+  const pageCount = Math.max(1, Math.min(6, Number(activeInspirationPreset.pageCount) || 4));
+  activeInspirationPage = Math.max(1, Math.min(pageCount, activeInspirationPage));
+
+  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+  const mockConfig = {
+    ...store.alonConfig,
+    templateId: activeInspirationPreset.templateId,
+    pageCount,
+    newsletterName: activeInspirationPreset.newsletterName,
+    subtitle: activeInspirationPreset.subtitle,
+    customColors: { ...activeInspirationPreset.customColors },
+    dedicationType: 'לעילוי נשמת',
+    dedicationText: 'הרב ישראל בן הרב אברהם זצ"ל (דוגמת הקדשה)',
+    generatedSections: activeInspirationSamples,
+  };
+
+  const html = buildMultiPageAlonHtml({
+    config: mockConfig,
+    parasha,
+    cities: store.shabbatCities,
+    isPreview: true,
+    singlePageOnly: activeInspirationPage,
+  });
+
+  const iframe = document.getElementById('inspo-modal-iframe');
+  if (iframe) iframe.srcdoc = html;
+
+  const counterEl = document.getElementById('inspo-page-counter');
+  if (counterEl) counterEl.textContent = `עמוד ${activeInspirationPage} מתוך ${pageCount}`;
+
+  const pillsEl = document.getElementById('inspo-page-pills');
+  if (pillsEl) {
+    pillsEl.innerHTML = Array.from({ length: pageCount }, (_, i) => i + 1)
+      .map(
+        (num) => `
+        <button type="button" data-inspo-goto="${num}" class="px-2.5 py-1 rounded-lg text-xs font-bold transition ${
+          num === activeInspirationPage
+            ? 'bg-gold text-white'
+            : 'bg-white/15 text-slate-200 hover:bg-white/25'
+        }">עמוד ${num}</button>
+      `,
+      )
+      .join('');
+  }
+}
+
+export function stepInspirationModalPage(delta) {
+  if (!activeInspirationPreset) return;
+  const pageCount = Math.max(1, Math.min(6, Number(activeInspirationPreset.pageCount) || 4));
+  activeInspirationPage = Math.max(1, Math.min(pageCount, activeInspirationPage + delta));
+  renderInspirationModalPage();
+}
+
+export function gotoInspirationModalPage(pageNum) {
+  activeInspirationPage = Number(pageNum) || 1;
+  renderInspirationModalPage();
+}
+
+export function applyInspirationPreset(presetId, { includeSampleContent = false } = {}) {
+  const preset = presetId
+    ? ALON_INSPIRATION_PRESETS.find((p) => p.id === presetId)
+    : activeInspirationPreset;
   if (!preset) return;
 
   const cfg = store.alonConfig;
@@ -113,14 +206,65 @@ export function applyInspirationPreset(presetId) {
   cfg.selectedSections = [...preset.selectedSections];
   cfg.customColors = { ...preset.customColors };
 
-  // Re-clamp existing generated sections to new pageCount
-  (cfg.generatedSections || []).forEach((s) => {
-    if (s.page > cfg.pageCount) s.page = cfg.pageCount;
-  });
+  if (includeSampleContent) {
+    const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+    cfg.generatedSections = buildInspirationSampleSections(preset, parasha);
+  } else {
+    (cfg.generatedSections || []).forEach((s) => {
+      if (s.page > cfg.pageCount) s.page = cfg.pageCount;
+    });
+  }
 
   persistState();
+  closeInspirationModal();
   renderAlonBuilderUI();
-  showToast(`נטענה תבנית ההשראה: "${preset.name}"!`, 'success');
+
+  if (includeSampleContent) {
+    document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
+    showToast(`העיצוב "${preset.name}" נטען עם דוגמת עמודים מלאה! כעת אפשר לגרור, לשנות צבעים ולערוך הכל.`, 'success');
+  } else {
+    showToast(`נבחר העיצוב "${preset.name}"!`, 'success');
+  }
+}
+
+export async function addAlonImageBlock({ file, title, page, imageSize = 'medium', imageAlign = 'center' }) {
+  if (!file) return showToast('אנא בחר תמונה להעלאה לעלון', 'error');
+  try {
+    const compressed = await compressImageForOcr(file, 960, 0.82);
+    const pageCount = Math.max(1, Math.min(6, Number(store.alonConfig.pageCount) || 4));
+    const targetPage = Math.max(1, Math.min(pageCount, Number(page) || 1));
+
+    store.alonConfig.generatedSections = [
+      ...(store.alonConfig.generatedSections || []),
+      {
+        id: 'img_' + Date.now().toString(36),
+        type: 'image',
+        tag: 'תמונה בעלון',
+        title: stripLongDashes(String(title || '').trim()),
+        content: '',
+        imageDataUrl: compressed.dataUrl,
+        imageSize,
+        imageAlign,
+        page: targetPage,
+        layoutStyle: 'one-col',
+        approved: true,
+        isManual: true,
+      },
+    ];
+
+    persistState();
+    renderGeneratedAlonSections();
+
+    const fileIn = document.getElementById('alon-img-block-file');
+    const capIn = document.getElementById('alon-img-block-caption');
+    if (fileIn) fileIn.value = '';
+    if (capIn) capIn.value = '';
+    document.getElementById('alon-image-block-box')?.classList.add('hidden');
+    document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
+    showToast(`התמונה נוספה לעמוד ${targetPage}! אפשר לגרור אותה לכל מקום ולשנות גודל.`, 'success');
+  } catch (err) {
+    showToast(`שגיאה בטעינת התמונה: ${err.message}`, 'error');
+  }
 }
 
 export function addCustomAiSection(name, guide = '') {
@@ -217,13 +361,14 @@ export function renderAlonBuilderUI() {
   setVal('alon-color-accent', palette.accent);
   setVal('alon-color-soft', palette.accentSoft);
 
-  // Sync manual article page dropdown
+  // Sync manual article & image block page dropdowns
+  const pageOptionsHtml = Array.from({ length: pageCount }, (_, i) => i + 1)
+    .map((p) => `<option value="${p}">עמוד ${p}${p === 1 ? ' (שער)' : p === pageCount && pageCount > 1 ? ' (גב)' : ''}</option>`)
+    .join('');
   const manualPageSel = document.getElementById('manual-art-page');
-  if (manualPageSel) {
-    manualPageSel.innerHTML = Array.from({ length: pageCount }, (_, i) => i + 1)
-      .map((p) => `<option value="${p}">עמוד ${p}${p === 1 ? ' (שער)' : p === pageCount && pageCount > 1 ? ' (גב)' : ''}</option>`)
-      .join('');
-  }
+  if (manualPageSel) manualPageSel.innerHTML = pageOptionsHtml;
+  const imgPageSel = document.getElementById('alon-img-block-page');
+  if (imgPageSel) imgPageSel.innerHTML = pageOptionsHtml;
 
   const prayerCheck = document.getElementById('alon-include-prayers');
   if (prayerCheck) prayerCheck.checked = Boolean(cfg.includePrayerTimes);
@@ -254,7 +399,7 @@ export function renderAlonBuilderUI() {
             <span class="w-3 h-3 rounded-full shrink-0" style="background:${tpl.primary}"></span>
           </div>
           <div class="text-[11px] text-slate-500 leading-snug">${escapeHtml(p.desc)}</div>
-          <span class="text-[11px] font-bold text-gold-amber">טען עיצוב זה להשראה ←</span>
+          <span class="text-[11px] font-bold text-gold-amber inline-flex items-center gap-1">לחץ להגדלה ודפדוף בהדמיה ←</span>
         </button>
       `;
     }).join('');
@@ -404,8 +549,55 @@ export function renderGeneratedAlonSections() {
             pageItems.length === 0
               ? `<div class="text-center py-6 text-xs text-slate-400 bg-white/70 rounded-2xl border border-dashed border-slate-200">גרור לכאן מדור מעמוד אחר או שנה את מספר העמוד בכרטיס המדור</div>`
               : pageItems
-                  .map(
-                    ({ sec, globalIdx }) => `
+                  .map(({ sec, globalIdx }) => {
+                    if (sec.type === 'image') {
+                      return `
+            <div
+              draggable="true"
+              data-alon-drag-idx="${globalIdx}"
+              class="bg-white rounded-2xl border-2 border-gold-border p-4 shadow-soft space-y-3 cursor-grab active:cursor-grabbing transition hover:shadow-md"
+            >
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 flex-1 min-w-[160px]">
+                  <span title="גרור להזזה" class="text-slate-400 hover:text-midnight cursor-grab"><i data-lucide="grip-vertical" class="w-4 h-4"></i></span>
+                  <span class="px-2 py-0.5 rounded-lg bg-amber-600 text-white text-[11px] font-bold shrink-0">תמונה</span>
+                  <input
+                    type="text"
+                    data-alon-edit-title="${globalIdx}"
+                    value="${escapeHtml(sec.title || '')}"
+                    placeholder="כיתוב מתחת לתמונה (אופציונלי)"
+                    class="text-xs font-bold text-midnight bg-transparent border-b border-slate-200 focus:border-gold focus:outline-none flex-1 min-w-0"
+                  />
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <select data-alon-move-page="${globalIdx}" aria-label="בחר עמוד לתמונה" class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-bold text-midnight">
+                    ${Array.from({ length: pageCount }, (_, i) => i + 1)
+                      .map((num) => `<option value="${num}" ${Number(sec.page) === num ? 'selected' : ''}>עמוד ${num}</option>`)
+                      .join('')}
+                  </select>
+                  <select data-alon-img-size="${globalIdx}" aria-label="גודל תמונה" class="px-2 py-1 rounded-lg bg-gold-soft border border-gold-border text-[11px] font-bold text-midnight">
+                    <option value="small" ${sec.imageSize === 'small' ? 'selected' : ''}>גודל קטן (38%)</option>
+                    <option value="medium" ${sec.imageSize === 'medium' || !sec.imageSize ? 'selected' : ''}>גודל בינוני (62%)</option>
+                    <option value="large" ${sec.imageSize === 'large' ? 'selected' : ''}>גודל רחב (85%)</option>
+                    <option value="full" ${sec.imageSize === 'full' ? 'selected' : ''}>רוחב מלא (100%)</option>
+                  </select>
+                  <select data-alon-img-align="${globalIdx}" aria-label="יישור תמונה" class="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-[11px] font-semibold text-slate-700">
+                    <option value="center" ${sec.imageAlign === 'center' || !sec.imageAlign ? 'selected' : ''}>מרכז</option>
+                    <option value="right" ${sec.imageAlign === 'right' ? 'selected' : ''}>ימין</option>
+                    <option value="left" ${sec.imageAlign === 'left' ? 'selected' : ''}>שמאל</option>
+                  </select>
+                  <button type="button" data-alon-reorder="${globalIdx}|up" title="הזז למעלה" class="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" data-alon-reorder="${globalIdx}|down" title="הזז למטה" class="p-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+                  <button type="button" data-alon-delete="${globalIdx}" title="מחק תמונה" class="p-1 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+              <div class="bg-alabaster rounded-xl p-2 border border-slate-200 flex justify-center">
+                <img src="${sec.imageDataUrl}" alt="${escapeHtml(sec.title || 'תמונה')}" class="max-h-36 object-contain rounded-lg" />
+              </div>
+            </div>
+          `;
+                    }
+                    return `
             <div
               draggable="true"
               data-alon-drag-idx="${globalIdx}"
@@ -480,8 +672,8 @@ export function renderGeneratedAlonSections() {
                 </button>
               </div>
             </div>
-          `,
-                  )
+          `;
+                  })
                   .join('')
           }
         </div>
@@ -659,14 +851,18 @@ ${sectionsSpec}
       systemInstruction: {
         parts: [
           {
-            text: `אתה עורך ראשי של עלוני שבת תורניים וחרדיים מהשורה הראשונה. החזר JSON תקין בלבד ללא מקפים ארוכים.${profileCtx}`,
+            text: `אתה עורך ראשי של עלוני שבת תורניים וחרדיים מהשורה הראשונה. החזר מערך JSON תקין בלבד ללא מקפים ארוכים.${profileCtx}`,
           },
         ],
       },
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: {
+        responseMimeType: 'application/json',
+        maxOutputTokens: 4096,
+      },
     };
 
-    const { text } = await callGeminiAPI(payload, { taskType: 'sefer', qualityMode: 'balanced' });
+    const { text } = await callGeminiAPI(payload, { taskType: 'alon', qualityMode: 'balanced' });
     const parsed = extractJsonArray(text);
 
     if (!parsed || parsed.length === 0) {

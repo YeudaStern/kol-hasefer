@@ -47,22 +47,27 @@ import {
   switchPaymentTab,
 } from './modules/pricing.js';
 import {
+  addAlonImageBlock,
   addCustomAiSection,
   addManualReadyArticle,
   advanceAlonToNextWeek,
   applyInspirationPreset,
   clearAlonLogo,
   closeAlonLivePreview,
+  closeInspirationModal,
   exportApprovedAlonPdf,
   generateFullAlonDraft,
+  gotoInspirationModalPage,
   handleAlonLogoUpload,
   openAlonLivePreview,
+  openInspirationModal,
   regenerateSingleAlonSection,
   removeCustomAiSection,
   renderAlonBuilderUI,
   renderGeneratedAlonSections,
   reorderAlonSection,
   resetAlonColorsToTemplate,
+  stepInspirationModalPage,
   syncAlonFormToStore,
   updateAlonCustomColor,
 } from './modules/alon-builder.js';
@@ -159,10 +164,23 @@ function bindAlonBuilderEvents() {
     el.addEventListener('blur', syncAlonFormToStore);
   });
 
-  // Inspiration presets (delegated)
+  // Inspiration presets -> open floating multi-page showcase modal!
   document.getElementById('alon-inspiration-grid')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-alon-preset]');
-    if (btn) applyInspirationPreset(btn.getAttribute('data-alon-preset'));
+    if (btn) openInspirationModal(btn.getAttribute('data-alon-preset'));
+  });
+  document.getElementById('btn-close-inspo-modal')?.addEventListener('click', closeInspirationModal);
+  document.getElementById('btn-inspo-prev')?.addEventListener('click', () => stepInspirationModalPage(-1));
+  document.getElementById('btn-inspo-next')?.addEventListener('click', () => stepInspirationModalPage(1));
+  document.getElementById('inspo-page-pills')?.addEventListener('click', (e) => {
+    const pill = e.target.closest('[data-inspo-goto]');
+    if (pill) gotoInspirationModalPage(pill.getAttribute('data-inspo-goto'));
+  });
+  document.getElementById('btn-inspo-apply-design')?.addEventListener('click', () => {
+    applyInspirationPreset(null, { includeSampleContent: false });
+  });
+  document.getElementById('btn-inspo-apply-full')?.addEventListener('click', () => {
+    applyInspirationPreset(null, { includeSampleContent: true });
   });
 
   // Template selection (delegated)
@@ -227,6 +245,23 @@ function bindAlonBuilderEvents() {
       title: document.getElementById('manual-art-title')?.value,
       content: document.getElementById('manual-art-body')?.value,
       page: document.getElementById('manual-art-page')?.value,
+    });
+  });
+
+  // Add draggable Image Block
+  document.getElementById('btn-toggle-alon-image')?.addEventListener('click', () => {
+    document.getElementById('alon-image-block-box')?.classList.toggle('hidden');
+  });
+  document.getElementById('btn-cancel-alon-image')?.addEventListener('click', () => {
+    document.getElementById('alon-image-block-box')?.classList.add('hidden');
+  });
+  document.getElementById('btn-add-alon-image')?.addEventListener('click', () => {
+    addAlonImageBlock({
+      file: document.getElementById('alon-img-block-file')?.files?.[0],
+      title: document.getElementById('alon-img-block-caption')?.value,
+      page: document.getElementById('alon-img-block-page')?.value,
+      imageSize: document.getElementById('alon-img-block-size')?.value,
+      imageAlign: document.getElementById('alon-img-block-align')?.value,
     });
   });
 
@@ -319,6 +354,27 @@ function bindAlonBuilderEvents() {
         store.alonConfig.generatedSections[idx].layoutStyle = layoutSel.value;
         persistState();
         renderGeneratedAlonSections();
+      }
+      return;
+    }
+
+    const imgSizeSel = e.target.closest('[data-alon-img-size]');
+    if (imgSizeSel) {
+      const idx = Number(imgSizeSel.getAttribute('data-alon-img-size'));
+      if (store.alonConfig.generatedSections?.[idx]) {
+        store.alonConfig.generatedSections[idx].imageSize = imgSizeSel.value;
+        persistState();
+        showToast('גודל התמונה עודכן!', 'info');
+      }
+      return;
+    }
+
+    const imgAlignSel = e.target.closest('[data-alon-img-align]');
+    if (imgAlignSel) {
+      const idx = Number(imgAlignSel.getAttribute('data-alon-img-align'));
+      if (store.alonConfig.generatedSections?.[idx]) {
+        store.alonConfig.generatedSections[idx].imageAlign = imgAlignSel.value;
+        persistState();
       }
     }
   });

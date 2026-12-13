@@ -1,30 +1,29 @@
 /**
  * Smart Model Router for Kol HaSefer AI.
- * Balances quality and cost for heavy users:
- * - High-precision tasks (hard OCR, citations, Torah book editing, Kashiyot/Shut) -> Pro/Full Flash first
- * - Standard fast tasks (audio chunks, summaries, expand abbreviations) -> Full Flash first, Lite fallback
+ * Prioritizes fast, reliable Flash models first to avoid serverless timeouts on long outputs
+ * (like multi-page Shabbat newsletters), while keeping Pro available when explicitly requested.
  */
 
 const MODEL_CHAINS = {
-  // Complex rabbinic reasoning & hard handwriting OCR
+  // Explicit high-precision mode (hard handwriting OCR / user-selected Pro)
   pro: [
-    'gemini-2.5-pro',
-    'gemini-3.8-flash',
     'gemini-2.5-flash',
+    'gemini-3.8-flash',
+    'gemini-2.5-pro',
     'gemini-3.5-flash-lite',
   ],
-  // High-accuracy audio transcription & standard OCR
+  // Fast & high-accuracy default for audio transcription, Alon Shabbat, and Torah editing
   standard: [
-    'gemini-3.8-flash',
     'gemini-2.5-flash',
+    'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
     'gemini-3.1-flash-lite',
   ],
-  // Fast lightweight text utilities
+  // Ultra-fast text utilities
   fast: [
     'gemini-3.5-flash-lite',
-    'gemini-3.8-flash',
     'gemini-2.5-flash',
+    'gemini-3.8-flash',
     'gemini-3.1-flash-lite',
   ],
 };
@@ -33,9 +32,9 @@ const TASK_TO_TIER = {
   transcribe: 'standard',
   ocr: 'standard',
   ocr_hard: 'pro',
-  sefer: 'pro',
-  citations: 'pro',
-  kashiyot: 'pro',
+  sefer: 'standard',
+  citations: 'standard',
+  kashiyot: 'standard',
   alon: 'standard',
   vort: 'standard',
   nikud: 'standard',
