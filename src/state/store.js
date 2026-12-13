@@ -16,16 +16,22 @@ const defaultAlonConfig = {
   communityName: 'קהילת ובית המדרש המרכזי',
   issueNumber: 1,
   templateId: 'classic-gold', // 'classic-gold' | 'yeshiva-navy' | 'chasidi-warm' | 'modern-emerald'
-  pageCount: 4, // 3 | 4
+  pageCount: 4, // 1..6
+  customColors: {
+    primary: '',
+    accent: '',
+    accentSoft: '',
+  },
   dedicationType: 'לעילוי נשמת',
   dedicationText: '',
   weeklyDirection: '',
   selectedSections: ['main_parasha', 'halacha', 'story', 'vort_table', 'kids_quiz', 'shut'],
+  customSections: [], // User-typed custom AI sections: { id, tag, label, promptGuide }
   includePrayerTimes: true,
   prayerTimes:
     'מנחה ערב שבת: 10 דק׳ אחרי הדלקת נרות\nשחרית שבת קודש: 08:15\nשיעור הדף היומי: 16:00\nמנחה וסעודה שלישית: 16:45',
   logoDataUrl: '',
-  generatedSections: [],
+  generatedSections: [], // { id, tag, title, content, page, layoutStyle, approved, isManual }
 };
 
 const defaultState = {
@@ -109,9 +115,16 @@ export function loadState() {
       store.alonConfig = {
         ...defaultAlonConfig,
         ...parsed.alonConfig,
+        customColors: {
+          ...defaultAlonConfig.customColors,
+          ...(parsed.alonConfig.customColors || {}),
+        },
         selectedSections: Array.isArray(parsed.alonConfig.selectedSections)
           ? parsed.alonConfig.selectedSections
           : [...defaultAlonConfig.selectedSections],
+        customSections: Array.isArray(parsed.alonConfig.customSections)
+          ? parsed.alonConfig.customSections
+          : [],
         generatedSections: Array.isArray(parsed.alonConfig.generatedSections)
           ? parsed.alonConfig.generatedSections
           : [],

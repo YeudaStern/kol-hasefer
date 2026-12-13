@@ -47,15 +47,24 @@ import {
   switchPaymentTab,
 } from './modules/pricing.js';
 import {
+  addCustomAiSection,
+  addManualReadyArticle,
   advanceAlonToNextWeek,
+  applyInspirationPreset,
   clearAlonLogo,
+  closeAlonLivePreview,
   exportApprovedAlonPdf,
   generateFullAlonDraft,
   handleAlonLogoUpload,
+  openAlonLivePreview,
   regenerateSingleAlonSection,
+  removeCustomAiSection,
   renderAlonBuilderUI,
   renderGeneratedAlonSections,
+  reorderAlonSection,
+  resetAlonColorsToTemplate,
   syncAlonFormToStore,
+  updateAlonCustomColor,
 } from './modules/alon-builder.js';
 import {
   closePdfModal,
@@ -150,26 +159,38 @@ function bindAlonBuilderEvents() {
     el.addEventListener('blur', syncAlonFormToStore);
   });
 
+  // Inspiration presets (delegated)
+  document.getElementById('alon-inspiration-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-alon-preset]');
+    if (btn) applyInspirationPreset(btn.getAttribute('data-alon-preset'));
+  });
+
   // Template selection (delegated)
   document.getElementById('alon-templates-grid')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-alon-template]');
     if (!btn) return;
     store.alonConfig.templateId = btn.getAttribute('data-alon-template');
+    store.alonConfig.customColors = { primary: '', accent: '', accentSoft: '' };
     persistState();
     renderAlonBuilderUI();
   });
 
-  // Page count selection
+  // Page count selection (1 to 6)
   document.querySelectorAll('[data-alon-pages]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      store.alonConfig.pageCount = Number(btn.getAttribute('data-alon-pages')) || 4;
+      const n = Math.max(1, Math.min(6, Number(btn.getAttribute('data-alon-pages')) || 4));
+      store.alonConfig.pageCount = n;
+      (store.alonConfig.generatedSections || []).forEach((s) => {
+        if (s.page > n) s.page = n;
+      });
       persistState();
       renderAlonBuilderUI();
     });
   });
 
-  // Sections checkbox toggles (delegated)
-  document.getElementById('alon-sections-picker')?.addEventListener('change', (e) => {
+  // Sections checkbox toggles & remove custom section (delegated)
+  const secPicker = document.getElementById('alon-sections-picker');
+  secPicker?.addEventListener('change', (e) => {
     const input = e.target.closest('[data-alon-section-toggle]');
     if (!input) return;
     const id = input.getAttribute('data-alon-section-toggle');
@@ -180,6 +201,52 @@ function bindAlonBuilderEvents() {
     persistState();
     renderAlonBuilderUI();
   });
+  secPicker?.addEventListener('click', (e) => {
+    const rem = e.target.closest('[data-remove-custom-sec]');
+    if (rem) removeCustomAiSection(rem.getAttribute('data-remove-custom-sec'));
+  });
+
+  // Add free-text custom AI section
+  document.getElementById('btn-add-custom-sec')?.addEventListener('click', () => {
+    addCustomAiSection(
+      document.getElementById('alon-custom-sec-name')?.value,
+      document.getElementById('alon-custom-sec-guide')?.value,
+    );
+  });
+
+  // Add ready-made manual article
+  document.getElementById('btn-toggle-manual-article')?.addEventListener('click', () => {
+    document.getElementById('alon-manual-article-box')?.classList.toggle('hidden');
+  });
+  document.getElementById('btn-cancel-manual-article')?.addEventListener('click', () => {
+    document.getElementById('alon-manual-article-box')?.classList.add('hidden');
+  });
+  document.getElementById('btn-add-manual-article')?.addEventListener('click', () => {
+    addManualReadyArticle({
+      tag: document.getElementById('manual-art-tag')?.value,
+      title: document.getElementById('manual-art-title')?.value,
+      content: document.getElementById('manual-art-body')?.value,
+      page: document.getElementById('manual-art-page')?.value,
+    });
+  });
+
+  // Live Color Customizer
+  document.getElementById('alon-color-primary')?.addEventListener('input', (e) => {
+    updateAlonCustomColor('primary', e.target.value);
+  });
+  document.getElementById('alon-color-accent')?.addEventListener('input', (e) => {
+    updateAlonCustomColor('accent', e.target.value);
+  });
+  document.getElementById('alon-color-soft')?.addEventListener('input', (e) => {
+    updateAlonCustomColor('accentSoft', e.target.value);
+  });
+  document.getElementById('btn-alon-reset-colors')?.addEventListener('click', resetAlonColorsToTemplate);
+
+  // Live Preview Modal
+  document.getElementById('btn-preview-alon-live')?.addEventListener('click', openAlonLivePreview);
+  document.getElementById('btn-preview-alon-live-2')?.addEventListener('click', openAlonLivePreview);
+  document.getElementById('btn-close-alon-preview')?.addEventListener('click', closeAlonLivePreview);
+  document.getElementById('btn-modal-export-alon-pdf')?.addEventListener('click', exportApprovedAlonPdf);
 
   // Logo upload
   document.getElementById('alon-logo-input')?.addEventListener('change', (e) => {
@@ -192,7 +259,7 @@ function bindAlonBuilderEvents() {
   document.getElementById('btn-export-alon-pdf')?.addEventListener('click', exportApprovedAlonPdf);
   document.getElementById('btn-alon-next-week')?.addEventListener('click', advanceAlonToNextWeek);
 
-  // Per-section review/edit/approve/regenerate (delegated)
+  // Per-section review/edit/approve/reorder/delete/regenerate (delegated)
   const reviewContainer = document.getElementById('alon-review-container');
   reviewContainer?.addEventListener('click', (e) => {
     const approveBtn = e.target.closest('[data-alon-approve]');
@@ -207,10 +274,52 @@ function bindAlonBuilderEvents() {
       return;
     }
 
+    const delBtn = e.target.closest('[data-alon-delete]');
+    if (delBtn) {
+      const idx = Number(delBtn.getAttribute('data-alon-delete'));
+      store.alonConfig.generatedSections.splice(idx, 1);
+      persistState();
+      renderGeneratedAlonSections();
+      showToast('המדור הוסר מהעלון', 'info');
+      return;
+    }
+
+    const reorderBtn = e.target.closest('[data-alon-reorder]');
+    if (reorderBtn) {
+      const [idxStr, dir] = reorderBtn.getAttribute('data-alon-reorder').split('|');
+      reorderAlonSection(Number(idxStr), dir);
+      return;
+    }
+
     const regenBtn = e.target.closest('[data-alon-regen]');
     if (regenBtn) {
       const idx = Number(regenBtn.getAttribute('data-alon-regen'));
       regenerateSingleAlonSection(idx);
+    }
+  });
+
+  reviewContainer?.addEventListener('change', (e) => {
+    const pageSel = e.target.closest('[data-alon-move-page]');
+    if (pageSel) {
+      const idx = Number(pageSel.getAttribute('data-alon-move-page'));
+      const newPage = Number(pageSel.value);
+      if (store.alonConfig.generatedSections?.[idx]) {
+        store.alonConfig.generatedSections[idx].page = newPage;
+        persistState();
+        renderGeneratedAlonSections();
+        showToast(`המדור הועבר לעמוד ${newPage}`, 'info');
+      }
+      return;
+    }
+
+    const layoutSel = e.target.closest('[data-alon-layout-style]');
+    if (layoutSel) {
+      const idx = Number(layoutSel.getAttribute('data-alon-layout-style'));
+      if (store.alonConfig.generatedSections?.[idx]) {
+        store.alonConfig.generatedSections[idx].layoutStyle = layoutSel.value;
+        persistState();
+        renderGeneratedAlonSections();
+      }
     }
   });
 

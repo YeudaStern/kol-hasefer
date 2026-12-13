@@ -691,6 +691,15 @@
           <div id="alon-live-shabbat-times" class="flex flex-wrap gap-2"></div>
         </div>
 
+        <!-- Inspiration Presets Strip -->
+        <div class="space-y-2.5">
+          <div class="text-xs font-extrabold text-midnight flex items-center gap-1.5">
+            <i data-lucide="palette" class="w-4 h-4 text-gold-amber"></i>
+            עיצובים מוכנים להשראה (לחיצה אחת טוענת תבנית, עמודים ומדורים):
+          </div>
+          <div id="alon-inspiration-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+        </div>
+
         <!-- STEP 1 & STEP 2 GRID -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- STEP 1: PERMANENT BRANDING & TEMPLATE (6 cols) -->
@@ -728,12 +737,16 @@
               <div id="alon-templates-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
             </div>
 
-            <!-- Pages & Optional Logo -->
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-              <div class="flex items-center gap-2">
-                <span class="text-xs font-bold text-midnight">מספר עמודים:</span>
-                <button type="button" data-alon-pages="3">3 עמודים</button>
-                <button type="button" data-alon-pages="4">4 עמודים (מומלץ לדפוס)</button>
+            <!-- Pages (1 to 6) & Optional Logo -->
+            <div class="space-y-3 pt-2 border-t border-slate-100">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-bold text-midnight ml-1">מספר עמודים בגיליון:</span>
+                <button type="button" data-alon-pages="1">1</button>
+                <button type="button" data-alon-pages="2">2</button>
+                <button type="button" data-alon-pages="3">3</button>
+                <button type="button" data-alon-pages="4">4 (מומלץ)</button>
+                <button type="button" data-alon-pages="5">5</button>
+                <button type="button" data-alon-pages="6">6</button>
               </div>
               <div class="flex items-center gap-2">
                 <label class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-gold-soft border border-slate-200 text-xs font-bold text-midnight cursor-pointer transition">
@@ -801,21 +814,56 @@
               ></textarea>
             </div>
 
-            <!-- Sections Picker -->
-            <div>
-              <div class="text-xs font-bold text-midnight mb-2">בחר מדורים לכלול בגיליון (לפחות 3 מדורים):</div>
+            <!-- Sections Picker + Free-Text Custom Section -->
+            <div class="space-y-3">
+              <div class="text-xs font-bold text-midnight">בחר מדורים שה-AI יכתוב:</div>
               <div id="alon-sections-picker" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+
+              <!-- Add Free-Text Custom AI Section -->
+              <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">
+                <div class="text-[11px] font-bold text-slate-600">רוצה מדור נוסף משלך? הקלד שם ונושא חופשי:</div>
+                <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                  <input id="alon-custom-sec-name" type="text" placeholder="שם המדור (למשל: הדף היומי)" class="sm:col-span-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+                  <input id="alon-custom-sec-guide" type="text" placeholder="הנחיה קצרה ל-AI (אופציונלי)" class="sm:col-span-2 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+                  <button id="btn-add-custom-sec" type="button" class="px-3 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-white text-xs font-bold transition">הוסף מדור</button>
+                </div>
+              </div>
             </div>
 
-            <!-- Generate CTA -->
-            <button
-              id="btn-generate-alon"
-              type="button"
-              class="w-full py-4 rounded-2xl bg-gradient-to-l from-midnight via-midnight-700 to-midnight hover:opacity-95 text-white font-extrabold text-sm shadow-elevated transition flex items-center justify-center gap-2 border border-gold/50"
-            >
-              <i data-lucide="sparkles" class="w-4 h-4 text-gold-light"></i>
-              צור טיוטת עלון שבת ב-AI (3-4 עמודים) לאישור
-            </button>
+            <!-- Generate CTA + Add My Own Ready Article -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button
+                id="btn-generate-alon"
+                type="button"
+                class="sm:col-span-2 py-3.5 px-4 rounded-2xl bg-gradient-to-l from-midnight via-midnight-700 to-midnight hover:opacity-95 text-white font-extrabold text-sm shadow-elevated transition flex items-center justify-center gap-2 border border-gold/50"
+              >
+                <i data-lucide="sparkles" class="w-4 h-4 text-gold-light"></i>
+                צור טיוטת עלון ב-AI
+              </button>
+              <button
+                id="btn-toggle-manual-article"
+                type="button"
+                class="py-3.5 px-3 rounded-2xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight font-extrabold text-xs transition flex items-center justify-center gap-1.5"
+              >
+                <i data-lucide="file-plus-2" class="w-4 h-4 text-gold-amber"></i>
+                הוסף מאמר מוכן שלי
+              </button>
+            </div>
+
+            <!-- Collapsible: Add Ready-Made Own Article -->
+            <div id="alon-manual-article-box" class="hidden p-4 rounded-2xl bg-alabaster border-2 border-gold-border space-y-2.5">
+              <div class="text-xs font-extrabold text-midnight">הוסף מאמר מוכן משלך ישירות לעלון (ללא שינוי של AI):</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input id="manual-art-tag" type="text" value="דבר הרב" placeholder="שם המדור" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+                <input id="manual-art-title" type="text" placeholder="כותרת המאמר" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold focus:border-gold focus:outline-none" />
+                <select id="manual-art-page" class="px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-midnight"></select>
+              </div>
+              <textarea id="manual-art-body" rows="4" placeholder="הדבק כאן את הטקסט המוכן של המאמר שלך..." class="w-full p-3 rounded-xl bg-white border border-slate-200 text-xs font-torah text-base focus:border-gold focus:outline-none"></textarea>
+              <div class="flex justify-end gap-2">
+                <button id="btn-cancel-manual-article" type="button" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-600">ביטול</button>
+                <button id="btn-add-manual-article" type="button" class="px-4 py-1.5 rounded-xl bg-midnight text-white text-xs font-bold hover:bg-midnight-700 transition">הוסף לעלון</button>
+              </div>
+            </div>
 
             <div id="alon-loading-box" class="hidden p-4 rounded-2xl bg-midnight text-white text-xs font-bold flex items-center justify-center gap-3">
               <div class="w-5 h-5 rounded-full border-2 border-gold-border border-t-gold animate-spin"></div>
@@ -824,14 +872,44 @@
           </div>
         </div>
 
-        <!-- STEP 3: REVIEW, APPROVE & EXPORT PRINT PDF -->
+        <!-- STEP 3: CANVA-LIKE VISUAL LAYOUT STUDIO -->
         <div id="alon-review-anchor" class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex items-center gap-2.5">
               <span class="w-7 h-7 rounded-lg bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center">3</span>
-              <h2 class="font-torah text-2xl font-bold text-midnight">עריכה, אישור מדורים וייצוא ל-PDF מעומד</h2>
+              <div>
+                <h2 class="font-torah text-2xl font-bold text-midnight leading-tight">סטודיו עימוד חופשי (גרירה בין עמודים וצבעים)</h2>
+                <p class="text-xs text-slate-500">גרור כל מאמר לעמוד שתרצה, בחר טורים או תיבה מודגשת, שנה צבעים וצפה בתצוגה מקדימה חיה</p>
+              </div>
             </div>
             <span id="alon-approval-status" class="text-xs font-bold text-slate-600 bg-white px-3 py-1.5 rounded-xl border border-slate-200"></span>
+          </div>
+
+          <!-- Live Color Customizer Bar -->
+          <div id="alon-live-color-bar" class="hidden bg-white rounded-2xl border border-slate-200 p-3.5 shadow-soft flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-4">
+              <span class="text-xs font-extrabold text-midnight flex items-center gap-1.5">
+                <i data-lucide="paintbrush" class="w-4 h-4 text-gold-amber"></i> התאמת צבעי העלון בזמן אמת:
+              </span>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="alon-color-primary" type="color" class="w-7 h-7 rounded-lg border border-slate-300 cursor-pointer" />
+                צבע ראשי
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="alon-color-accent" type="color" class="w-7 h-7 rounded-lg border border-slate-300 cursor-pointer" />
+                צבע הדגשה
+              </label>
+              <label class="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input id="alon-color-soft" type="color" class="w-7 h-7 rounded-lg border border-slate-300 cursor-pointer" />
+                רקע תיבות
+              </label>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-alon-reset-colors" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-semibold text-slate-700 transition">אפס לצבעי התבנית</button>
+              <button id="btn-preview-alon-live" type="button" class="px-4 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold flex items-center gap-1.5 transition">
+                <i data-lucide="eye" class="w-3.5 h-3.5"></i> תצוגה מקדימה חיה
+              </button>
+            </div>
           </div>
 
           <div id="alon-review-container" class="space-y-4"></div>
@@ -839,17 +917,26 @@
           <!-- Sticky Export Bar -->
           <div id="alon-export-bar" class="hidden bg-midnight text-white rounded-3xl p-5 border border-gold/50 shadow-elevated flex flex-col sm:flex-row items-center justify-between gap-4">
             <div>
-              <div class="font-torah text-xl font-bold text-gold-light">העלון נראה בדיוק כמו שרצית?</div>
-              <div class="text-xs text-slate-300">המערכת תפיק קובץ PDF מעומד ב-2 טורים עם שער, הקדשה, זמני שבת ל-4 ערים וזמני תפילות.</div>
+              <div class="font-torah text-xl font-bold text-gold-light">העלון מעומד בדיוק כמו שרצית?</div>
+              <div class="text-xs text-slate-300">המערכת תפיק קובץ PDF מעומד לפי סדר העמודים, הצבעים והטורים שבחרת, כולל זמני שבת ל-4 ערים.</div>
             </div>
-            <button
-              id="btn-export-alon-pdf"
-              type="button"
-              class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gold hover:bg-gold-amber text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2 shrink-0"
-            >
-              <i data-lucide="printer" class="w-4 h-4"></i>
-              הפק PDF מעומד ומוכן להדפסה
-            </button>
+            <div class="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+              <button
+                id="btn-preview-alon-live-2"
+                type="button"
+                class="flex-1 sm:flex-none px-5 py-3.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-sm transition flex items-center justify-center gap-1.5"
+              >
+                <i data-lucide="eye" class="w-4 h-4"></i> תצוגה מקדימה
+              </button>
+              <button
+                id="btn-export-alon-pdf"
+                type="button"
+                class="flex-1 sm:flex-none px-7 py-3.5 rounded-2xl bg-gold hover:bg-gold-amber text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2"
+              >
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                הפק PDF להדפסה
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -1071,6 +1158,25 @@
           <p id="receipt-summary-text" class="text-xs text-slate-600"></p>
           <div class="text-[11px] text-slate-500">אסמכתא: <strong id="receipt-id"></strong> | יתרה: <strong id="receipt-balance"></strong></div>
         </div>
+      </div>
+    </div>
+
+    <!-- ==================== ALON LIVE PREVIEW MODAL ==================== -->
+    <div id="alon-preview-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/70 backdrop-blur-xs p-3 sm:p-6">
+      <div class="bg-white rounded-3xl w-full max-w-5xl h-[90vh] shadow-2xl border border-gold/50 flex flex-col overflow-hidden">
+        <div class="px-5 py-3.5 bg-midnight text-white flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2">
+            <i data-lucide="eye" class="w-4 h-4 text-gold-light"></i>
+            <span class="font-torah text-lg font-bold">תצוגה מקדימה חיה של העלון המעומד</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-modal-export-alon-pdf" type="button" class="px-4 py-1.5 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-extrabold transition">הורד PDF להדפסה</button>
+            <button id="btn-close-alon-preview" type="button" class="p-1.5 rounded-lg hover:bg-white/15" aria-label="סגור תצוגה מקדימה">
+              <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+          </div>
+        </div>
+        <iframe id="alon-preview-iframe" title="תצוגה מקדימה של עלון השבת" class="w-full flex-1 bg-slate-200 border-0"></iframe>
       </div>
     </div>
 
