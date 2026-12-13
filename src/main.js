@@ -76,17 +76,21 @@ import {
   applyPageLayoutPreset,
   applyPendingAiAlternative,
   applyRichTextCommand,
+  closeDesignGalleryModal,
   handleCanvasBlockAction,
   handleCanvasInlineEdit,
   handleShabbatCityEdit,
+  hideSelectionPopover,
   improveCanvasBlockWithAI,
   openAiAlternativeDesignModal,
+  openDesignGalleryModal,
   removeCanvasLastPage,
   renderLiveA4Canvas,
   runAiAlonAdvisor,
   selectBlockById,
   setAlonPageSize,
   setCanvasFilterPage,
+  setSelectionScope,
 } from './modules/alon-canvas-editor.js';
 import {
   closePdfModal,
@@ -333,9 +337,19 @@ function bindAlonBuilderEvents() {
     });
   });
 
-  // Rich Word-like Text Formatting Bar
+  // Rich Word-like Text Formatting Bar + Floating Selection Popover
+  document.querySelectorAll('[data-rt-scope]').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => setSelectionScope(btn.getAttribute('data-rt-scope')));
+  });
   document.getElementById('rt-font-family')?.addEventListener('change', (e) => applyRichTextCommand('fontFamily', e.target.value));
   document.getElementById('rt-font-size')?.addEventListener('change', (e) => applyRichTextCommand('fontSize', e.target.value));
+  document.getElementById('float-rt-font')?.addEventListener('change', (e) => applyRichTextCommand('fontFamily', e.target.value));
+  document.getElementById('float-rt-size')?.addEventListener('change', (e) => applyRichTextCommand('fontSize', e.target.value));
+  document.getElementById('float-rt-color')?.addEventListener('input', (e) => applyRichTextCommand('textColor', e.target.value));
+  document.getElementById('float-rt-bg')?.addEventListener('input', (e) => applyRichTextCommand('bgColor', e.target.value));
+  document.getElementById('btn-close-float-rt')?.addEventListener('click', hideSelectionPopover);
+
   document.querySelectorAll('[data-rt-cmd]').forEach((btn) => {
     btn.addEventListener('mousedown', (e) => e.preventDefault());
     btn.addEventListener('click', () => applyRichTextCommand(btn.getAttribute('data-rt-cmd')));
@@ -347,12 +361,11 @@ function bindAlonBuilderEvents() {
   document.getElementById('rt-bg-color')?.addEventListener('input', (e) => applyRichTextCommand('bgColor', e.target.value));
   document.getElementById('btn-rt-clear-colors')?.addEventListener('click', () => applyRichTextCommand('clearColors'));
 
-  // 12-Frame & 6-Page-Layout Visual Gallery Drawer
-  document.getElementById('btn-toggle-design-gallery')?.addEventListener('click', () => {
-    document.getElementById('alon-design-gallery-drawer')?.classList.toggle('hidden');
-  });
-  document.getElementById('btn-close-design-gallery')?.addEventListener('click', () => {
-    document.getElementById('alon-design-gallery-drawer')?.classList.add('hidden');
+  // 12-Frame & 6-Page-Layout Visual Gallery Floating Modal
+  document.getElementById('btn-toggle-design-gallery')?.addEventListener('click', () => openDesignGalleryModal());
+  document.getElementById('btn-close-design-gallery')?.addEventListener('click', closeDesignGalleryModal);
+  document.getElementById('alon-design-gallery-drawer')?.addEventListener('click', (e) => {
+    if (e.target.id === 'alon-design-gallery-drawer') closeDesignGalleryModal();
   });
   document.getElementById('alon-frame-palette-grid')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-pick-frame]');
@@ -409,6 +422,9 @@ function bindAlonBuilderEvents() {
 
     const openFramesBtn = e.target.closest('[data-cv-open-frames]');
     if (openFramesBtn) return handleCanvasBlockAction('open-frames', openFramesBtn.getAttribute('data-cv-open-frames'));
+
+    const addTitleBtn = e.target.closest('[data-cv-add-title]');
+    if (addTitleBtn) return handleCanvasBlockAction('add-title', addTitleBtn.getAttribute('data-cv-add-title'));
 
     const selBgBtn = e.target.closest('[data-cv-select-block]');
     if (selBgBtn) return selectBlockById(selBgBtn.getAttribute('data-cv-select-block'));

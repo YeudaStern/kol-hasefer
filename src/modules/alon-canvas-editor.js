@@ -44,6 +44,8 @@ import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 let activeCanvasPage = 1; // 1..N (single focused sheet for crisp free 2D editing!)
 let selectedBlockId = null;
 let pendingAiAlternative = null;
+let savedSelectionRange = null;
+let selectionScope = 'selection'; // 'selection' | 'block' | 'page'
 
 function escapeHtml(str) {
   return String(str || '')
@@ -109,9 +111,14 @@ function renderBlockMiniBar(block, pageCount) {
     block.type === 'article'
       ? `
         <select data-cv-layout="${block.id}" class="px-1 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold">
+          <option value="one-col" ${block.layoutStyle !== 'two-col' ? 'selected' : ''}>טור 1</option>
           <option value="two-col" ${block.layoutStyle === 'two-col' ? 'selected' : ''}>2 טורים</option>
-          <option value="one-col" ${block.layoutStyle === 'one-col' ? 'selected' : ''}>טור 1</option>
         </select>
+        ${
+          !block.title
+            ? `<button type="button" data-cv-add-title="${block.id}" class="px-1.5 py-0.5 rounded bg-white/90 hover:bg-white text-[10px] font-bold text-midnight">+ כותרת</button>`
+            : ''
+        }
         <button type="button" data-cv-ai-improve="${block.id}" class="px-1.5 py-0.5 rounded bg-gold-soft border border-gold-border text-[10px] font-bold text-midnight">שפר AI</button>
       `
       : '';
@@ -235,7 +242,7 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
     `;
   }
 
-  // Article
+  // Article / Plain Floating Text
   const twoColStyle =
     block.layoutStyle === 'two-col'
       ? `column-count: 2; column-gap: 14px; column-rule: 1px solid ${palette.border};`
@@ -244,8 +251,16 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
 
   return `
     <div style="${frameCss} ${block.bgColor ? `background-color:${block.bgColor};` : ''}">
-      <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-extrabold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור שבועי')}</span>
-      <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title || '')}</div>
+      ${
+        block.tag
+          ? `<span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-extrabold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag)}</span>`
+          : ''
+      }
+      ${
+        block.title
+          ? `<div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title)}</div>`
+          : ''
+      }
       <div contenteditable="true" data-cv-edit="${block.id}|rich" class="leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
     </div>
   `;
@@ -412,8 +427,60 @@ export function renderLiveA4Canvas() {
   `;
 
   attachFree2DDragAndResize();
+  attachSelectionPopoverWatcher();
   checkSheetOverflow();
   if (window.lucide) window.lucide.createIcons();
+}
+
+function attachSelectionPopoverWatcher() {
+  const stage = document.getElementById('alon-stage-area');
+  const popover = document.getElementById('alon-floating-selection-bar');
+  if (!stage || !popover) return;
+
+  const updatePopover = () => {
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    const common = range.commonAncestorContainer;
+    const el = common.nodeType === 1 ? common : common.parentElement;
+    const editHost = el?.closest('[data-cv-edit]');
+    if (!editHost || !stage.contains(editHost)) {
+      return;
+    }
+
+    const [blockId] = editHost.getAttribute('data-cv-edit').split('|');
+    selectedBlockId = blockId;
+    savedSelectionRange = range.cloneRange();
+
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) return;
+
+    popover.classList.remove('hidden');
+    const popW = Math.min(540, window.innerWidth - 20);
+    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
+    const top = Math.max(10, rect.top - popover.offsetHeight - 10);
+    popover.style.left = `${left}px`;
+    popover.style.top = `${top}px`;
+  };
+
+  stage.addEventListener('mouseup', () => setTimeout(updatePopover, 15));
+  stage.addEventListener('keyup', () => setTimeout(updatePopover, 15));
+}
+
+export function hideSelectionPopover() {
+  document.getElementById('alon-floating-selection-bar')?.classList.add('hidden');
+}
+
+export function setSelectionScope(scope) {
+  selectionScope = scope;
+  document.querySelectorAll('[data-rt-scope]').forEach((btn) => {
+    const active = btn.getAttribute('data-rt-scope') === scope;
+    btn.className = active
+      ? 'px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-gold text-white transition'
+      : 'px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/15 text-slate-200 hover:bg-white/25 transition';
+  });
 }
 
 function checkSheetOverflow() {
@@ -561,37 +628,135 @@ function renderDesignGalleries(palette, activeFrameId) {
   }
 }
 
-// === RICH WORD-LIKE TEXT FORMATTING ===
-export function applyRichTextCommand(cmd, value = null) {
-  const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
+function wrapSavedSelectionWithStyle(styleProp, styleVal) {
+  if (!savedSelectionRange) return false;
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(savedSelectionRange);
+
+  const range = sel.getRangeAt(0);
+  if (range.collapsed) return false;
+
+  const common = range.commonAncestorContainer;
+  const hostEl = (common.nodeType === 1 ? common : common.parentElement)?.closest('[data-cv-edit]');
+  if (!hostEl) return false;
+
+  const span = document.createElement('span');
+  span.style[styleProp] = styleVal;
+  const fragment = range.extractContents();
+  span.appendChild(fragment);
+  range.insertNode(span);
+
+  // Re-select the newly styled span so the user can apply multiple styles in a row!
+  const newRange = document.createRange();
+  newRange.selectNodeContents(span);
+  sel.removeAllRanges();
+  sel.addRange(newRange);
+  savedSelectionRange = newRange.cloneRange();
+
+  // Persist into block
+  const [blockId, field] = hostEl.getAttribute('data-cv-edit').split('|');
+  const blk = (store.alonConfig.blocks || []).find((b) => b.id === blockId);
+  if (blk) {
+    if (field === 'rich') {
+      blk.richHtml = hostEl.innerHTML;
+      blk.content = hostEl.innerText;
+    } else {
+      blk[field] = hostEl.innerText;
+    }
+    saveAll();
+    checkSheetOverflow();
+  }
+  return true;
+}
+
+// === RICH WORD-LIKE TEXT FORMATTING (Supports: Selected Text / Block / Entire Page) ===
+export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
+  const scope = explicitScope || selectionScope || 'selection';
+  const blocks = store.alonConfig.blocks || [];
+  const blk = blocks.find((b) => b.id === selectedBlockId);
+
+  // 1. Apply ONLY to highlighted text selection!
+  if (scope === 'selection' && savedSelectionRange && cmd !== 'textAlign') {
+    if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') {
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(savedSelectionRange);
+      document.execCommand(cmd, false, null);
+      if (sel.rangeCount > 0) savedSelectionRange = sel.getRangeAt(0).cloneRange();
+      const common = savedSelectionRange.commonAncestorContainer;
+      const hostEl = (common.nodeType === 1 ? common : common.parentElement)?.closest('[data-cv-edit]');
+      if (hostEl && blk) {
+        blk.richHtml = hostEl.innerHTML;
+        blk.content = hostEl.innerText;
+        saveAll();
+      }
+      return;
+    }
+    if (cmd === 'fontFamily') {
+      if (wrapSavedSelectionWithStyle('fontFamily', resolveFontCss(value))) return;
+    }
+    if (cmd === 'fontSize') {
+      if (wrapSavedSelectionWithStyle('fontSize', `${Number(value) || 15}px`)) return;
+    }
+    if (cmd === 'textColor') {
+      if (wrapSavedSelectionWithStyle('color', value)) return;
+    }
+    if (cmd === 'bgColor') {
+      if (wrapSavedSelectionWithStyle('backgroundColor', value)) return;
+    }
+    if (cmd === 'clearColors') {
+      wrapSavedSelectionWithStyle('color', 'inherit');
+      wrapSavedSelectionWithStyle('backgroundColor', 'transparent');
+      return;
+    }
+  }
+
+  // 2. Apply to ENTIRE PAGE!
+  if (scope === 'page') {
+    const pageBlocks = blocks.filter((b) => Number(b.page) === activeCanvasPage && b.type !== 'image');
+    pageBlocks.forEach((b) => {
+      if (cmd === 'fontFamily') b.fontFamily = value;
+      else if (cmd === 'fontSize') b.fontSize = Number(value) || 15;
+      else if (cmd === 'textAlign') b.textAlign = value;
+      else if (cmd === 'textColor') b.textColor = value;
+      else if (cmd === 'bgColor') b.bgColor = value;
+      else if (cmd === 'clearColors') {
+        b.textColor = '';
+        b.bgColor = '';
+      }
+    });
+    saveAll();
+    renderLiveA4Canvas();
+    showToast(`ההגדרה הוחלה על כל הטקסטים בעמוד ${activeCanvasPage}!`, 'success');
+    return;
+  }
+
+  // 3. Apply to SELECTED BLOCK / PARAGRAPH!
+  if (!blk) return showToast('סמן טקסט או לחץ על תיבה בדף כדי לעצב אותה', 'info');
 
   if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') {
-    document.execCommand(cmd, false, null);
-    if (blk) {
-      const ed = document.querySelector(`[data-cv-edit="${blk.id}|rich"]`);
-      if (ed) {
-        blk.richHtml = ed.innerHTML;
-        blk.content = ed.innerText;
-      }
+    const ed = document.querySelector(`[data-cv-edit="${blk.id}|rich"]`);
+    if (ed) {
+      const range = document.createRange();
+      range.selectNodeContents(ed);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      document.execCommand(cmd, false, null);
+      blk.richHtml = ed.innerHTML;
+      blk.content = ed.innerText;
       saveAll();
     }
     return;
   }
 
-  if (!blk) return showToast('לחץ תחילה על טקסט או בלוק בעלון כדי לעצב אותו', 'info');
-
   if (cmd === 'fontFamily') blk.fontFamily = value;
   else if (cmd === 'fontSize') blk.fontSize = Number(value) || 15;
   else if (cmd === 'textAlign') blk.textAlign = value;
-  else if (cmd === 'textColor') {
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) document.execCommand('foreColor', false, value);
-    else blk.textColor = value;
-  } else if (cmd === 'bgColor') {
-    const sel = window.getSelection();
-    if (sel && !sel.isCollapsed) document.execCommand('hiliteColor', false, value);
-    else blk.bgColor = value;
-  } else if (cmd === 'clearColors') {
+  else if (cmd === 'textColor') blk.textColor = value;
+  else if (cmd === 'bgColor') blk.bgColor = value;
+  else if (cmd === 'clearColors') {
     blk.textColor = '';
     blk.bgColor = '';
   }
@@ -646,22 +811,26 @@ export function addBlockToActivePage(kind) {
 
   if (kind === 'heading') created = createHeadingBlock(targetPage, 'כותרת חדשה - גרור לכל מקום');
   else if (kind === 'article') {
+    // Clean plain floating text by default (NO frame, NO title, NO tag, NO background!)
     created = {
       id: makeBlockId('art'),
       type: 'article',
       page: targetPage,
-      x: 5,
+      x: 10,
       y: 25,
-      w: 90,
+      w: 80,
       layer: 'foreground',
       opacity: 1,
-      tag: 'מדור חדש',
-      title: 'כותרת המאמר החדש',
-      content: 'לחץ כאן לכתיבה חופשית, גרור לכל מקום על הדף או כווץ את רוחב התיבה!',
-      layoutStyle: 'two-col',
-      frameStyle: 'thin',
+      tag: '',
+      title: '',
+      content: 'לחץ כאן לכתיבת טקסט חופשי... סמן מילים לעריכה עשירה במקום, או לחץ "מסגרת" להוספת מסגרת/רקע.',
+      layoutStyle: 'one-col',
+      frameStyle: 'none',
       fontFamily: 'Frank Ruhl Libre',
-      fontSize: 15,
+      fontSize: 16,
+      textColor: '',
+      bgColor: '',
+      textAlign: 'right',
       approved: true,
     };
   } else if (kind === 'dedication') created = createDedicationBlock(cfg, targetPage, 16);
@@ -713,17 +882,38 @@ export function selectBlockById(id) {
   renderLiveA4Canvas();
 }
 
+export function openDesignGalleryModal(blockId = null) {
+  if (blockId) selectedBlockId = blockId;
+  const modal = document.getElementById('alon-design-gallery-drawer');
+  if (modal) {
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  }
+  renderLiveA4Canvas();
+}
+
+export function closeDesignGalleryModal() {
+  const modal = document.getElementById('alon-design-gallery-drawer');
+  if (modal) {
+    modal.classList.add('hidden');
+    modal.classList.remove('flex');
+  }
+}
+
 export function applyFrameToSelectedBlock(frameId) {
   const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
   if (!blk) return showToast('לחץ תחילה על אלמנט בדף כדי לבחור לו מסגרת', 'info');
   blk.frameStyle = frameId;
   saveAll();
+  closeDesignGalleryModal();
   renderLiveA4Canvas();
+  showToast('המסגרת הוחלה על התיבה!', 'success');
 }
 
 export function applyPageLayoutPreset(presetId) {
   applyLayoutPresetToPage(store.alonConfig.blocks, activeCanvasPage, presetId);
   saveAll();
+  closeDesignGalleryModal();
   renderLiveA4Canvas();
   showToast('העימוד הוחל על העמוד מבלי לשנות מילה מהטקסט!', 'success');
 }
@@ -761,8 +951,10 @@ export function handleCanvasBlockAction(type, blockId, value) {
     if (el) el.style.opacity = String(blk.opacity);
     saveAll();
   } else if (type === 'open-frames') {
-    selectedBlockId = blockId;
-    document.getElementById('alon-design-gallery-drawer')?.classList.remove('hidden');
+    openDesignGalleryModal(blockId);
+  } else if (type === 'add-title') {
+    blk.title = 'כותרת חדשה';
+    saveAll();
     renderLiveA4Canvas();
   } else if (type === 'add-city') {
     if (!Array.isArray(blk.cities)) blk.cities = [];

@@ -256,8 +256,8 @@ function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fall
     const alignCss = block.textAlign ? `text-align: ${block.textAlign};` : '';
     inner = `
       <article class="sec-block" style="${frameCss}">
-        <span class="sec-tag">${escapeHtml(block.tag || 'מדור שבועי')}</span>
-        <h2 class="sec-title">${escapeHtml(block.title || '')}</h2>
+        ${block.tag ? `<span class="sec-tag">${escapeHtml(block.tag)}</span>` : ''}
+        ${block.title ? `<h2 class="sec-title">${escapeHtml(block.title)}</h2>` : ''}
         <div class="sec-body ${isTwoCol ? 'two-col' : ''}" style="${textSizeCss} ${alignCss}">
           ${renderRichOrPlain(block.content, block.richHtml)}
         </div>
