@@ -196,44 +196,54 @@ function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fall
   let inner = '';
 
   if (block.type === 'masthead') {
-    const mhBg = block.bgColor || palette.primary;
+    const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
+    const mhBg = isTransparent ? 'transparent' : block.bgColor || palette.primary;
+    const mhColor = isTransparent ? block.textColor || palette.primary : block.textColor || '#ffffff';
+    const mhBorder = isTransparent ? '' : `border-bottom:4px solid ${palette.accent};`;
     inner = `
-      <header class="masthead" style="${frameCss} background:${mhBg}; color:${block.textColor || '#ffffff'}; border-bottom:4px solid ${palette.accent};">
+      <header class="masthead" style="${frameCss} height:100%; background:${mhBg}; color:${mhColor}; ${mhBorder}">
         ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="masthead-logo" />` : ''}
         <div class="masthead-center" style="text-align:${block.textAlign || 'center'};">
-          <div class="masthead-parasha">בס"ד | ${escapeHtml(parasha)} | גיליון מס׳ ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
+          <div class="masthead-parasha" style="${isTransparent ? `color:${palette.accent};` : ''}">בס"ד | ${escapeHtml(parasha)} | גיליון מס׳ ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
           <h1 style="${block.fontSize ? `font-size:${block.fontSize}px;` : ''}">${escapeHtml(block.title || config.newsletterName || 'אור השבת')}</h1>
           ${block.subtitle ? `<div class="masthead-sub">${escapeHtml(block.subtitle)}</div>` : ''}
-          ${block.communityName ? `<div class="masthead-comm">${escapeHtml(block.communityName)}</div>` : ''}
+          ${block.communityName ? `<div class="masthead-comm" style="${isTransparent ? `color:${palette.accent};` : ''}">${escapeHtml(block.communityName)}</div>` : ''}
         </div>
       </header>
     `;
   } else if (block.type === 'dedication') {
+    const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
     inner = `
-      <div class="dedication-box" style="${frameCss} text-align:${block.textAlign || 'center'};">
+      <div class="dedication-box" style="${frameCss} height:100%; ${isTransparent ? 'background:transparent;' : block.bgColor ? `background:${block.bgColor};` : ''} text-align:${block.textAlign || 'center'};">
         <div class="dedication-type">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
         <div class="dedication-text">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   } else if (block.type === 'heading') {
+    const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
     inner = `
-      <div class="custom-heading-banner" style="${frameCss} text-align:${block.textAlign || 'center'};">
+      <div class="custom-heading-banner" style="${frameCss} height:100%; ${isTransparent ? 'background:transparent;' : block.bgColor ? `background:${block.bgColor};` : ''} text-align:${block.textAlign || 'center'};">
         ${block.tag ? `<span class="sec-tag">${escapeHtml(block.tag)}</span>` : ''}
         <h2 class="banner-title" style="${block.fontSize ? `font-size:${block.fontSize}px;` : ''}">${escapeHtml(block.title || '')}</h2>
       </div>
     `;
   } else if (block.type === 'image' && block.imageDataUrl) {
     inner = `
-      <figure class="img-block" style="${frameCss}">
+      <figure class="img-block" style="${frameCss} height:100%;">
         <img src="${block.imageDataUrl}" alt="${escapeHtml(block.title || 'תמונה')}" style="width:100%; height:auto; display:block; border-radius:8px;" />
         ${block.title ? `<figcaption class="img-caption">${escapeHtml(block.title)}</figcaption>` : ''}
       </figure>
     `;
   } else if (block.type === 'shabbat_times') {
     const citiesList = Array.isArray(block.cities) && block.cities.length > 0 ? block.cities : fallbackCities;
+    const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
+    const cardBg = isTransparent ? 'transparent' : block.bgColor || '#ffffff';
+    const headStyle = isTransparent
+      ? `background:transparent; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};`
+      : `background:${palette.primary}; color:#ffffff;`;
     inner = `
-      <div class="info-card" style="${frameCss} padding:0;">
-        <div class="info-card-title">${escapeHtml(block.title || 'זמני כניסת ויציאת שבת קודש')} | ${escapeHtml(parasha)}</div>
+      <div class="info-card" style="${frameCss} height:100%; padding:0; background:${cardBg};">
+        <div class="info-card-title" style="${headStyle}">${escapeHtml(block.title || 'זמני כניסת ויציאת שבת קודש')} | ${escapeHtml(parasha)}</div>
         <table class="times-table">
           <thead><tr><th>עיר</th><th>הדלקת נרות</th><th>צאת השבת</th></tr></thead>
           <tbody>
@@ -247,20 +257,26 @@ function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fall
       </div>
     `;
   } else if (block.type === 'prayer_times') {
+    const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
+    const cardBg = isTransparent ? 'transparent' : block.bgColor || '#ffffff';
+    const headStyle = isTransparent
+      ? `background:transparent; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};`
+      : `background:${palette.primary}; color:#ffffff;`;
     inner = `
-      <div class="info-card" style="${frameCss} padding:0;">
-        <div class="info-card-title">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
-        <div class="prayer-lines">${renderRichOrPlain(block.content, block.richHtml)}</div>
+      <div class="info-card" style="${frameCss} height:100%; padding:0; background:${cardBg};">
+        <div class="info-card-title" style="${headStyle}">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
+        <div class="prayer-lines" style="text-align:${block.textAlign || 'right'}; ${block.fontSize ? `font-size:${block.fontSize}px;` : ''}">${renderRichOrPlain(block.content, block.richHtml)}</div>
       </div>
     `;
   } else {
     const isTwoCol = block.layoutStyle === 'two-col';
+    const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
     const textSizeCss = block.fontSize ? `font-size: ${block.fontSize}px;` : '';
     const alignCss = block.textAlign ? `text-align: ${block.textAlign};` : '';
     inner = `
-      <article class="sec-block" style="${frameCss}">
+      <article class="sec-block" style="${frameCss} height:100%; ${isTransparent ? 'background:transparent;' : block.bgColor ? `background:${block.bgColor};` : ''}">
         ${block.tag ? `<span class="sec-tag">${escapeHtml(block.tag)}</span>` : ''}
-        ${block.title ? `<h2 class="sec-title">${escapeHtml(block.title)}</h2>` : ''}
+        ${block.title ? `<h2 class="sec-title" style="text-align:${block.textAlign || 'right'};">${escapeHtml(block.title)}</h2>` : ''}
         <div class="sec-body ${isTwoCol ? 'two-col' : ''}" style="${textSizeCss} ${alignCss}">
           ${renderRichOrPlain(block.content, block.richHtml)}
         </div>

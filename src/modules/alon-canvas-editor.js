@@ -138,9 +138,10 @@ function saveAll() {
 
 export function ensureCanvasBlocks() {
   const cfg = store.alonConfig;
-  if (!Array.isArray(cfg.blocks) || cfg.blocks.length === 0) {
+  if (!cfg.blocksInitialized && (!Array.isArray(cfg.blocks) || cfg.blocks.length === 0)) {
     if (Array.isArray(cfg.generatedSections) && cfg.generatedSections.length > 0) {
       cfg.blocks = buildBlocksFromSections(cfg, cfg.generatedSections, store.shabbatCities);
+      cfg.blocksInitialized = true;
       saveAll();
     }
   }
@@ -221,29 +222,32 @@ function renderBlockMiniBar(block, pageCount, isSelected) {
 }
 
 function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
+  const isTransparent = block.bgColor === 'transparent' || block.plainStyle;
   const frameCss = getFrameCssById(block.frameStyle || 'none', palette);
   const fontCss = resolveFontCss(block.fontFamily);
+  const bgOverride = isTransparent ? 'background: transparent;' : block.bgColor ? `background-color: ${block.bgColor};` : '';
   const extraTextCss = [
     `font-family: ${fontCss};`,
     block.fontSize ? `font-size: ${block.fontSize}px;` : '',
     block.textColor ? `color: ${block.textColor};` : '',
-    block.bgColor ? `background-color: ${block.bgColor};` : '',
     block.textAlign ? `text-align: ${block.textAlign};` : '',
   ]
     .filter(Boolean)
     .join(' ');
 
   if (block.type === 'masthead') {
-    const mhBg = block.bgColor || palette.primary;
+    const mhBg = isTransparent ? 'transparent' : block.bgColor || palette.primary;
+    const mhColor = isTransparent ? block.textColor || palette.primary : block.textColor || '#ffffff';
+    const mhBorder = isTransparent ? '' : `border-bottom:4px solid ${palette.accent};`;
     const mhAlign = block.textAlign || 'center';
     return `
-      <div class="rounded-lg p-3 flex items-center justify-between gap-3" style="${frameCss} background:${mhBg}; color:${block.textColor || '#ffffff'}; border-bottom:4px solid ${palette.accent}; font-family:${fontCss};">
+      <div class="h-full rounded-lg p-3 flex items-center justify-between gap-3" style="${frameCss} background:${mhBg}; color:${mhColor}; ${mhBorder} font-family:${fontCss};">
         ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="w-12 h-12 object-contain bg-white rounded-lg p-0.5 shrink-0" />` : ''}
         <div class="flex-1" style="text-align:${mhAlign};">
-          <div class="text-[10px] font-sans font-bold text-amber-200">בס"ד | ${escapeHtml(parasha)} | גיליון ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text font-black leading-tight focus:outline-none" style="font-family:${fontCss}; font-size:${block.fontSize ? `${block.fontSize}px` : '28px'};">${escapeHtml(block.title || config.newsletterName)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="cursor-text text-xs font-sans opacity-90 mt-0.5 focus:outline-none">${escapeHtml(block.subtitle || '')}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="cursor-text text-[10px] font-sans text-amber-200 focus:outline-none">${escapeHtml(block.communityName || '')}</div>
+          <div class="text-[10px] font-sans font-bold" style="color:${isTransparent ? palette.accent : '#fde68a'};">בס"ד | ${escapeHtml(parasha)} | גיליון ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text font-black leading-tight focus:outline-none" style="font-family:${fontCss}; font-size:${block.fontSize ? `${block.fontSize}px` : '28px'}; text-align:${mhAlign};">${escapeHtml(block.title || config.newsletterName)}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="cursor-text text-xs font-sans opacity-90 mt-0.5 focus:outline-none" style="text-align:${mhAlign};">${escapeHtml(block.subtitle || '')}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="cursor-text text-[10px] font-sans focus:outline-none" style="color:${isTransparent ? palette.accent : '#fde68a'}; text-align:${mhAlign};">${escapeHtml(block.communityName || '')}</div>
         </div>
       </div>
     `;
@@ -251,42 +255,46 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
 
   if (block.type === 'dedication') {
     return `
-      <div style="${frameCss} ${extraTextCss} text-align:${block.textAlign || 'center'};">
-        <div contenteditable="true" data-cv-edit="${block.id}|dedicationType" class="text-xs font-sans font-extrabold focus:outline-none" style="color:${palette.accent}">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-bold mt-0.5 focus:outline-none">${escapeHtml(block.title || '')}</div>
+      <div class="h-full" style="${frameCss} ${bgOverride} ${extraTextCss} text-align:${block.textAlign || 'center'};">
+        <div contenteditable="true" data-cv-edit="${block.id}|dedicationType" class="cursor-text text-xs font-sans font-extrabold focus:outline-none" style="color:${palette.accent}">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text font-bold mt-0.5 focus:outline-none">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   }
 
   if (block.type === 'heading') {
     return `
-      <div style="${frameCss} ${extraTextCss} text-align:${block.textAlign || 'center'};">
-        <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-bold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור מיוחד')}</span>
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black focus:outline-none" style="color:${block.textColor || palette.primary}">${escapeHtml(block.title || '')}</div>
+      <div class="h-full" style="${frameCss} ${bgOverride} ${extraTextCss} text-align:${block.textAlign || 'center'};">
+        ${block.tag ? `<span contenteditable="true" data-cv-edit="${block.id}|tag" class="cursor-text inline-block px-2 py-0.5 rounded text-[10px] font-sans font-bold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag)}</span>` : ''}
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text font-black focus:outline-none" style="color:${block.textColor || palette.primary}">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   }
 
   if (block.type === 'image') {
     return `
-      <div style="${frameCss}">
+      <div class="h-full" style="${frameCss} ${bgOverride}">
         <img src="${block.imageDataUrl}" alt="${escapeHtml(block.title || 'תמונה')}" class="w-full h-auto block rounded-md pointer-events-none" />
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-[11px] font-sans font-semibold text-slate-600 mt-1 text-center focus:outline-none">${escapeHtml(block.title || '')}</div>
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text text-[11px] font-sans font-semibold text-slate-600 mt-1 text-center focus:outline-none">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   }
 
   if (block.type === 'shabbat_times') {
     const cities = Array.isArray(block.cities) ? block.cities : DEFAULT_SHABBAT_CITIES;
+    const cardBg = isTransparent ? 'transparent' : block.bgColor || '#ffffff';
+    const headStyle = isTransparent
+      ? `background:transparent; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};`
+      : `background:${palette.primary}; color:#ffffff;`;
     return `
-      <div class="overflow-hidden rounded-lg bg-white" style="${frameCss} padding:0;">
-        <div class="flex items-center justify-between px-2 py-1 text-white text-[11px] font-sans font-extrabold" style="background:${palette.primary}">
-          <span contenteditable="true" data-cv-edit="${block.id}|title" class="focus:outline-none flex-1 text-center">${escapeHtml(block.title || 'זמני שבת')} | ${escapeHtml(parasha)}</span>
-          <button type="button" data-cv-add-city="${block.id}" class="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30 text-[10px] font-bold shrink-0">+ עיר</button>
+      <div class="h-full overflow-hidden rounded-lg" style="${frameCss} padding:0; background:${cardBg}; font-family:${fontCss};">
+        <div class="flex items-center justify-between px-2 py-1 text-[11px] font-sans font-extrabold" style="${headStyle}">
+          <span contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text focus:outline-none flex-1" style="text-align:${block.textAlign || 'center'};">${escapeHtml(block.title || 'זמני שבת')} | ${escapeHtml(parasha)}</span>
+          <button type="button" data-cv-add-city="${block.id}" class="px-1.5 py-0.5 rounded bg-gold/25 hover:bg-gold/40 text-[10px] font-bold shrink-0">+ עיר</button>
         </div>
         <table class="w-full text-[11px] font-sans text-center border-collapse">
           <thead>
-            <tr style="background:${palette.accentSoft}; color:${palette.primary}">
+            <tr style="background:${isTransparent ? 'transparent' : palette.accentSoft}; color:${block.textColor || palette.primary}">
               <th class="py-1 px-1 border-b">עיר</th>
               <th class="py-1 px-1 border-b">כניסה</th>
               <th class="py-1 px-1 border-b">צאת</th>
@@ -298,9 +306,9 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
               .map(
                 (c, ci) => `
               <tr>
-                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|name" class="py-1 px-1 border-b font-bold focus:outline-none">${escapeHtml(c.name)}</td>
-                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|candles" class="py-1 px-1 border-b focus:outline-none">${escapeHtml(c.candles)}</td>
-                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|havdalah" class="py-1 px-1 border-b focus:outline-none">${escapeHtml(c.havdalah)}</td>
+                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|name" class="cursor-text py-1 px-1 border-b font-bold focus:outline-none">${escapeHtml(c.name)}</td>
+                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|candles" class="cursor-text py-1 px-1 border-b focus:outline-none">${escapeHtml(c.candles)}</td>
+                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|havdalah" class="cursor-text py-1 px-1 border-b focus:outline-none">${escapeHtml(c.havdalah)}</td>
                 <td class="py-1 px-1 border-b"><button type="button" data-cv-del-city="${block.id}|${ci}" class="text-red-500 hover:text-red-700 font-bold text-[10px]" title="מחק עיר">✕</button></td>
               </tr>
             `,
@@ -313,10 +321,15 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
   }
 
   if (block.type === 'prayer_times') {
+    const cardBg = isTransparent ? 'transparent' : block.bgColor || '#ffffff';
+    const headStyle = isTransparent
+      ? `background:transparent; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};`
+      : `background:${palette.primary}; color:#ffffff;`;
+    const bodyContent = block.richHtml && block.richHtml.trim() ? block.richHtml : escapeHtml(block.content || '');
     return `
-      <div class="overflow-hidden rounded-lg bg-white" style="${frameCss} padding:0;">
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-[11px] font-sans font-extrabold text-white text-center py-1 px-2 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
-        <div contenteditable="true" data-cv-edit="${block.id}|content" class="p-2.5 text-xs font-sans leading-relaxed whitespace-pre-wrap focus:outline-none">${escapeHtml(block.content || '')}</div>
+      <div class="h-full overflow-hidden rounded-lg" style="${frameCss} padding:0; background:${cardBg}; font-family:${fontCss};">
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text text-[11px] font-sans font-extrabold py-1 px-2 focus:outline-none" style="${headStyle} text-align:${block.textAlign || 'center'};">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
+        <div contenteditable="true" data-cv-edit="${block.id}|rich" class="cursor-text p-2.5 leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} text-align:${block.textAlign || 'right'};">${bodyContent}</div>
       </div>
     `;
   }
@@ -329,18 +342,18 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
   const bodyContent = block.richHtml && block.richHtml.trim() ? block.richHtml : escapeHtml(block.content || '');
 
   return `
-    <div style="${frameCss} ${block.bgColor ? `background-color:${block.bgColor};` : ''}">
+    <div class="h-full" style="${frameCss} ${bgOverride}">
       ${
         block.tag
-          ? `<span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-extrabold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag)}</span>`
+          ? `<span contenteditable="true" data-cv-edit="${block.id}|tag" class="cursor-text inline-block px-2 py-0.5 rounded text-[10px] font-sans font-extrabold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag)}</span>`
           : ''
       }
       ${
         block.title
-          ? `<div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; text-align:${block.textAlign || 'right'}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title)}</div>`
+          ? `<div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; text-align:${block.textAlign || 'right'}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title)}</div>`
           : ''
       }
-      <div contenteditable="true" data-cv-edit="${block.id}|rich" class="cursor-text leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
+      <div contenteditable="true" data-cv-edit="${block.id}|rich" class="cursor-text leading-relaxed whitespace-pre-wrap focus:outline-none min-h-[24px]" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
     </div>
   `;
 }
@@ -369,15 +382,21 @@ export function renderLiveA4Canvas() {
         <i data-lucide="layout-template" class="w-10 h-10 text-gold-amber mx-auto opacity-80"></i>
         <div class="text-base font-bold text-midnight">סטודיו העימוד החי (${pageSizeObj.id}) מוכן!</div>
         <p class="text-xs text-slate-500 max-w-md mx-auto">
-          לחץ למעלה על <strong>"צור טיוטת עלון ב-AI"</strong> או בחר <strong>עיצוב השראה</strong>, והעלון ייפתח כאן כדף ${pageSizeObj.id} אמיתי שאפשר להזיז עליו הכל בחופשיות!
+          ${undoStack.length > 0 ? 'מחקת את כל התיבות? לחץ למעלה על <strong>"↩ חזור"</strong> כדי להחזיר אותן, או הוסף אלמנטים חדשים מהסרגל!' : `לחץ למעלה על <strong>"צור טיוטת עלון ב-AI"</strong> או בחר <strong>עיצוב השראה</strong>, והעלון ייפתח כאן כדף ${pageSizeObj.id} אמיתי!`}
         </p>
       </div>
     `;
     exportBar?.classList.add('hidden');
-    toolbarBar?.classList.add('hidden');
-    colorBar?.classList.add('hidden');
-    richBar?.classList.add('hidden');
+    if (undoStack.length === 0) {
+      toolbarBar?.classList.add('hidden');
+      colorBar?.classList.add('hidden');
+      richBar?.classList.add('hidden');
+    } else {
+      richBar?.classList.remove('hidden');
+      toolbarBar?.classList.remove('hidden');
+    }
     alertBar?.classList.add('hidden');
+    updateUndoRedoButtons();
     if (window.lucide) window.lucide.createIcons();
     return;
   }
@@ -490,12 +509,16 @@ export function renderLiveA4Canvas() {
                     (!b.frameStyle || b.frameStyle === 'none') &&
                     !b.bgColor &&
                     isSelected;
+                  const isEmptyText =
+                    b.type === 'article' &&
+                    !String(b.title || '').trim() &&
+                    !String(b.content || '').trim();
                   const hStyle = b.h ? `height:${b.h}%;` : '';
                   return `
                     <div
                       data-cv-abs-block="${b.id}"
-                      class="group absolute transition-shadow cursor-move ${isSelected ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-gold/60'} ${isPlainTextEditing ? 'bg-white/95 shadow-md rounded-md' : ''}"
-                      style="left:${b.x}%; top:${b.y}%; width:${b.w}%; ${hStyle} z-index:${zIndex}; opacity:${b.opacity ?? 1};"
+                      class="group absolute transition-shadow cursor-move ${isSelected ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-gold/60'} ${isPlainTextEditing ? 'bg-white/95 shadow-md rounded-md' : ''} ${isEmptyText ? 'border border-dashed border-slate-400 bg-white/70 rounded-md' : ''}"
+                      style="left:${b.x}%; top:${b.y}%; width:${b.w}%; min-width:64px; min-height:36px; ${hStyle} z-index:${zIndex}; opacity:${b.opacity ?? 1};"
                     >
                       ${renderBlockMiniBar(b, pageCount, isSelected)}
                       ${renderLiveBlockInner(b, { config: cfg, palette, parasha, hebrewDate })}
@@ -728,50 +751,42 @@ function attachFree2DDragAndResize() {
 
       let nx = origX + ((ev.clientX - startX) / stageRect.width) * 100;
       let ny = origY + ((ev.clientY - startY) / stageRect.height) * 100;
-      nx = Math.max(0, Math.min(100 - blk.w, nx));
-      ny = Math.max(0, Math.min(92, ny));
+      // Truly free placement anywhere on the sheet (never fights the user!)
+      nx = Math.max(-2, Math.min(96, nx));
+      ny = Math.max(0, Math.min(95, ny));
 
-      // Smart Alignment Snapping & Guides (Page Center, Margins, Other Blocks)
+      // Gentle Smart Alignment Guides (hold Alt/Shift to disable snapping completely)
       let snapV = null;
       let snapH = null;
       let snapLabel = '';
 
-      const centerX = nx + blk.w / 2;
-      if (Math.abs(centerX - 50) < 1.6) {
-        nx = 50 - blk.w / 2;
-        snapV = 50;
-        snapLabel = 'ממורכז לאמצע הדף ✓';
-      } else if (Math.abs(nx - 3) < 1.2) {
-        nx = 3;
-        snapV = 3;
-        snapLabel = 'שול שמאל';
-      } else if (Math.abs(nx + blk.w - 97) < 1.2) {
-        nx = 97 - blk.w;
-        snapV = 97;
-        snapLabel = 'שול ימין';
-      }
-
-      if (Math.abs(ny - 50) < 1.4) {
-        ny = 50;
-        snapH = 50;
-        snapLabel = snapLabel || 'אמצע גובה הדף';
-      }
-
-      // Snap against other blocks on the same page
-      for (const o of others) {
-        if (snapV === null && Math.abs(nx - o.x) < 1.3) {
-          nx = o.x;
-          snapV = o.x;
-          snapLabel = 'מיושר לתיבה אחרת ✓';
-        } else if (snapV === null && Math.abs(nx + blk.w - (o.x + o.w)) < 1.3) {
-          nx = o.x + o.w - blk.w;
-          snapV = o.x + o.w;
-          snapLabel = 'מיושר לימין לתיבה אחרת ✓';
+      if (!ev.altKey && !ev.shiftKey) {
+        const centerX = nx + blk.w / 2;
+        if (Math.abs(centerX - 50) < 0.7) {
+          nx = 50 - blk.w / 2;
+          snapV = 50;
+          snapLabel = 'ממורכז לאמצע הדף ✓';
+        } else if (Math.abs(nx - 3) < 0.6) {
+          nx = 3;
+          snapV = 3;
+          snapLabel = 'שול שמאל';
+        } else if (Math.abs(nx + blk.w - 97) < 0.6) {
+          nx = 97 - blk.w;
+          snapV = 97;
+          snapLabel = 'שול ימין';
         }
-        if (snapH === null && Math.abs(ny - o.y) < 1.3) {
-          ny = o.y;
-          snapH = o.y;
-          snapLabel = snapLabel || 'באותו גובה ✓';
+
+        for (const o of others) {
+          if (snapV === null && Math.abs(nx - o.x) < 0.6) {
+            nx = o.x;
+            snapV = o.x;
+            snapLabel = 'מיושר לתיבה אחרת ✓';
+          }
+          if (snapH === null && Math.abs(ny - o.y) < 0.6) {
+            ny = o.y;
+            snapH = o.y;
+            snapLabel = snapLabel || 'באותו גובה ✓';
+          }
         }
       }
 
@@ -971,7 +986,25 @@ export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
   pushUndoSnapshot();
 
   // 1. Apply ONLY to highlighted text selection!
-  if (scope === 'selection' && savedSelectionRange && cmd !== 'textAlign') {
+  if (scope === 'selection' && savedSelectionRange) {
+    if (cmd === 'textAlign') {
+      const map = { right: 'justifyRight', center: 'justifyCenter', left: 'justifyLeft', justify: 'justifyFull' };
+      const execName = map[value];
+      if (execName) {
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(savedSelectionRange);
+        document.execCommand(execName, false, null);
+        const common = savedSelectionRange.commonAncestorContainer;
+        const hostEl = (common.nodeType === 1 ? common : common.parentElement)?.closest('[data-cv-edit]');
+        if (hostEl && blk) {
+          blk.richHtml = hostEl.innerHTML;
+          blk.content = hostEl.innerText;
+          saveAll();
+        }
+        return;
+      }
+    }
     if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') {
       const sel = window.getSelection();
       sel.removeAllRanges();
@@ -1055,15 +1088,20 @@ export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
   } else if (cmd === 'fontSize') {
     blk.fontSize = Number(value) || 15;
     if (blk.richHtml) blk.richHtml = stripInlineCssProp(blk.richHtml, /font-size\s*:[^;"']+;?/gi);
-  } else if (cmd === 'textAlign') blk.textAlign = value;
-  else if (cmd === 'textColor') blk.textColor = value;
+  } else if (cmd === 'textAlign') {
+    blk.textAlign = value;
+    if (blk.richHtml) blk.richHtml = stripInlineCssProp(blk.richHtml, /text-align\s*:[^;"']+;?/gi);
+  } else if (cmd === 'textColor') blk.textColor = value;
   else if (cmd === 'bgColor') {
     if (blk.bgColor !== value) prevBlockBgColor = blk.bgColor || '';
     blk.bgColor = value;
+    blk.plainStyle = value === 'transparent';
   } else if (cmd === 'clearColors') {
     prevBlockBgColor = blk.bgColor || '';
     blk.textColor = '';
-    blk.bgColor = '';
+    blk.bgColor = 'transparent';
+    blk.plainStyle = true;
+    blk.frameStyle = 'none';
   }
 
   saveAll();
