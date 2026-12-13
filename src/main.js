@@ -77,6 +77,7 @@ import {
   applyPendingAiAlternative,
   applyRichTextCommand,
   closeDesignGalleryModal,
+  duplicateCanvasBlock,
   handleCanvasBlockAction,
   handleCanvasInlineEdit,
   handleFooterEdit,
@@ -93,6 +94,8 @@ import {
   setAlonPageSize,
   setCanvasFilterPage,
   setSelectionScope,
+  undoAlonPageBgColor,
+  undoSelectedBlockBg,
 } from './modules/alon-canvas-editor.js';
 import {
   closePdfModal,
@@ -363,12 +366,17 @@ function bindAlonBuilderEvents() {
   document.getElementById('rt-bg-color')?.addEventListener('input', (e) => applyRichTextCommand('bgColor', e.target.value));
   document.getElementById('btn-rt-clear-colors')?.addEventListener('click', () => applyRichTextCommand('clearColors'));
 
-  // 12-Frame & 6-Page-Layout Visual Gallery Floating Modal
+  // Non-Blocking Side Design Panel ("עצב") live controls
   document.getElementById('btn-toggle-design-gallery')?.addEventListener('click', () => openDesignGalleryModal());
   document.getElementById('btn-close-design-gallery')?.addEventListener('click', closeDesignGalleryModal);
-  document.getElementById('alon-design-gallery-drawer')?.addEventListener('click', (e) => {
-    if (e.target.id === 'alon-design-gallery-drawer') closeDesignGalleryModal();
+  document.getElementById('dp-font-family')?.addEventListener('change', (e) => applyRichTextCommand('fontFamily', e.target.value, 'block'));
+  document.getElementById('dp-font-size')?.addEventListener('change', (e) => applyRichTextCommand('fontSize', e.target.value, 'block'));
+  document.getElementById('dp-text-color')?.addEventListener('input', (e) => applyRichTextCommand('textColor', e.target.value, 'block'));
+  document.getElementById('dp-bg-color')?.addEventListener('input', (e) => applyRichTextCommand('bgColor', e.target.value, 'block'));
+  document.querySelectorAll('[data-dp-bg]').forEach((btn) => {
+    btn.addEventListener('click', () => applyRichTextCommand('bgColor', btn.getAttribute('data-dp-bg'), 'block'));
   });
+  document.getElementById('btn-dp-undo-bg')?.addEventListener('click', undoSelectedBlockBg);
   document.getElementById('alon-frame-palette-grid')?.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-pick-frame]');
     if (btn) applyFrameToSelectedBlock(btn.getAttribute('data-pick-frame'));
@@ -388,13 +396,14 @@ function bindAlonBuilderEvents() {
   document.getElementById('btn-cancel-ai-alt')?.addEventListener('click', closeAltModal);
   document.getElementById('btn-apply-ai-alt')?.addEventListener('click', applyPendingAiAlternative);
 
-  // Page Background Color Picker & Swatches
+  // Page Background Color Picker, Swatches & Undo
   document.getElementById('alon-page-bg-color')?.addEventListener('input', (e) => {
     setAlonPageBgColor(e.target.value);
   });
   document.querySelectorAll('[data-page-bg-swatch]').forEach((btn) => {
     btn.addEventListener('click', () => setAlonPageBgColor(btn.getAttribute('data-page-bg-swatch')));
   });
+  document.getElementById('btn-undo-page-bg')?.addEventListener('click', undoAlonPageBgColor);
 
   // Page Frame selector & AI Advisor
   document.getElementById('alon-page-frame-select')?.addEventListener('change', (e) => {
@@ -429,6 +438,9 @@ function bindAlonBuilderEvents() {
 
     const layerBtn = e.target.closest('[data-cv-layer]');
     if (layerBtn) return handleCanvasBlockAction('layer', layerBtn.getAttribute('data-cv-layer'));
+
+    const dupBtn = e.target.closest('[data-cv-duplicate]');
+    if (dupBtn) return duplicateCanvasBlock(dupBtn.getAttribute('data-cv-duplicate'));
 
     const openFramesBtn = e.target.closest('[data-cv-open-frames]');
     if (openFramesBtn) return handleCanvasBlockAction('open-frames', openFramesBtn.getAttribute('data-cv-open-frames'));

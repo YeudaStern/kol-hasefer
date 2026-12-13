@@ -182,11 +182,13 @@ function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fall
     `left: ${block.x}%;`,
     `top: ${block.y}%;`,
     `width: ${block.w}%;`,
+    block.h ? `height: ${block.h}%;` : '',
     `z-index: ${zIndex};`,
     `opacity: ${opacity};`,
     `font-family: ${fontCss};`,
     block.textColor ? `color: ${block.textColor};` : '',
     block.bgColor ? `background-color: ${block.bgColor};` : '',
+    block.textAlign ? `text-align: ${block.textAlign};` : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -194,12 +196,13 @@ function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fall
   let inner = '';
 
   if (block.type === 'masthead') {
+    const mhBg = block.bgColor || palette.primary;
     inner = `
-      <header class="masthead" style="${frameCss} background:${palette.primary}; color:#ffffff; border-bottom:4px solid ${palette.accent};">
+      <header class="masthead" style="${frameCss} background:${mhBg}; color:${block.textColor || '#ffffff'}; border-bottom:4px solid ${palette.accent};">
         ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="masthead-logo" />` : ''}
-        <div class="masthead-center">
+        <div class="masthead-center" style="text-align:${block.textAlign || 'center'};">
           <div class="masthead-parasha">בס"ד | ${escapeHtml(parasha)} | גיליון מס׳ ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
-          <h1>${escapeHtml(block.title || config.newsletterName || 'אור השבת')}</h1>
+          <h1 style="${block.fontSize ? `font-size:${block.fontSize}px;` : ''}">${escapeHtml(block.title || config.newsletterName || 'אור השבת')}</h1>
           ${block.subtitle ? `<div class="masthead-sub">${escapeHtml(block.subtitle)}</div>` : ''}
           ${block.communityName ? `<div class="masthead-comm">${escapeHtml(block.communityName)}</div>` : ''}
         </div>
@@ -207,14 +210,14 @@ function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fall
     `;
   } else if (block.type === 'dedication') {
     inner = `
-      <div class="dedication-box" style="${frameCss}">
+      <div class="dedication-box" style="${frameCss} text-align:${block.textAlign || 'center'};">
         <div class="dedication-type">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
         <div class="dedication-text">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   } else if (block.type === 'heading') {
     inner = `
-      <div class="custom-heading-banner" style="${frameCss}">
+      <div class="custom-heading-banner" style="${frameCss} text-align:${block.textAlign || 'center'};">
         ${block.tag ? `<span class="sec-tag">${escapeHtml(block.tag)}</span>` : ''}
         <h2 class="banner-title" style="${block.fontSize ? `font-size:${block.fontSize}px;` : ''}">${escapeHtml(block.title || '')}</h2>
       </div>

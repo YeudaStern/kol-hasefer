@@ -46,6 +46,8 @@ let selectedBlockId = null;
 let pendingAiAlternative = null;
 let savedSelectionRange = null;
 let selectionScope = 'selection'; // 'selection' | 'block' | 'page'
+let prevPageBgColor = '#FFFFFF';
+let prevBlockBgColor = '';
 
 function escapeHtml(str) {
   return String(str || '')
@@ -142,8 +144,9 @@ function renderBlockMiniBar(block, pageCount, isSelected) {
       <div class="flex flex-wrap items-center gap-1 text-midnight">
         ${artControls}
         ${imgControls}
-        <button type="button" data-cv-open-frames="${block.id}" class="px-1.5 py-0.5 rounded bg-white/95 hover:bg-white text-[10px] font-bold text-midnight">מסגרת</button>
-        <button type="button" data-cv-delete="${block.id}" class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">✕</button>
+        <button type="button" data-cv-duplicate="${block.id}" title="שכפל תיבה" class="px-1.5 py-0.5 rounded bg-white/95 hover:bg-white text-[10px] font-bold text-midnight">שכפל</button>
+        <button type="button" data-cv-open-frames="${block.id}" title="פתח פאנל עיצוב" class="px-1.5 py-0.5 rounded bg-gold hover:bg-gold-amber text-[10px] font-extrabold text-white">עצב</button>
+        <button type="button" data-cv-delete="${block.id}" title="מחק" class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">✕</button>
       </div>
     </div>
   `;
@@ -163,12 +166,14 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
     .join(' ');
 
   if (block.type === 'masthead') {
+    const mhBg = block.bgColor || palette.primary;
+    const mhAlign = block.textAlign || 'center';
     return `
-      <div class="rounded-lg p-3 text-center flex items-center justify-between gap-3" style="${frameCss} background:${palette.primary}; color:#ffffff; border-bottom:4px solid ${palette.accent}; font-family:${fontCss};">
+      <div class="rounded-lg p-3 flex items-center justify-between gap-3" style="${frameCss} background:${mhBg}; color:${block.textColor || '#ffffff'}; border-bottom:4px solid ${palette.accent}; font-family:${fontCss};">
         ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="w-12 h-12 object-contain bg-white rounded-lg p-0.5 shrink-0" />` : ''}
-        <div class="flex-1">
+        <div class="flex-1" style="text-align:${mhAlign};">
           <div class="text-[10px] font-sans font-bold text-amber-200">בס"ד | ${escapeHtml(parasha)} | גיליון ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-2xl sm:text-3xl font-black leading-tight focus:outline-none">${escapeHtml(block.title || config.newsletterName)}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black leading-tight focus:outline-none" style="font-size:${block.fontSize ? `${block.fontSize}px` : '28px'};">${escapeHtml(block.title || config.newsletterName)}</div>
           <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="text-xs font-sans opacity-90 mt-0.5 focus:outline-none">${escapeHtml(block.subtitle || '')}</div>
           <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="text-[10px] font-sans text-amber-200 focus:outline-none">${escapeHtml(block.communityName || '')}</div>
         </div>
@@ -178,7 +183,7 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
 
   if (block.type === 'dedication') {
     return `
-      <div class="text-center" style="${frameCss} ${extraTextCss}">
+      <div style="${frameCss} ${extraTextCss} text-align:${block.textAlign || 'center'};">
         <div contenteditable="true" data-cv-edit="${block.id}|dedicationType" class="text-xs font-sans font-extrabold focus:outline-none" style="color:${palette.accent}">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
         <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-bold mt-0.5 focus:outline-none">${escapeHtml(block.title || '')}</div>
       </div>
@@ -187,7 +192,7 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
 
   if (block.type === 'heading') {
     return `
-      <div class="text-center" style="${frameCss} ${extraTextCss}">
+      <div style="${frameCss} ${extraTextCss} text-align:${block.textAlign || 'center'};">
         <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-bold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור מיוחד')}</span>
         <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black focus:outline-none" style="color:${block.textColor || palette.primary}">${escapeHtml(block.title || '')}</div>
       </div>
@@ -264,7 +269,7 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
       }
       ${
         block.title
-          ? `<div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title)}</div>`
+          ? `<div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; text-align:${block.textAlign || 'right'}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title)}</div>`
           : ''
       }
       <div contenteditable="true" data-cv-edit="${block.id}|rich" class="leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
@@ -403,32 +408,40 @@ export function renderLiveA4Canvas() {
         >
           <div class="flex-1 flex flex-col relative" style="padding: 8px; ${pageFrameCss}">
             <div id="alon-stage-area" class="flex-1 relative w-full">
+              <!-- Live Smart Alignment Guides (Canva-style) -->
+              <div id="alon-guide-v" class="hidden absolute top-0 bottom-0 w-0.5 bg-pink-500 pointer-events-none z-50"></div>
+              <div id="alon-guide-h" class="hidden absolute left-0 right-0 h-0.5 bg-pink-500 pointer-events-none z-50"></div>
+              <div id="alon-drag-badge" class="hidden absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-midnight/90 text-gold-light text-[10px] font-sans font-bold pointer-events-none z-50 shadow-md"></div>
+
               ${pageBlocks
                 .map((b) => {
                   const isSelected = b.id === selectedBlockId;
                   const zIndex = b.layer === 'background' ? (isSelected ? 15 : 1) : isSelected ? 30 : 10;
-                  // Plain floating text gets a temporary white editing backdrop ONLY while selected/editing!
                   const isPlainTextEditing =
                     b.type === 'article' &&
                     (!b.frameStyle || b.frameStyle === 'none') &&
                     !b.bgColor &&
                     isSelected;
+                  const hStyle = b.h ? `height:${b.h}%;` : '';
                   return `
                     <div
                       data-cv-abs-block="${b.id}"
-                      class="group absolute transition-shadow ${isSelected ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-gold/60'} ${isPlainTextEditing ? 'bg-white/95 shadow-md rounded-md' : ''}"
-                      style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${zIndex}; opacity:${b.opacity ?? 1};"
+                      class="group absolute transition-shadow cursor-move ${isSelected ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-gold/60'} ${isPlainTextEditing ? 'bg-white/95 shadow-md rounded-md' : ''}"
+                      style="left:${b.x}%; top:${b.y}%; width:${b.w}%; ${hStyle} z-index:${zIndex}; opacity:${b.opacity ?? 1};"
                     >
                       ${renderBlockMiniBar(b, pageCount, isSelected)}
                       ${renderLiveBlockInner(b, { config: cfg, palette, parasha, hebrewDate })}
-                      <!-- Left-edge Width Resize Handle (visible on hover/selected) -->
-                      <div
-                        data-cv-resize-handle="${b.id}"
-                        title="גרור לכיווץ או הרחבת התיבה"
-                        class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute top-2 bottom-2 -left-1.5 w-3 cursor-ew-resize items-center justify-center"
-                      >
-                        <span class="w-1.5 h-8 rounded-full bg-gold"></span>
+                      <!-- Multi-Directional Resize Handles (Left, Right, Bottom, Corner) -->
+                      <div data-cv-resize="${b.id}|left" title="שנה רוחב משמאל" class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute top-2 bottom-2 -left-1.5 w-3 cursor-ew-resize items-center justify-center z-40">
+                        <span class="w-1.5 h-7 rounded-full bg-gold"></span>
                       </div>
+                      <div data-cv-resize="${b.id}|right" title="שנה רוחב מימין" class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute top-2 bottom-2 -right-1.5 w-3 cursor-ew-resize items-center justify-center z-40">
+                        <span class="w-1.5 h-7 rounded-full bg-gold"></span>
+                      </div>
+                      <div data-cv-resize="${b.id}|bottom" title="שנה גובה מלמטה" class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute left-3 right-3 -bottom-1.5 h-3 cursor-ns-resize items-center justify-center z-40">
+                        <span class="h-1.5 w-8 rounded-full bg-gold"></span>
+                      </div>
+                      <div data-cv-resize="${b.id}|corner" title="שנה גודל + גודל טקסט בפינה" class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute -left-2 -bottom-2 w-4 h-4 rounded-full bg-gold border-2 border-white shadow cursor-nesw-resize z-50"></div>
                     </div>
                   `;
                 })
@@ -479,8 +492,13 @@ function attachSelectionPopoverWatcher() {
 
     popover.classList.remove('hidden');
     const popW = Math.min(540, window.innerWidth - 20);
+    const popH = popover.offsetHeight || 44;
     const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
-    const top = Math.max(10, rect.top - popover.offsetHeight - 10);
+    // Place BELOW selection if near top of viewport so it NEVER covers the block's move/design bar!
+    const top =
+      rect.top < 165
+        ? Math.min(window.innerHeight - popH - 12, rect.bottom + 12)
+        : Math.max(10, rect.top - popH - 12);
     popover.style.left = `${left}px`;
     popover.style.top = `${top}px`;
   };
@@ -568,12 +586,141 @@ function attachFree2DDragAndResize() {
     }
   });
 
-  // Free 2D Dragging via top bar handle
-  stage.querySelectorAll('[data-cv-drag-handle]').forEach((handle) => {
+  const guideV = document.getElementById('alon-guide-v');
+  const guideH = document.getElementById('alon-guide-h');
+  const dragBadge = document.getElementById('alon-drag-badge');
+
+  function startDraggingBlock(e, id) {
+    const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
+    const box = stage.querySelector(`[data-cv-abs-block="${id}"]`);
+    if (!blk || !box) return;
+
+    const stageRect = stage.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const origX = blk.x;
+    const origY = blk.y;
+    const others = (store.alonConfig.blocks || []).filter(
+      (b) => b.id !== id && Number(b.page) === activeCanvasPage && b.layer !== 'background',
+    );
+    let movedEnough = false;
+
+    const onMove = (ev) => {
+      if (!movedEnough && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      movedEnough = true;
+
+      let nx = origX + ((ev.clientX - startX) / stageRect.width) * 100;
+      let ny = origY + ((ev.clientY - startY) / stageRect.height) * 100;
+      nx = Math.max(0, Math.min(100 - blk.w, nx));
+      ny = Math.max(0, Math.min(92, ny));
+
+      // Smart Alignment Snapping & Guides (Page Center, Margins, Other Blocks)
+      let snapV = null;
+      let snapH = null;
+      let snapLabel = '';
+
+      const centerX = nx + blk.w / 2;
+      if (Math.abs(centerX - 50) < 1.6) {
+        nx = 50 - blk.w / 2;
+        snapV = 50;
+        snapLabel = 'ממורכז לאמצע הדף ✓';
+      } else if (Math.abs(nx - 3) < 1.2) {
+        nx = 3;
+        snapV = 3;
+        snapLabel = 'שול שמאל';
+      } else if (Math.abs(nx + blk.w - 97) < 1.2) {
+        nx = 97 - blk.w;
+        snapV = 97;
+        snapLabel = 'שול ימין';
+      }
+
+      if (Math.abs(ny - 50) < 1.4) {
+        ny = 50;
+        snapH = 50;
+        snapLabel = snapLabel || 'אמצע גובה הדף';
+      }
+
+      // Snap against other blocks on the same page
+      for (const o of others) {
+        if (snapV === null && Math.abs(nx - o.x) < 1.3) {
+          nx = o.x;
+          snapV = o.x;
+          snapLabel = 'מיושר לתיבה אחרת ✓';
+        } else if (snapV === null && Math.abs(nx + blk.w - (o.x + o.w)) < 1.3) {
+          nx = o.x + o.w - blk.w;
+          snapV = o.x + o.w;
+          snapLabel = 'מיושר לימין לתיבה אחרת ✓';
+        }
+        if (snapH === null && Math.abs(ny - o.y) < 1.3) {
+          ny = o.y;
+          snapH = o.y;
+          snapLabel = snapLabel || 'באותו גובה ✓';
+        }
+      }
+
+      blk.x = Math.round(nx * 10) / 10;
+      blk.y = Math.round(ny * 10) / 10;
+      box.style.left = `${blk.x}%`;
+      box.style.top = `${blk.y}%`;
+
+      if (guideV) {
+        if (snapV !== null) {
+          guideV.style.left = `${snapV}%`;
+          guideV.classList.remove('hidden');
+        } else guideV.classList.add('hidden');
+      }
+      if (guideH) {
+        if (snapH !== null) {
+          guideH.style.top = `${snapH}%`;
+          guideH.classList.remove('hidden');
+        } else guideH.classList.add('hidden');
+      }
+      if (dragBadge) {
+        dragBadge.textContent = snapLabel
+          ? `${snapLabel} (X:${Math.round(blk.x)}% Y:${Math.round(blk.y)}%)`
+          : `X: ${Math.round(blk.x)}% | Y: ${Math.round(blk.y)}%`;
+        dragBadge.classList.remove('hidden');
+      }
+    };
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      guideV?.classList.add('hidden');
+      guideH?.classList.add('hidden');
+      dragBadge?.classList.add('hidden');
+      if (movedEnough) {
+        saveAll();
+        checkSheetOverflow();
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  // Drag from top handle OR from ANYWHERE on a block (outside focused text caret / buttons / resize handles)
+  stage.querySelectorAll('[data-cv-abs-block]').forEach((box) => {
+    box.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, select, input, label, [data-cv-resize]')) return;
+      const id = box.getAttribute('data-cv-abs-block');
+      const isHandle = Boolean(e.target.closest('[data-cv-drag-handle]'));
+      const editableTarget = e.target.closest('[contenteditable="true"]');
+      // If clicking directly inside already-focused text, let user select text normally; otherwise allow dragging from anywhere on the box!
+      if (!isHandle && editableTarget && document.activeElement === editableTarget) {
+        return;
+      }
+      if (isHandle) e.preventDefault();
+      startDraggingBlock(e, id);
+    });
+  });
+
+  // Multi-Directional Resize Handles (Left, Right, Bottom, Diagonal Corner + Auto Font Scale)
+  stage.querySelectorAll('[data-cv-resize]').forEach((handle) => {
     handle.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('button, select, input, label')) return;
       e.preventDefault();
-      const id = handle.getAttribute('data-cv-drag-handle');
+      e.stopPropagation();
+      const [id, dir] = handle.getAttribute('data-cv-resize').split('|');
       const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
       const box = stage.querySelector(`[data-cv-abs-block="${id}"]`);
       if (!blk || !box) return;
@@ -582,60 +729,46 @@ function attachFree2DDragAndResize() {
       const startX = e.clientX;
       const startY = e.clientY;
       const origX = blk.x;
-      const origY = blk.y;
-
-      const onMove = (ev) => {
-        const dxPct = ((ev.clientX - startX) / stageRect.width) * 100;
-        const dyPct = ((ev.clientY - startY) / stageRect.height) * 100;
-        blk.x = Math.max(0, Math.min(100 - blk.w, Math.round((origX + dxPct) * 10) / 10));
-        blk.y = Math.max(0, Math.min(92, Math.round((origY + dyPct) * 10) / 10));
-        box.style.left = `${blk.x}%`;
-        box.style.top = `${blk.y}%`;
-      };
-
-      const onUp = () => {
-        window.removeEventListener('pointermove', onMove);
-        window.removeEventListener('pointerup', onUp);
-        saveAll();
-        checkSheetOverflow();
-      };
-
-      window.addEventListener('pointermove', onMove);
-      window.addEventListener('pointerup', onUp);
-    });
-  });
-
-  // Width Resize Handle (shrink/expand text box!)
-  stage.querySelectorAll('[data-cv-resize-handle]').forEach((handle) => {
-    handle.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const id = handle.getAttribute('data-cv-resize-handle');
-      const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
-      const box = stage.querySelector(`[data-cv-abs-block="${id}"]`);
-      if (!blk || !box) return;
-
-      const stageRect = stage.getBoundingClientRect();
-      const startX = e.clientX;
-      const origX = blk.x;
       const origW = blk.w;
+      const origH = blk.h || (box.offsetHeight / stageRect.height) * 100;
+      const origFontSize = blk.fontSize || (blk.type === 'masthead' ? 28 : 15);
       const rightEdge = origX + origW;
 
       const onMove = (ev) => {
         const dxPct = ((ev.clientX - startX) / stageRect.width) * 100;
-        const newX = Math.max(0, Math.min(rightEdge - 22, origX + dxPct));
-        const newW = Math.max(22, Math.min(98, rightEdge - newX));
-        blk.x = Math.round(newX * 10) / 10;
-        blk.w = Math.round(newW * 10) / 10;
-        box.style.left = `${blk.x}%`;
-        box.style.width = `${blk.w}%`;
+        const dyPct = ((ev.clientY - startY) / stageRect.height) * 100;
+
+        if (dir === 'left' || dir === 'corner') {
+          const newX = Math.max(0, Math.min(rightEdge - 18, origX + dxPct));
+          const newW = Math.max(18, Math.min(98, rightEdge - newX));
+          blk.x = Math.round(newX * 10) / 10;
+          blk.w = Math.round(newW * 10) / 10;
+          box.style.left = `${blk.x}%`;
+          box.style.width = `${blk.w}%`;
+        }
+        if (dir === 'right') {
+          const newW = Math.max(18, Math.min(100 - origX, origW + dxPct));
+          blk.w = Math.round(newW * 10) / 10;
+          box.style.width = `${blk.w}%`;
+        }
+        if (dir === 'bottom' || dir === 'corner') {
+          const newH = Math.max(8, Math.min(94 - blk.y, origH + dyPct));
+          blk.h = Math.round(newH * 10) / 10;
+          box.style.height = `${blk.h}%`;
+        }
+        if (dir === 'corner') {
+          // Proportionally scale text size when resizing diagonally from the corner!
+          const scale = blk.w / Math.max(18, origW);
+          const nextSize = Math.max(11, Math.min(42, Math.round(origFontSize * scale)));
+          blk.fontSize = nextSize;
+        }
       };
 
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
         saveAll();
-        checkSheetOverflow();
+        renderLiveA4Canvas();
       };
 
       window.addEventListener('pointermove', onMove);
@@ -791,8 +924,11 @@ export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
   else if (cmd === 'fontSize') blk.fontSize = Number(value) || 15;
   else if (cmd === 'textAlign') blk.textAlign = value;
   else if (cmd === 'textColor') blk.textColor = value;
-  else if (cmd === 'bgColor') blk.bgColor = value;
-  else if (cmd === 'clearColors') {
+  else if (cmd === 'bgColor') {
+    if (blk.bgColor !== value) prevBlockBgColor = blk.bgColor || '';
+    blk.bgColor = value;
+  } else if (cmd === 'clearColors') {
+    prevBlockBgColor = blk.bgColor || '';
     blk.textColor = '';
     blk.bgColor = '';
   }
@@ -808,7 +944,44 @@ export function setCanvasFilterPage(pageNum) {
 }
 
 export function setAlonPageBgColor(colorHex) {
+  if (store.alonConfig.pageBgColor && store.alonConfig.pageBgColor !== colorHex) {
+    prevPageBgColor = store.alonConfig.pageBgColor;
+  }
   store.alonConfig.pageBgColor = colorHex || '#FFFFFF';
+  saveAll();
+  renderLiveA4Canvas();
+}
+
+export function undoAlonPageBgColor() {
+  const cur = store.alonConfig.pageBgColor || '#FFFFFF';
+  store.alonConfig.pageBgColor = prevPageBgColor || '#FFFFFF';
+  prevPageBgColor = cur;
+  saveAll();
+  renderLiveA4Canvas();
+  showToast('חזרנו לצבע הרקע הקודם', 'info');
+}
+
+export function duplicateCanvasBlock(blockId) {
+  const list = store.alonConfig.blocks || [];
+  const orig = list.find((b) => b.id === blockId);
+  if (!orig) return;
+  const clone = JSON.parse(JSON.stringify(orig));
+  clone.id = makeBlockId(orig.type || 'blk');
+  clone.x = Math.max(0, Math.min(100 - clone.w, (clone.x || 3) + 2));
+  clone.y = Math.min(85, (clone.y || 10) + 4);
+  list.push(clone);
+  selectedBlockId = clone.id;
+  saveAll();
+  renderLiveA4Canvas();
+  showToast('התיבה שוכפלה! גרור אותה למקום הרצוי.', 'success');
+}
+
+export function undoSelectedBlockBg() {
+  const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
+  if (!blk) return;
+  const cur = blk.bgColor || '';
+  blk.bgColor = prevBlockBgColor;
+  prevBlockBgColor = cur;
   saveAll();
   renderLiveA4Canvas();
 }
@@ -932,19 +1105,31 @@ export function selectBlockById(id) {
 
 export function openDesignGalleryModal(blockId = null) {
   if (blockId) selectedBlockId = blockId;
-  const modal = document.getElementById('alon-design-gallery-drawer');
-  if (modal) {
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
+  const panel = document.getElementById('alon-design-gallery-drawer');
+  if (panel) {
+    panel.classList.remove('hidden');
+  }
+  const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
+  const labelEl = document.getElementById('design-panel-active-block');
+  if (labelEl) {
+    const names = {
+      masthead: 'כותרת שער',
+      dedication: 'מסגרת הקדשה',
+      heading: 'כותרת',
+      article: blk?.title || 'תיבת טקסט',
+      image: 'תמונה',
+      shabbat_times: 'זמני שבת',
+      prayer_times: 'זמני תפילות',
+    };
+    labelEl.textContent = blk ? `עורך כעת: ${names[blk.type] || 'אלמנט'}` : 'לחץ על תיבה בדף לעריכה';
   }
   renderLiveA4Canvas();
 }
 
 export function closeDesignGalleryModal() {
-  const modal = document.getElementById('alon-design-gallery-drawer');
-  if (modal) {
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
+  const panel = document.getElementById('alon-design-gallery-drawer');
+  if (panel) {
+    panel.classList.add('hidden');
   }
 }
 
@@ -953,15 +1138,12 @@ export function applyFrameToSelectedBlock(frameId) {
   if (!blk) return showToast('לחץ תחילה על אלמנט בדף כדי לבחור לו מסגרת', 'info');
   blk.frameStyle = frameId;
   saveAll();
-  closeDesignGalleryModal();
   renderLiveA4Canvas();
-  showToast('המסגרת הוחלה על התיבה!', 'success');
 }
 
 export function applyPageLayoutPreset(presetId) {
   applyLayoutPresetToPage(store.alonConfig.blocks, activeCanvasPage, presetId);
   saveAll();
-  closeDesignGalleryModal();
   renderLiveA4Canvas();
   showToast('העימוד הוחל על העמוד מבלי לשנות מילה מהטקסט!', 'success');
 }
