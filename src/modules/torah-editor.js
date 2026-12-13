@@ -63,6 +63,25 @@ const AI_MODES = {
     instruction:
       'סכם את הטקסט הבא לנקודות מרכזיות, קצרות ומסודרות (התחל כל נקודה ב-•) כך שניתן יהיה לחזור על כל עיקרי השיעור בדקה אחת. החזר רק את הסיכום בעברית.',
   },
+  opinions_table: {
+    taskType: 'kashiyot',
+    label: 'בונה טבלת השוואת שיטות (רש"י, תוספות, רמב"ם ולהלכה)...',
+    instruction:
+      'נתח את הסוגיה או השיעור הבא ובנה השוואת שיטות מסודרת ובהירה בין המפרשים והפוסקים המרכזיים (כגון רש"י | תוספות | רמב"ם | שולחן ערוך ולהלכה למעשה). הצג כל שיטה תחת כותרת משנה (##) עם: 1. יסוד השיטה 2. ראיה או טעם 3. נפקא מינה למעשה, ובסוף הוסף סעיף "## טבלת סיכום מהירה" שבו כל שורה מופרדת ב-| (שם השיטה | עיקרון | להלכה). ללא מקפים ארוכים. החזר רק את הטקסט הערוך בעברית.',
+  },
+  source_sheet: {
+    taskType: 'citations',
+    allowEmpty: true,
+    label: 'מפיק דף מקורות מסודר לשיעור...',
+    instruction:
+      'צור דף מקורות מסודר, מדויק ומוכן להדפסה לשיעור תורה או חברותא, מסודר מהשורש ועד להלכה למעשה עם הכותרות הבאות:\n## פסוקים מהתנ"ך\n## משנה וגמרא\n## ראשונים ורמב"ם\n## שולחן ערוך ופוסקים אחרונים\n## 3 נקודות לדיון בחברותא\nלכל מקור הבא ציטוט תמציתי ומדויק וציין את מראה המקום המדויק. ללא מקפים ארוכים. החזר רק את דף המקורות בעברית.',
+  },
+  exam: {
+    taskType: 'kashiyot',
+    label: 'מחולל מבחן חזרה לכולל / דרשו + דף תשובות...',
+    instruction:
+      'הפוך את השיעור או הטקסט התורני הבא למבחן חזרה מקצועי בסגנון כולל / דרשו.\nמבנה המבחן:\n## מבחן חזרה (10 שאלות)\nכתוב 10 שאלות ממוספרות (1 עד 10) המשלבות שאלות הבנה פתוחות, קושיות ושאלות אמריקאיות קצרות (א/ב/ג/ד) על עיקרי הסוגיה וההלכה.\n## דף תשובות ומפתח מקורות\nכתוב תשובות קצרות, ברורות וממוספרות (1 עד 10) התואמות לכל שאלה.\nללא מקפים ארוכים. החזר רק את המבחן ודף התשובות בעברית.',
+  },
 };
 
 export function setEditorContent(title, text) {
@@ -72,6 +91,8 @@ export function setEditorContent(title, text) {
   if (editorEl) editorEl.innerText = text || '';
   updateEditorStats();
   extractAndRenderSefariaLinks(text || '');
+  updateUnclearCounter(text || '');
+  document.dispatchEvent(new CustomEvent('editor:content-updated', { detail: { text: text || '' } }));
 }
 
 export function updateEditorStats() {
@@ -86,6 +107,73 @@ export function updateEditorStats() {
   statsEl.textContent = words
     ? `${words.toLocaleString('he-IL')} מילים • ${chars.toLocaleString('he-IL')} תווים • ~${readMins} דק׳ קריאה`
     : '0 מילים • 0 תווים';
+  updateUnclearCounter(text);
+}
+
+let lastUnclearIndex = -1;
+
+/**
+ * Counts [לא ברור] tokens from OCR so users can jump straight to unclear handwriting spots.
+ */
+export function updateUnclearCounter(text) {
+  const bar = document.getElementById('ocr-unclear-bar');
+  const countEl = document.getElementById('ocr-unclear-count');
+  if (!bar || !countEl) return;
+
+  const matches = String(text || '').match(/\[לא ברור\]/g) || [];
+  if (matches.length === 0) {
+    bar.classList.add('hidden');
+    lastUnclearIndex = -1;
+    return;
+  }
+  bar.classList.remove('hidden');
+  countEl.textContent = String(matches.length);
+}
+
+/**
+ * Selects and scrolls to the next [לא ברור] token inside #torah-editor for rapid fixing.
+ */
+export function jumpToNextUnclearToken() {
+  const editor = document.getElementById('torah-editor');
+  if (!editor) return;
+  const target = '[לא ברור]';
+  const fullText = editor.innerText || '';
+  if (!fullText.includes(target)) {
+    updateUnclearCounter(fullText);
+    showToast('כל המילים הלא ברורות כבר תוקנו!', 'success');
+    return;
+  }
+
+  let nextIdx = fullText.indexOf(target, lastUnclearIndex + 1);
+  if (nextIdx === -1) nextIdx = fullText.indexOf(target, 0);
+  lastUnclearIndex = nextIdx;
+
+  // Walk text nodes to highlight exact range
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT, null);
+  let pos = 0;
+  let node;
+  while ((node = walker.nextNode())) {
+    const len = node.nodeValue.length;
+    if (pos + len >= nextIdx + target.length) {
+      const startInNode = Math.max(0, nextIdx - pos);
+      const endInNode = Math.min(len, startInNode + target.length);
+      const range = document.createRange();
+      range.setStart(node, startInNode);
+      range.setEnd(node, endInNode);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+      editor.focus();
+      const rect = range.getBoundingClientRect();
+      const edRect = editor.getBoundingClientRect();
+      if (rect && edRect) {
+        editor.scrollTop += rect.top - edRect.top - edRect.height / 3;
+      }
+      showToast('סומן [לא ברור] בעורך. הקלד ישירות את המילה הנכונה!', 'info');
+      return;
+    }
+    pos += len;
+  }
 }
 
 export function changeEditorFontSize(delta) {
@@ -187,6 +275,12 @@ export async function runAiTextTransform(mode) {
         : `\n\nאין טקסט קיים בעורך. צור תוכן מקורי, עמוק ומדויק ישירות על ${parasha}${customTopic ? ` סביב הכיוון שביקש המשתמש` : ''}.`;
 
       userText = `${cfg.instruction}\nפרשת השבוע הנוכחית: ${parasha}.${topicLine}${sourceBlock}`;
+    } else if (mode === 'source_sheet') {
+      const topicLine = customTopic ? `\nנושא השיעור שביקש המשתמש: "${customTopic}".` : '';
+      const sourceBlock = currentText
+        ? `\n\nהתבסס על הטקסט הבא בעורך ובנה ממנו דף מקורות שלם ומסודר:\n${currentText}`
+        : `\n\nאין טקסט קיים בעורך. בנה דף מקורות עשיר ומדויק בנושא ${customTopic || parasha}.`;
+      userText = `${cfg.instruction}${topicLine}${sourceBlock}`;
     } else {
       userText = `${cfg.instruction}\n\nהטקסט לעיבוד:\n${currentText}`;
     }
@@ -209,21 +303,29 @@ export async function runAiTextTransform(mode) {
 
     const { text, modelUsed } = await callGeminiAPI(payload, { taskType: cfg.taskType });
     // Strip any stray em/en dashes from AI output as well
-    const cleanText = text.replace(/\s*[\\u2014\\u2013]\s*/g, ', ').replace(/,\s*,/g, ',');
+    const cleanText = text.replace(/\s*[\u2014\u2013]\s*/g, ', ').replace(/,\s*,/g, ',');
 
     const titleEl = document.getElementById('editor-doc-title');
-    if ((mode === 'vort' || mode === 'alon') && (!currentText || titleEl?.value === 'מסמך תורני חדש')) {
-      const autoTitle =
-        mode === 'vort'
-          ? `וורט לשולחן שבת | ${parasha}${customTopic ? ` (${customTopic.slice(0, 30)})` : ''}`
-          : `עלון שבת | ${parasha}${customTopic ? ` (${customTopic.slice(0, 30)})` : ''}`;
-      if (titleEl) titleEl.value = autoTitle;
-      addToHistory(autoTitle, cleanText, mode === 'vort' ? 'וורט לשבת' : 'עלון שבת');
+    if (
+      (mode === 'vort' || mode === 'alon' || mode === 'source_sheet' || mode === 'exam' || mode === 'opinions_table') &&
+      (!currentText || titleEl?.value === 'מסמך תורני חדש')
+    ) {
+      const autoTitleMap = {
+        vort: `וורט לשולחן שבת | ${parasha}${customTopic ? ` (${customTopic.slice(0, 30)})` : ''}`,
+        alon: `עלון שבת | ${parasha}${customTopic ? ` (${customTopic.slice(0, 30)})` : ''}`,
+        source_sheet: `דף מקורות | ${customTopic ? customTopic.slice(0, 36) : parasha}`,
+        exam: `מבחן חזרה לכולל | ${parasha}`,
+        opinions_table: `השוואת שיטות | ${parasha}`,
+      };
+      const autoTitle = autoTitleMap[mode];
+      if (titleEl && autoTitle) titleEl.value = autoTitle;
+      if (autoTitle) addToHistory(autoTitle, cleanText, autoTitle.split('|')[0].trim());
     }
 
     editor.innerText = cleanText;
     updateEditorStats();
     extractAndRenderSefariaLinks(cleanText);
+    document.dispatchEvent(new CustomEvent('editor:content-updated', { detail: { text: cleanText } }));
 
     const modelBadge = document.getElementById('editor-model-badge');
     if (modelBadge) {
@@ -237,4 +339,82 @@ export async function runAiTextTransform(mode) {
   } finally {
     overlay?.classList.add('hidden');
   }
+}
+
+let lastShiurAnswer = '';
+
+/**
+ * "Ask the Shiur" (שאל את השיעור): answers questions strictly based on the current editor transcript/text.
+ */
+export async function askTheShiur() {
+  const editorText = document.getElementById('torah-editor')?.innerText?.trim() || '';
+  const inputEl = document.getElementById('shiur-qa-input');
+  const question = inputEl?.value?.trim() || '';
+
+  if (!editorText) {
+    showToast('העורך ריק! תמלל שיעור, פענח כתב יד או טען דוגמה לפני שתשאל שאלה על השיעור.', 'error');
+    return;
+  }
+  if (!question) {
+    showToast('כתוב שאלה על השיעור (למשל: מה הרב תירץ על הקושיה? אילו פוסקים הוזכרו?)', 'info');
+    inputEl?.focus();
+    return;
+  }
+
+  const btn = document.getElementById('btn-ask-shiur');
+  const resultBox = document.getElementById('shiur-qa-result');
+  const answerEl = document.getElementById('shiur-qa-answer');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'בודק בשיעור...';
+  }
+
+  try {
+    const payload = {
+      systemInstruction: {
+        parts: [
+          {
+            text: 'אתה עוזר לימודי חכם. עליך לענות על שאלת המשתמש אך ורק על בסיס טקסט השיעור המצורף. צטט או ציין במדויק את הדברים שנאמרו בשיעור. אם הנושא לא הוזכר בטקסט, ציין זאת בכנות. ענה בעברית קצרה, ברורה ומכובדת ללא מקפים ארוכים.',
+          },
+        ],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `טקסט השיעור:\n${editorText.slice(0, 18000)}\n\nשאלת המשתמש על השיעור:\n${question}`,
+            },
+          ],
+        },
+      ],
+    };
+
+    const { text } = await callGeminiAPI(payload, { taskType: 'fast' });
+    const cleanAnswer = text.replace(/\s*[\u2014\u2013]\s*/g, ', ').trim();
+    lastShiurAnswer = `שאלה: ${question}\nתשובה מהשיעור: ${cleanAnswer}`;
+
+    if (answerEl) answerEl.textContent = cleanAnswer;
+    resultBox?.classList.remove('hidden');
+  } catch (err) {
+    showToast(`שגיאה בשאלת השיעור: ${err.message}`, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      if (window.lucide) window.lucide.createIcons();
+    }
+  }
+}
+
+export function appendShiurAnswerToEditor() {
+  if (!lastShiurAnswer) return;
+  const editor = document.getElementById('torah-editor');
+  if (!editor) return;
+  const current = editor.innerText.trim();
+  editor.innerText = current ? `${current}\n\n## שאלה ותשובה מהשיעור\n${lastShiurAnswer}` : lastShiurAnswer;
+  updateEditorStats();
+  extractAndRenderSefariaLinks(editor.innerText);
+  showToast('השאלה והתשובה נוספו לסוף המסמך!', 'success');
 }

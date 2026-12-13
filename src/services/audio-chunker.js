@@ -87,7 +87,7 @@ function downsampleToMono(audioBuffer, targetRate) {
 export async function prepareAudioChunks(blob, originalMimeType) {
   if (blob.size <= MAX_DIRECT_AUDIO_BYTES) {
     return {
-      chunks: [{ blob, mimeType: originalMimeType || 'audio/webm', index: 0, total: 1 }],
+      chunks: [{ blob, mimeType: originalMimeType || 'audio/webm', index: 0, total: 1, offsetSec: 0 }],
       durationSec: null,
       chunked: false,
     };
@@ -122,6 +122,7 @@ export async function prepareAudioChunks(blob, originalMimeType) {
       mimeType: 'audio/wav',
       index: i,
       total: totalChunks,
+      offsetSec: i * CHUNK_DURATION_SEC,
     });
   }
 

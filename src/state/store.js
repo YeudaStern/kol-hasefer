@@ -80,6 +80,10 @@ const defaultState = {
   ocrMimeType: 'image/jpeg',
   ocrFileName: '',
   ocrExtractedText: '',
+  ocrQueue: [],
+  ocrProofImages: [],
+  ocrProofIndex: 0,
+  ocrProofZoom: 1,
   activePlan: null,
 };
 

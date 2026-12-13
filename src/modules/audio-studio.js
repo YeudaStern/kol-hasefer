@@ -165,6 +165,7 @@ export async function runRealAudioTranscription() {
     const includeAramaic = document.getElementById('opt-aramaic')?.checked ?? true;
     const includePunct = document.getElementById('opt-punctuation')?.checked ?? true;
     const includeDiar = document.getElementById('opt-diarization')?.checked ?? true;
+    const includeTimestamps = document.getElementById('opt-timestamps')?.checked ?? true;
     const profileCtx = getStyleAndGlossaryPromptContext();
 
     const systemPrompt = `אתה מומחה עולמי לתמלול עברית, ארמית תלמודית, יידיש ומונחים תורניים (ש"ס, רמב"ם, שולחן ערוך, פוסקים, חסידות ומוסר).
@@ -174,7 +175,8 @@ export async function runRealAudioTranscription() {
 - ${includeAramaic ? 'זהה וכתוב במדויק מונחים בארמית וביטויים תורניים.' : ''}
 - ${includePunct ? 'פסק את הטקסט היטב וחלק לפסקאות קריאות.' : ''}
 - ${includeDiar ? 'אם יש יותר מדובר אחד (למשל שיחה או חברותא), הפרד ביניהם ("דובר א:", "דובר ב:").' : ''}
-- החזר אך ורק את טקסט התמלול עצמו ללא הקדמות או הסברים.${profileCtx}`;
+- ${includeTimestamps ? 'בתחילת כל פסקה מרכזית או מעבר דובר, ציין חותמת זמן משוערת בסוגריים מרובעים בפורמט [MM:SS] ביחס לתחילת קטע השמע (למשל [00:00], [00:35], [01:12]).' : ''}
+- אל תשתמש במקפים ארוכים. החזר אך ורק את טקסט התמלול עצמו ללא הקדמות או הסברים.${profileCtx}`;
 
     const transcriptParts = [];
     let lastModel = 'gemini';
@@ -208,7 +210,11 @@ export async function runRealAudioTranscription() {
       };
 
       const { text, modelUsed } = await callGeminiAPI(payload, { taskType: 'transcribe' });
-      transcriptParts.push(text);
+      const cleanChunk = text.replace(/\s*[\u2014\u2013]\s*/g, ', ');
+      const shiftedChunk = includeTimestamps && ch.offsetSec > 0
+        ? shiftTimestamps(cleanChunk, ch.offsetSec)
+        : cleanChunk;
+      transcriptParts.push(shiftedChunk);
       lastModel = modelUsed;
     }
 
@@ -240,4 +246,161 @@ export async function runRealAudioTranscription() {
       btn.classList.remove('opacity-60', 'cursor-not-allowed');
     }
   }
+}
+
+/**
+ * Formats seconds as MM:SS or H:MM:SS.
+ */
+export function formatSecondsToTimestamp(totalSec) {
+  const sec = Math.max(0, Math.floor(Number(totalSec) || 0));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 0) {
+    return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+/**
+ * Parses "MM:SS" or "H:MM:SS" into total seconds.
+ */
+export function parseTimestampToSeconds(ts) {
+  const parts = String(ts || '')
+    .replace(/[\[\]]/g, '')
+    .split(':')
+    .map((n) => Number(n));
+  if (parts.some((n) => Number.isNaN(n))) return 0;
+  if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+  if (parts.length === 2) return parts[0] * 60 + parts[1];
+  return 0;
+}
+
+/**
+ * Shifts all [MM:SS] timestamps in a chunk by offsetSec so multi-chunk recordings stay synchronized.
+ */
+function shiftTimestamps(text, offsetSec) {
+  return String(text || '').replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, (_, ts) => {
+    const secs = parseTimestampToSeconds(ts) + offsetSec;
+    return `[${formatSecondsToTimestamp(secs)}]`;
+  });
+}
+
+/**
+ * Seeks the audio preview player to a specific second and starts playback.
+ */
+export function seekAudioToTimestamp(seconds) {
+  const player = document.getElementById('audio-preview-player');
+  if (!player || !player.src) {
+    showToast('אין קובץ שמע פעיל בנגן. העלה או הקלט שמע כדי לדלג בזמן.', 'info');
+    return;
+  }
+  const target = Math.max(0, Number(seconds) || 0);
+  try {
+    player.currentTime = target;
+    player.play().catch(() => {});
+    document.getElementById('audio-preview-box')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    showToast(`מדלג לנקודת הזמן [${formatSecondsToTimestamp(target)}] בהקלטה`, 'info');
+  } catch {
+    showToast('לא ניתן לדלג בזמן בקובץ שמע זה', 'error');
+  }
+}
+
+/**
+ * Detects [MM:SS] timestamps in text and renders clickable quick-jump chips above the editor.
+ */
+export function renderTimestampJumpBar(text) {
+  const bar = document.getElementById('timestamp-jump-bar');
+  const list = document.getElementById('timestamp-jump-list');
+  if (!bar || !list) return;
+
+  const matches = Array.from(String(text || '').matchAll(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g));
+  const unique = [];
+  const seen = new Set();
+  for (const m of matches) {
+    const label = m[1];
+    if (!seen.has(label)) {
+      seen.add(label);
+      unique.push({ label, seconds: parseTimestampToSeconds(label) });
+    }
+  }
+
+  if (unique.length === 0) {
+    bar.classList.add('hidden');
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  list.innerHTML = unique
+    .slice(0, 24)
+    .map(
+      (item) =>
+        `<button type="button" data-seek-sec="${item.seconds}" class="px-2 py-1 rounded-lg bg-white hover:bg-midnight hover:text-gold-light border border-gold-border text-[11px] font-mono font-bold text-midnight transition" title="קפוץ לשנייה זו בהקלטה">[${item.label}]</button>`,
+    )
+    .join('');
+}
+
+/**
+ * Detects generic speaker labels ("דובר א:", "דובר ב:", etc.) and renders a 1-click rename bar.
+ */
+export function renderSpeakerRenameBar(text) {
+  const bar = document.getElementById('speaker-rename-bar');
+  const inputsWrap = document.getElementById('speaker-rename-inputs');
+  if (!bar || !inputsWrap) return;
+
+  const matches = String(text || '').match(/דובר\s+[א-ת0-9"'׳]{1,3}\s*:/g) || [];
+  const speakers = Array.from(new Set(matches.map((s) => s.replace(/\s*:\s*$/, '').trim())));
+
+  if (speakers.length === 0) {
+    bar.classList.add('hidden');
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  const suggestions = ['הרב', 'שואל', 'מגיד שיעור', 'תלמיד'];
+  inputsWrap.innerHTML = speakers
+    .slice(0, 4)
+    .map((sp, idx) => {
+      const safe = sp.replace(/"/g, '&quot;');
+      const ph = suggestions[idx] || 'שם חדש';
+      return `<label class="inline-flex items-center gap-1.5 bg-white px-2.5 py-1 rounded-xl border border-slate-200 text-xs">
+        <span class="font-bold text-midnight shrink-0">${safe}:</span>
+        <input type="text" data-speaker-from="${safe}" placeholder="${ph}" class="w-24 sm:w-28 text-xs focus:outline-none text-midnight font-semibold" />
+      </label>`;
+    })
+    .join('');
+}
+
+/**
+ * Replaces all generic speaker labels across the entire Torah editor in 1 click.
+ */
+export function applySpeakerRename() {
+  const editor = document.getElementById('torah-editor');
+  if (!editor) return;
+
+  const inputs = document.querySelectorAll('[data-speaker-from]');
+  let text = editor.innerText || '';
+  let replacedCount = 0;
+
+  inputs.forEach((inp) => {
+    const fromLabel = inp.getAttribute('data-speaker-from');
+    const toLabel = inp.value.trim().replace(/:+$/, '');
+    if (!fromLabel || !toLabel) return;
+    const escaped = fromLabel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const re = new RegExp(`${escaped}\\s*:`, 'g');
+    const matches = text.match(re);
+    if (matches && matches.length > 0) {
+      text = text.replace(re, `${toLabel}:`);
+      replacedCount += matches.length;
+    }
+  });
+
+  if (replacedCount === 0) {
+    showToast('הזן שם חדש לפחות לדובר אחד (למשל: הרב, שואל) ואז לחץ החלף.', 'info');
+    return;
+  }
+
+  editor.innerText = text;
+  editor.dispatchEvent(new Event('input', { bubbles: true }));
+  showToast(`הוחלפו ${replacedCount} מופעים של שמות דוברים בכל המסמך!`, 'success');
 }

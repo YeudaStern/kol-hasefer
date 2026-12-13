@@ -14,18 +14,32 @@ import {
 import { renderParashaBar, updateParashaLabel } from './ui/parasha-bar.js';
 import { showToast } from './ui/toast.js';
 import {
+  applySpeakerRename,
   clearAudioSelection,
   loadAudioFile,
   loadSampleAudioTranscript,
+  renderSpeakerRenameBar,
+  renderTimestampJumpBar,
   runRealAudioTranscription,
+  seekAudioToTimestamp,
   selectPronunciation,
   toggleAudioRecording,
 } from './modules/audio-studio.js';
-import { clearOcrSelection, loadOcrFile, runRealHandwritingOCR } from './modules/ocr-studio.js';
 import {
+  clearOcrSelection,
+  loadOcrFiles,
+  runRealHandwritingOCR,
+  stepOcrProofPage,
+  toggleOcrProofPanel,
+  zoomOcrProofImage,
+} from './modules/ocr-studio.js';
+import {
+  appendShiurAnswerToEditor,
+  askTheShiur,
   changeEditorFontSize,
   clearEditor,
   extractAndRenderSefariaLinks,
+  jumpToNextUnclearToken,
   runAiTextTransform,
   saveCurrentToHistory,
   setEditorContent,
@@ -114,6 +128,7 @@ import {
   exportToTxt,
   exportToWord,
   openPdfModal,
+  sendKollelWhatsAppSummary,
   sendViaEmail,
   sendViaWhatsApp,
 } from './services/delivery.js';
@@ -173,7 +188,7 @@ function applyAccessibility() {
   document.body.classList.toggle('a11y-high-contrast', Boolean(store.highContrast));
 }
 
-function setupDropzone(el, onFile) {
+function setupDropzone(el, onFiles, { multiple = false } = {}) {
   if (!el) return;
   ['dragenter', 'dragover'].forEach((ev) => {
     el.addEventListener(ev, (e) => {
@@ -188,9 +203,42 @@ function setupDropzone(el, onFile) {
     });
   });
   el.addEventListener('drop', (e) => {
-    const file = e.dataTransfer?.files?.[0];
-    if (file) onFile(file);
+    const files = e.dataTransfer?.files;
+    if (!files || files.length === 0) return;
+    if (multiple) onFiles(files);
+    else onFiles(files[0]);
   });
+}
+
+function updateSavingsCalculator(hoursRaw) {
+  const hours = Math.max(1, Math.min(40, Number(hoursRaw) || 8));
+  const typistCost = hours * 180;
+  const typistDays = Math.max(2, Math.round(hours * 0.6));
+
+  let planName = 'חבילת לומד';
+  let aiCost = 29;
+  if (hours > 15) {
+    planName = 'מוסד וכולל';
+    aiCost = 189;
+  } else if (hours > 4) {
+    planName = 'מגיד שיעור';
+    aiCost = 79;
+  }
+
+  const savings = Math.max(0, typistCost - aiCost);
+  const pct = Math.min(99, Math.round((savings / typistCost) * 100));
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+  setTxt('calc-hours-val', String(hours));
+  setTxt('calc-typist-cost', `${typistCost.toLocaleString('he-IL')} ש"ח`);
+  setTxt('calc-typist-time', `זמן המתנה: ~${typistDays} ימים`);
+  setTxt('calc-plan-name', planName);
+  setTxt('calc-ai-cost', `${aiCost.toLocaleString('he-IL')} ש"ח`);
+  setTxt('calc-savings-amount', `${savings.toLocaleString('he-IL')} ש"ח`);
+  setTxt('calc-savings-pct', `חיסכון של ${pct}%`);
 }
 
 function bindAlonBuilderEvents() {
@@ -632,13 +680,42 @@ function bindEvents() {
     btn.addEventListener('click', () => loadSampleAudioTranscript(btn.getAttribute('data-sample')));
   });
 
-  // OCR Studio
+  // OCR Studio (Multi-page Batch + Side-by-Side Proofing)
   document.getElementById('ocr-file-input')?.addEventListener('change', (e) => {
-    loadOcrFile(e.target.files?.[0]);
+    loadOcrFiles(e.target.files);
   });
-  setupDropzone(document.getElementById('ocr-dropzone'), loadOcrFile);
+  setupDropzone(document.getElementById('ocr-dropzone'), loadOcrFiles, { multiple: true });
   document.getElementById('btn-clear-ocr')?.addEventListener('click', clearOcrSelection);
   document.getElementById('btn-run-ocr-ai')?.addEventListener('click', runRealHandwritingOCR);
+  document.getElementById('btn-toggle-ocr-proof')?.addEventListener('click', () => toggleOcrProofPanel());
+  document.getElementById('btn-ocr-proof-prev')?.addEventListener('click', () => stepOcrProofPage(-1));
+  document.getElementById('btn-ocr-proof-next')?.addEventListener('click', () => stepOcrProofPage(1));
+  document.getElementById('btn-ocr-zoom-out')?.addEventListener('click', () => zoomOcrProofImage(-0.25));
+  document.getElementById('btn-ocr-zoom-in')?.addEventListener('click', () => zoomOcrProofImage(0.25));
+  document.getElementById('btn-ocr-zoom-reset')?.addEventListener('click', () => zoomOcrProofImage(0));
+  document.getElementById('btn-jump-unclear')?.addEventListener('click', jumpToNextUnclearToken);
+
+  // Audio Timestamps Jump & 1-Click Speaker Rename
+  document.getElementById('timestamp-jump-list')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-seek-sec]');
+    if (btn) seekAudioToTimestamp(Number(btn.getAttribute('data-seek-sec')));
+  });
+  document.getElementById('btn-apply-speaker-rename')?.addEventListener('click', applySpeakerRename);
+
+  // "Ask the Shiur" Q&A
+  document.getElementById('shiur-qa-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    askTheShiur();
+  });
+  document.getElementById('btn-append-shiur-answer')?.addEventListener('click', appendShiurAnswerToEditor);
+  document.getElementById('btn-close-shiur-answer')?.addEventListener('click', () => {
+    document.getElementById('shiur-qa-result')?.classList.add('hidden');
+  });
+
+  // Home Savings Calculator
+  document.getElementById('calc-hours-slider')?.addEventListener('input', (e) => {
+    updateSavingsCalculator(e.target.value);
+  });
 
   // Profile & Glossary
   document.querySelectorAll('[data-torah-style]').forEach((btn) => {
@@ -660,8 +737,16 @@ function bindEvents() {
 
   const editor = document.getElementById('torah-editor');
   editor?.addEventListener('input', () => {
+    const txt = editor.innerText;
     updateEditorStats();
-    extractAndRenderSefariaLinks(editor.innerText);
+    extractAndRenderSefariaLinks(txt);
+    renderTimestampJumpBar(txt);
+    renderSpeakerRenameBar(txt);
+  });
+  document.addEventListener('editor:content-updated', (e) => {
+    const txt = e.detail?.text || '';
+    renderTimestampJumpBar(txt);
+    renderSpeakerRenameBar(txt);
   });
   document.getElementById('btn-font-up')?.addEventListener('click', () => changeEditorFontSize(2));
   document.getElementById('btn-font-down')?.addEventListener('click', () => changeEditorFontSize(-2));
@@ -677,6 +762,7 @@ function bindEvents() {
   document.getElementById('btn-export-word')?.addEventListener('click', exportToWord);
   document.getElementById('btn-export-txt')?.addEventListener('click', exportToTxt);
   document.getElementById('btn-copy-text')?.addEventListener('click', copyEditorText);
+  document.getElementById('btn-send-wa-kollel')?.addEventListener('click', sendKollelWhatsAppSummary);
   document.getElementById('btn-send-whatsapp')?.addEventListener('click', () => sendViaWhatsApp());
   document.getElementById('btn-send-email')?.addEventListener('click', () => sendViaEmail());
 
@@ -740,6 +826,7 @@ function init() {
   renderKosherUI();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);
+  updateSavingsCalculator(document.getElementById('calc-hours-slider')?.value || 8);
 
   const emailInput = document.getElementById('delivery-email-input');
   const phoneInput = document.getElementById('delivery-phone-input');

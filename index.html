@@ -300,6 +300,63 @@
               <p class="text-slate-600 text-sm leading-relaxed">מקליטים מכל טלפון כשר ומקבלים את הקובץ הערוך ישירות למייל. עיצוב נקי 100% מותאם לנטפרי.</p>
             </button>
           </div>
+
+          <!-- Interactive Savings Calculator ("מול קלדנית") -->
+          <div class="mt-10 bg-white rounded-3xl border border-gold-border/80 shadow-soft p-6 sm:p-8">
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+              <div class="lg:max-w-md space-y-2">
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold-soft text-gold-amber text-xs font-bold border border-gold-border">
+                  <i data-lucide="calculator" class="w-3.5 h-3.5"></i> מחשבון חיסכון חודשי
+                </span>
+                <h2 class="font-torah text-2xl sm:text-3xl font-bold text-midnight">כמה חוסכים מול קלדנית?</h2>
+                <p class="text-sm text-slate-600">הזז את הסליידר לפי כמות שעות השיעורים או ההקלטות שאתה מתמלל בחודש וראה את ההבדל בזמן ובכסף.</p>
+                <div class="pt-2">
+                  <div class="flex items-center justify-between text-xs font-bold text-midnight mb-2">
+                    <span>שעות שיעור / תמלול בחודש:</span>
+                    <span class="px-3 py-1 rounded-xl bg-midnight text-gold-light text-sm"><span id="calc-hours-val">8</span> שעות</span>
+                  </div>
+                  <input
+                    id="calc-hours-slider"
+                    type="range"
+                    min="1"
+                    max="40"
+                    value="8"
+                    aria-label="מספר שעות שיעור בחודש"
+                    class="w-full accent-amber-600 cursor-pointer"
+                  />
+                  <div class="flex justify-between text-[11px] text-slate-400 mt-1">
+                    <span>1 שעה</span>
+                    <span>10 שעות</span>
+                    <span>20 שעות</span>
+                    <span>40 שעות</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                <div class="rounded-2xl bg-slate-50 border border-slate-200 p-4 flex flex-col justify-between">
+                  <div class="text-xs font-bold text-slate-500">קלדנית אנושית (~180 ש"ח לשעה)</div>
+                  <div id="calc-typist-cost" class="font-torah text-3xl font-bold text-slate-700 mt-2">1,440 ש"ח</div>
+                  <div id="calc-typist-time" class="text-[11px] text-red-600 font-semibold mt-1">זמן המתנה: ~5 ימים</div>
+                </div>
+
+                <div class="rounded-2xl bg-midnight text-white border border-gold/50 p-4 flex flex-col justify-between shadow-sm">
+                  <div class="text-xs font-bold text-gold-light">קול הספר AI (<span id="calc-plan-name">מגיד שיעור</span>)</div>
+                  <div id="calc-ai-cost" class="font-torah text-3xl font-bold text-white mt-2">79 ש"ח</div>
+                  <div class="text-[11px] text-emerald-300 font-semibold mt-1">מוכן תוך 2 דקות + PDF מעוצב</div>
+                </div>
+
+                <div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-col justify-between">
+                  <div class="text-xs font-bold text-emerald-800">החיסכון החודשי שלך</div>
+                  <div id="calc-savings-amount" class="font-torah text-3xl font-bold text-emerald-700 mt-2">1,361 ש"ח</div>
+                  <div class="flex items-center justify-between gap-2 mt-1">
+                    <span id="calc-savings-pct" class="text-[11px] font-extrabold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full">חיסכון של 95%</span>
+                    <button type="button" data-nav-target="studio" class="text-[11px] font-bold text-midnight underline hover:text-gold-amber">נסה חינם</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -403,10 +460,11 @@
                   <button type="button" data-pronunciation="עברית יומיומית" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200">עברית רגילה</button>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs text-slate-700">
+                <div class="grid grid-cols-2 gap-2 pt-1 text-xs text-slate-700">
                   <label class="flex items-center gap-1.5 cursor-pointer"><input id="opt-aramaic" type="checkbox" checked class="accent-amber-600" /> זיהוי ארמית</label>
                   <label class="flex items-center gap-1.5 cursor-pointer"><input id="opt-punctuation" type="checkbox" checked class="accent-amber-600" /> פיסוק ופסקאות</label>
                   <label class="flex items-center gap-1.5 cursor-pointer"><input id="opt-diarization" type="checkbox" checked class="accent-amber-600" /> הפרדת דוברים</label>
+                  <label class="flex items-center gap-1.5 cursor-pointer"><input id="opt-timestamps" type="checkbox" checked class="accent-amber-600" /> חותמות זמן [MM:SS]</label>
                 </div>
               </div>
 
@@ -439,12 +497,13 @@
                 <input
                   id="ocr-file-input"
                   type="file"
+                  multiple
                   accept="image/*,.pdf,application/pdf,.doc,.docx,.xls,.xlsx,.csv"
                   class="hidden"
                 />
                 <i data-lucide="camera" class="w-8 h-8 text-gold-amber mx-auto mb-2"></i>
-                <div class="text-sm font-bold text-midnight">צלם או העלה כתב יד, PDF, Word או Excel</div>
-                <div class="text-xs text-slate-500 mt-1">JPG, PNG, WEBP, PDF, DOC/DOCX, XLS/XLSX</div>
+                <div class="text-sm font-bold text-midnight">צלם או העלה כתב יד (גם עד 15 דפי מחברת יחד!), PDF, Word או Excel</div>
+                <div class="text-xs text-slate-500 mt-1">JPG, PNG, WEBP (בחירה מרובה), PDF, DOC/DOCX, XLS/XLSX</div>
               </label>
 
               <div id="ocr-preview-box" class="hidden bg-gold-soft/70 border border-gold-border rounded-2xl p-3.5 space-y-2.5">
@@ -456,6 +515,7 @@
                   <button id="btn-clear-ocr" type="button" class="text-xs text-red-600 hover:underline font-semibold shrink-0">הסר</button>
                 </div>
                 <img id="ocr-preview-img" alt="תצוגה מקדימה של כתב היד" class="hidden max-h-48 w-full object-contain rounded-xl bg-white border border-slate-200" />
+                <div id="ocr-batch-strip" class="hidden flex items-center gap-2 overflow-x-auto pb-1"></div>
                 <div id="ocr-doc-badge" class="hidden text-xs font-bold text-midnight bg-white px-3 py-2 rounded-xl border border-slate-200 text-center"></div>
               </div>
 
@@ -521,6 +581,9 @@
                 class="font-torah text-lg font-bold text-midnight bg-transparent border-b border-transparent focus:border-gold focus:outline-none flex-1 min-w-[180px]"
               />
               <div class="flex items-center gap-1.5">
+                <button id="btn-toggle-ocr-proof" type="button" title="מצב הגהה צד מול צד (כתב יד מול טקסט)" class="hidden px-2.5 py-1.5 rounded-lg bg-white border border-gold-border text-xs font-bold text-midnight hover:bg-gold-soft flex items-center gap-1 transition">
+                  <i data-lucide="columns-2" class="w-3.5 h-3.5 text-gold-amber"></i> הגהת כתב יד
+                </button>
                 <button id="btn-font-up" type="button" title="הגדל גופן בעורך" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold hover:bg-slate-50">א+</button>
                 <button id="btn-font-down" type="button" title="הקטן גופן בעורך" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-bold hover:bg-slate-50">א-</button>
                 <button id="btn-save-history" type="button" title="שמור בהיסטוריה" class="px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold hover:bg-gold-soft flex items-center gap-1">
@@ -532,7 +595,7 @@
               </div>
             </div>
 
-            <!-- 8 One-Click Torah AI Transformations -->
+            <!-- One-Click Torah AI Transformations -->
             <div class="px-4 py-3 bg-slate-50/90 border-b border-slate-200">
               <div class="text-[11px] font-bold text-slate-500 mb-2 flex items-center gap-1.5">
                 <i data-lucide="wand-2" class="w-3.5 h-3.5 text-gold-amber"></i>
@@ -542,13 +605,16 @@
                 <button type="button" data-ai-transform="sefer" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">ספר תורני</button>
                 <button type="button" data-ai-transform="vort" class="px-3 py-1.5 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-xs font-bold text-midnight transition">וורט 3 דקות לשבת</button>
                 <button type="button" data-ai-transform="kashiyot" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">קושיות, שו"ת וחזרה</button>
+                <button type="button" data-ai-transform="opinions_table" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">טבלת השוואת שיטות</button>
+                <button type="button" data-ai-transform="source_sheet" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">דף מקורות לשיעור</button>
+                <button type="button" data-ai-transform="exam" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">מבחן לכולל + תשובות</button>
                 <button type="button" data-ai-transform="citations" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">מראי מקומות</button>
                 <button type="button" data-ai-transform="nikud" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-semibold text-slate-700 transition">ניקוד פסוקים</button>
                 <button type="button" data-ai-transform="expand-abbr" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-semibold text-slate-700 transition">פתיחת ר"ת</button>
                 <button type="button" data-ai-transform="summary" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-semibold text-slate-700 transition">סיכום בדקה</button>
               </div>
 
-              <!-- Parashat HaShavua Vort & Alon Generator Bar -->
+              <!-- Parashat HaShavua Vort & Source Sheet Topic Bar -->
               <div class="mt-3 pt-2.5 border-t border-slate-200/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                 <div class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-midnight text-gold-light text-[11px] font-bold shrink-0">
                   <i data-lucide="flame" class="w-3.5 h-3.5 text-amber-400"></i>
@@ -557,33 +623,117 @@
                 <input
                   id="shabbat-topic-input"
                   type="text"
-                  placeholder="כיוון או רעיון קצר לוורט או לעלון (אופציונלי, למשל: הכרת הטוב, חינוך ילדים...)"
-                  aria-label="כיוון או נושא קצר לוורט או לעלון שבת"
+                  placeholder="כיוון או נושא קצר לוורט או לדף מקורות (אופציונלי, למשל: הכרת הטוב, הלכות בורר...)"
+                  aria-label="כיוון או נושא קצר לוורט או לדף מקורות"
                   class="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs focus:border-gold focus:outline-none min-w-0"
                 />
                 <div class="flex items-center gap-1.5 shrink-0">
                   <button type="button" data-ai-transform="vort" class="px-3 py-1.5 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-bold transition">צור וורט לפרשה</button>
-                  <button type="button" data-ai-transform="alon" class="px-3 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-white text-xs font-bold transition">צור עלון לפרשה</button>
+                  <button type="button" data-ai-transform="source_sheet" class="px-3 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-white text-xs font-bold transition">צור דף מקורות</button>
                 </div>
               </div>
             </div>
 
-            <!-- Editor Body -->
-            <div class="relative flex-grow min-h-[340px]">
-              <div
-                id="torah-editor"
-                contenteditable="true"
-                role="textbox"
-                aria-multiline="true"
-                aria-label="עורך הטקסט התורני"
-                data-placeholder="כאן יופיע התמלול או פענוח כתב היד... אפשר גם להדביק כאן כל טקסט תורני וללחוץ על כפתורי העריכה למעלה!"
-                class="p-6 min-h-[340px] max-h-[540px] overflow-y-auto text-[19px] text-midnight"
-              ></div>
+            <!-- Smart Context Assist Bars (Timestamps / Speaker Rename / [לא ברור] Detector) -->
+            <div id="timestamp-jump-bar" class="hidden px-4 py-2 bg-gold-soft/50 border-b border-gold-border flex items-center gap-2 flex-wrap">
+              <span class="text-[11px] font-bold text-midnight flex items-center gap-1 shrink-0">
+                <i data-lucide="clock" class="w-3.5 h-3.5 text-gold-amber"></i> חותמות זמן (לחיצה מדלגת בהקלטה):
+              </span>
+              <div id="timestamp-jump-list" class="flex flex-wrap gap-1"></div>
+            </div>
 
-              <!-- Loading Overlay -->
-              <div id="editor-loading-overlay" class="hidden absolute inset-0 bg-white/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-20 p-6 text-center">
-                <div class="w-10 h-10 rounded-full border-4 border-gold-border border-t-gold animate-spin"></div>
-                <div id="editor-loading-msg" class="text-sm font-bold text-midnight">מעבד באמצעות AI...</div>
+            <div id="speaker-rename-bar" class="hidden px-4 py-2 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="text-[11px] font-bold text-midnight flex items-center gap-1 shrink-0">
+                  <i data-lucide="users" class="w-3.5 h-3.5 text-gold-amber"></i> החלפת שמות דוברים:
+                </span>
+                <div id="speaker-rename-inputs" class="flex items-center gap-1.5 flex-wrap"></div>
+              </div>
+              <button id="btn-apply-speaker-rename" type="button" class="px-3 py-1 rounded-xl bg-midnight hover:bg-midnight-700 text-white text-xs font-bold transition shrink-0">
+                החלף בכל המסמך
+              </button>
+            </div>
+
+            <div id="ocr-unclear-bar" class="hidden px-4 py-2 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 flex-wrap">
+              <span class="text-xs font-bold text-amber-900 flex items-center gap-1.5">
+                <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600"></i>
+                זוהו <span id="ocr-unclear-count" class="px-1.5 py-0.5 rounded bg-amber-200 text-amber-950 font-extrabold">0</span> מילים מסומנות [לא ברור] בכתב היד
+              </span>
+              <button id="btn-jump-unclear" type="button" class="px-3 py-1 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition">
+                קפוץ ל-[לא ברור] הבא
+              </button>
+            </div>
+
+            <!-- Editor Body (with optional Side-by-Side OCR Proofing Split) -->
+            <div id="editor-split-wrap" class="relative flex-grow grid grid-cols-1 md:grid-cols-1 min-h-[340px]">
+              <!-- Side-by-Side Handwriting Proofing Panel -->
+              <div id="ocr-proofing-panel" class="hidden border-b md:border-b-0 md:border-l border-slate-200 bg-slate-50 flex flex-col max-h-[540px]">
+                <div class="px-3 py-2 bg-white border-b border-slate-200 flex items-center justify-between gap-1.5 text-xs">
+                  <div class="flex items-center gap-1">
+                    <button id="btn-ocr-proof-prev" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold" title="דף קודם">◀</button>
+                    <span id="ocr-proof-page-label" class="font-bold text-midnight px-1">דף 1 מתוך 1</span>
+                    <button id="btn-ocr-proof-next" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold" title="דף הבא">▶</button>
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <button id="btn-ocr-zoom-out" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold" title="הקטן">-</button>
+                    <span id="ocr-proof-zoom-label" class="font-mono text-[11px] font-bold text-slate-600 min-w-[38px] text-center">100%</span>
+                    <button id="btn-ocr-zoom-in" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 font-bold" title="הגדל">+</button>
+                    <button id="btn-ocr-zoom-reset" type="button" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-[11px] font-semibold">איפוס</button>
+                  </div>
+                </div>
+                <div class="flex-1 overflow-auto p-3 text-center">
+                  <img id="ocr-proof-img" alt="צילום כתב היד להגהה" class="inline-block max-w-full rounded-xl border border-slate-200 bg-white shadow-sm transition-transform duration-150" />
+                </div>
+              </div>
+
+              <div class="relative min-h-[340px]">
+                <div
+                  id="torah-editor"
+                  contenteditable="true"
+                  role="textbox"
+                  aria-multiline="true"
+                  aria-label="עורך הטקסט התורני"
+                  data-placeholder="כאן יופיע התמלול או פענוח כתב היד... אפשר גם להדביק כאן כל טקסט תורני וללחוץ על כפתורי העריכה למעלה!"
+                  class="p-6 min-h-[340px] max-h-[540px] overflow-y-auto text-[19px] text-midnight"
+                ></div>
+
+                <!-- Loading Overlay -->
+                <div id="editor-loading-overlay" class="hidden absolute inset-0 bg-white/85 backdrop-blur-sm flex flex-col items-center justify-center gap-3 z-20 p-6 text-center">
+                  <div class="w-10 h-10 rounded-full border-4 border-gold-border border-t-gold animate-spin"></div>
+                  <div id="editor-loading-msg" class="text-sm font-bold text-midnight">מעבד באמצעות AI...</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- "Ask the Shiur" (שאל את השיעור) Interactive Q&A Box -->
+            <div id="shiur-qa-bar" class="px-4 py-3 bg-slate-50/80 border-t border-slate-200 space-y-2">
+              <form id="shiur-qa-form" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <span class="text-xs font-bold text-midnight flex items-center gap-1.5 shrink-0">
+                  <i data-lucide="message-square-text" class="w-4 h-4 text-gold-amber"></i> שאל את השיעור:
+                </span>
+                <input
+                  id="shiur-qa-input"
+                  type="text"
+                  placeholder="למשל: מה הרב תירץ על הקושיה? אילו פוסקים הוזכרו?"
+                  aria-label="שאל שאלה על תוכן השיעור שבעורך"
+                  class="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs focus:border-gold focus:outline-none min-w-0"
+                />
+                <button
+                  id="btn-ask-shiur"
+                  type="submit"
+                  class="px-3.5 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-bold transition shrink-0 flex items-center justify-center gap-1"
+                >
+                  <i data-lucide="search" class="w-3.5 h-3.5"></i> בדוק בשיעור
+                </button>
+              </form>
+              <div id="shiur-qa-result" class="hidden bg-white rounded-2xl border border-gold-border p-3 text-xs text-midnight space-y-2">
+                <div id="shiur-qa-answer" class="leading-relaxed whitespace-pre-line"></div>
+                <div class="flex items-center justify-end gap-2 pt-1 border-t border-slate-100">
+                  <button id="btn-append-shiur-answer" type="button" class="px-2.5 py-1 rounded-lg bg-gold-soft hover:bg-gold/20 border border-gold-border text-[11px] font-bold text-midnight transition">
+                    + הוסף תשובה למסמך
+                  </button>
+                  <button id="btn-close-shiur-answer" type="button" class="text-[11px] text-slate-400 hover:text-slate-600 font-semibold">סגור</button>
+                </div>
               </div>
             </div>
 
@@ -613,6 +763,13 @@
                   <button id="btn-export-txt" type="button" class="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 transition">TXT</button>
                   <button id="btn-copy-text" type="button" class="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-700 flex items-center gap-1 transition">
                     <i data-lucide="copy" class="w-3.5 h-3.5"></i> העתק
+                  </button>
+                  <button
+                    id="btn-send-wa-kollel"
+                    type="button"
+                    class="px-3 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold text-emerald-800 flex items-center gap-1.5 transition"
+                  >
+                    <i data-lucide="share-2" class="w-3.5 h-3.5 text-emerald-600"></i> סיכום לקבוצת הכולל בווצאפ
                   </button>
                 </div>
                 <span id="editor-stats" class="text-[11px] text-slate-500 font-medium">0 מילים • 0 תווים</span>

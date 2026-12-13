@@ -10,7 +10,7 @@
  */
 
 import { persistState, store } from '../state/store.js';
-import { sendEmailAPI } from './api.js';
+import { callGeminiAPI, sendEmailAPI } from './api.js';
 import { generateRealTorahPdf } from './pdf-generator.js';
 import { showToast } from '../ui/toast.js';
 
@@ -293,4 +293,68 @@ export async function sendViaWhatsApp(customPhone) {
       : 'נפתח ווצאפ עם המסמך המוכן לשליחה!',
     'success',
   );
+}
+
+/**
+ * Generates a crisp, WhatsApp-formatted Torah summary (bold title, 4 key takeaways, sources)
+ * and opens WhatsApp directly to share to a Kollel / community group (or typed phone number).
+ */
+export async function sendKollelWhatsAppSummary() {
+  const { title, text } = getEditorDoc();
+  if (!text) return showToast('העורך ריק! תמלל שיעור או פענח דף לפני שיתוף לקבוצת הכולל.', 'error');
+
+  const btn = document.getElementById('btn-send-wa-kollel');
+  const origHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'מכין הודעה לקבוצה...';
+  }
+
+  try {
+    const parasha = store.parashaLabel || 'פרשת השבוע';
+    const payload = {
+      systemInstruction: {
+        parts: [
+          {
+            text: 'אתה עורך תורני המנסח הודעת ווצאפ קצרה, מזמינה ומכובדת לשיתוף בקבוצת הכולל או בית המדרש. השתמש בהדגשות ווצאפ (*כוכביות*), אימוג׳ים עדינים (📖, ✨, 📌), כותרת ברורה, 4 נקודות מרכזיות קצרות ומראי מקומות עיקריים. אורך כולל עד 900 תווים. ללא מקפים ארוכים. החזר אך ורק את נוסח ההודעה.',
+          },
+        ],
+      },
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            {
+              text: `כותרת: ${title}\nפרשה: ${parasha}\n\nטקסט השיעור לסיכום עבור קבוצת הכולל:\n${text.slice(0, 12000)}`,
+            },
+          ],
+        },
+      ],
+    };
+
+    const { text: aiSummary } = await callGeminiAPI(payload, { taskType: 'summary' });
+    const cleanSummary = aiSummary.replace(/\s*[\u2014\u2013]\s*/g, ', ').trim();
+    const waMsg = `בס"ד\n${cleanSummary}\n\n_הופק באמצעות קול הספר AI_`;
+
+    try {
+      await navigator.clipboard?.writeText(waMsg);
+    } catch {}
+
+    const rawPhone = document.getElementById('delivery-phone-input')?.value?.trim();
+    const normalized = rawPhone ? normalizeIsraeliWhatsApp(rawPhone) : null;
+    const url = normalized
+      ? `https://wa.me/${normalized}?text=${encodeURIComponent(waMsg)}`
+      : `https://wa.me/?text=${encodeURIComponent(waMsg)}`;
+
+    openExternalTab(url);
+    showToast('הודעת הסיכום לקבוצת הכולל מוכנה בווצאפ (והועתקה גם ללוח)!', 'success');
+  } catch (err) {
+    showToast(`שגיאה ביצירת סיכום לווצאפ: ${err.message}`, 'error');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = origHtml;
+      if (window.lucide) window.lucide.createIcons();
+    }
+  }
 }
