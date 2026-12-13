@@ -22,7 +22,9 @@ export const FONT_FAMILIES = [
 ];
 
 export const FRAME_PALETTE = [
-  { id: 'none', name: 'ללא מסגרת', css: () => 'border: none; padding: 4px;' },
+  { id: 'none', name: 'ללא מסגרת', css: () => 'border: none; padding: 2px;' },
+  { id: 'square-sharp', name: 'מרובעת חדה', css: (p) => `border: 2px solid ${p.primary}; border-radius: 0px; padding: 10px 12px;` },
+  { id: 'square-double', name: 'מרובעת כפולה', css: (p) => `border: 3px double ${p.accent}; border-radius: 0px; padding: 10px 12px;` },
   { id: 'thin', name: 'קו דק אלגנטי', css: (p) => `border: 1.5px solid ${p.border}; border-radius: 10px; padding: 10px 12px;` },
   { id: 'double', name: 'כפולה מוזהבת', css: (p) => `border: 3px double ${p.accent}; border-radius: 10px; padding: 10px 12px;` },
   { id: 'filled', name: 'רקע עדין ומסגרת', css: (p) => `background: ${p.accentSoft}; border: 1.5px solid ${p.accent}; border-radius: 10px; padding: 10px 12px;` },

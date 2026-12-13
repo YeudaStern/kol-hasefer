@@ -20,6 +20,9 @@ const defaultAlonConfig = {
   pageSize: 'A4', // 'A4' | 'A5' | 'B5' | 'A3'
   pageCount: 4, // 1..6
   pageFrameStyle: 'double-gold',
+  pageBgColor: '#FFFFFF',
+  footerRight: '',
+  footerLeft: '',
   customColors: {
     primary: '',
     accent: '',
@@ -44,7 +47,8 @@ const defaultState = {
   studioTab: 'audio',
   minutes: 60,
   pages: 15,
-  alonCredits: 1, // 1 trial issue included; separate paid PRO add-on for monthly/single issues
+  alonCredits: 0, // Paid add-on: requires payment or credit card connected to export PDF
+  paymentMethodConnected: false,
   pronunciation: 'אשכנזית / ישיבתית',
   qualityMode: 'balanced',
   torahStyle: 'litai',
@@ -97,6 +101,7 @@ export function loadState() {
       'minutes',
       'pages',
       'alonCredits',
+      'paymentMethodConnected',
       'pronunciation',
       'qualityMode',
       'torahStyle',
@@ -150,6 +155,7 @@ export function persistState() {
       minutes: store.minutes,
       pages: store.pages,
       alonCredits: store.alonCredits,
+      paymentMethodConnected: store.paymentMethodConnected,
       pronunciation: store.pronunciation,
       qualityMode: store.qualityMode,
       torahStyle: store.torahStyle,

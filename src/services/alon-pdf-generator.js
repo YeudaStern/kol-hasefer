@@ -341,6 +341,7 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
   const pageCount = Math.max(1, Math.min(6, Number(config.pageCount) || 4));
   const pageSizeObj = PAGE_SIZES[config.pageSize] || PAGE_SIZES.A4;
   const pageFrameStyle = config.pageFrameStyle || 'double-gold';
+  const pageBgColor = config.pageBgColor || '#FFFFFF';
 
   const fallbackCities = cities && cities.length > 0 ? cities : DEFAULT_SHABBAT_CITIES;
   const blocks =
@@ -350,16 +351,21 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
 
   const pageBorderCss =
     pageFrameStyle === 'none'
-      ? 'border: none;'
-      : pageFrameStyle === 'thin'
-        ? `border: 1.5px solid ${palette.accent};`
-        : pageFrameStyle === 'ornate'
-          ? `border: 3px double ${palette.accent}; box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4.5px ${palette.border};`
-          : `border: 3px double ${palette.accent};`;
+      ? 'border: none; border-radius: 0;'
+      : pageFrameStyle === 'square'
+        ? `border: 2px solid ${palette.primary}; border-radius: 0;`
+        : pageFrameStyle === 'thin'
+          ? `border: 1.5px solid ${palette.accent}; border-radius: 6px;`
+          : pageFrameStyle === 'ornate'
+            ? `border: 3px double ${palette.accent}; border-radius: 6px; box-shadow: inset 0 0 0 3px ${pageBgColor}, inset 0 0 0 4.5px ${palette.border};`
+            : `border: 3px double ${palette.accent}; border-radius: 6px;`;
 
   const pagesHtml = [];
   const startPage = singlePageOnly ? Math.max(1, Math.min(pageCount, Number(singlePageOnly))) : 1;
   const endPage = singlePageOnly ? startPage : pageCount;
+
+  const hasCustomRight = config.footerRight !== undefined && config.footerRight !== '';
+  const hasCustomLeft = config.footerLeft !== undefined && config.footerLeft !== '';
 
   for (let p = startPage; p <= endPage; p++) {
     const pageBlocks = blocks.filter((b) => Number(b.page) === p);
@@ -367,14 +373,21 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
       .map((b) => renderBlockForPrint(b, { config, palette, parasha, hebrewDate, fallbackCities }))
       .join('\n');
 
+    const fRight = hasCustomRight ? config.footerRight : `${config.newsletterName || ''} | ${parasha}`;
+    const fLeft = hasCustomLeft ? config.footerLeft : `עמוד ${p} מתוך ${pageCount}`;
+
     pagesHtml.push(`
       <section class="alon-page">
         <div class="page-inner-frame">
           <div class="page-stage">${rendered}</div>
-          <div class="colophon">
-            <span><strong>${escapeHtml(config.newsletterName || 'אור השבת')}</strong> | ${escapeHtml(parasha)} (${pageSizeObj.id})</span>
-            <span>עמוד ${p} מתוך ${pageCount} | קול הספר AI</span>
-          </div>
+          ${
+            fRight.trim() || fLeft.trim()
+              ? `<div class="colophon">
+                   <span>${escapeHtml(fRight)}</span>
+                   <span>${escapeHtml(fLeft)}</span>
+                 </div>`
+              : ''
+          }
         </div>
       </section>
     `);
@@ -411,12 +424,12 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
     }
     .print-btn { background: ${palette.accent}; color: #ffffff; border: none; padding: 8px 20px; border-radius: 10px; font-weight: 800; font-family: "Heebo", sans-serif; cursor: pointer; }
     .alon-page {
-      width: ${pageSizeObj.widthMm}mm;
-      height: ${pageSizeObj.heightMm - 12}mm;
+      width: ${isPreview ? `${pageSizeObj.canvasW}px` : `${pageSizeObj.widthMm}mm`};
+      height: ${isPreview ? `${pageSizeObj.canvasH}px` : `${pageSizeObj.heightMm - 12}mm`};
       max-width: 100%;
       margin: 12px auto;
-      background: #ffffff;
-      padding: 4mm;
+      background: ${pageBgColor};
+      padding: 14px;
       box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
       display: flex; flex-direction: column;
       overflow: hidden;
@@ -425,7 +438,7 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
     .alon-page:last-of-type { page-break-after: auto; break-after: auto; }
     .page-inner-frame {
       flex: 1; display: flex; flex-direction: column;
-      padding: 3mm; border-radius: 6px; position: relative; overflow: hidden;
+      padding: 8px; position: relative; overflow: hidden;
       ${pageBorderCss}
     }
     .page-stage { flex: 1; position: relative; width: 100%; overflow: hidden; }

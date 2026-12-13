@@ -49,6 +49,7 @@ export function completeMockCheckout() {
   if (minutes > 0) store.minutes += minutes;
   if (pages > 0) store.pages = pages >= 9000 ? 9999 : store.pages + pages;
   if (alonIssues > 0) store.alonCredits += alonIssues;
+  store.paymentMethodConnected = true;
 
   persistState();
   updateBalanceUI();

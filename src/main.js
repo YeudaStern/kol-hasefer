@@ -79,6 +79,7 @@ import {
   closeDesignGalleryModal,
   handleCanvasBlockAction,
   handleCanvasInlineEdit,
+  handleFooterEdit,
   handleShabbatCityEdit,
   hideSelectionPopover,
   improveCanvasBlockWithAI,
@@ -88,6 +89,7 @@ import {
   renderLiveA4Canvas,
   runAiAlonAdvisor,
   selectBlockById,
+  setAlonPageBgColor,
   setAlonPageSize,
   setCanvasFilterPage,
   setSelectionScope,
@@ -386,6 +388,14 @@ function bindAlonBuilderEvents() {
   document.getElementById('btn-cancel-ai-alt')?.addEventListener('click', closeAltModal);
   document.getElementById('btn-apply-ai-alt')?.addEventListener('click', applyPendingAiAlternative);
 
+  // Page Background Color Picker & Swatches
+  document.getElementById('alon-page-bg-color')?.addEventListener('input', (e) => {
+    setAlonPageBgColor(e.target.value);
+  });
+  document.querySelectorAll('[data-page-bg-swatch]').forEach((btn) => {
+    btn.addEventListener('click', () => setAlonPageBgColor(btn.getAttribute('data-page-bg-swatch')));
+  });
+
   // Page Frame selector & AI Advisor
   document.getElementById('alon-page-frame-select')?.addEventListener('change', (e) => {
     store.alonConfig.pageFrameStyle = e.target.value;
@@ -456,6 +466,10 @@ function bindAlonBuilderEvents() {
   });
 
   reviewContainer?.addEventListener('blur', (e) => {
+    const footerEl = e.target.closest('[data-cv-footer]');
+    if (footerEl) {
+      return handleFooterEdit(footerEl.getAttribute('data-cv-footer'), footerEl.innerText);
+    }
     const cityCell = e.target.closest('[data-cv-city-edit]');
     if (cityCell) {
       const [id, ci, field] = cityCell.getAttribute('data-cv-city-edit').split('|');

@@ -83,16 +83,17 @@ function resolveFontCss(fontId) {
   return f ? f.css : FONT_FAMILIES[0].css;
 }
 
-function getPageFrameCss(frameStyle, palette) {
-  if (frameStyle === 'none') return 'border: 1px solid #e2e8f0;';
-  if (frameStyle === 'thin') return `border: 1.5px solid ${palette.accent};`;
+function getPageFrameCss(frameStyle, palette, pageBgColor = '#FFFFFF') {
+  if (frameStyle === 'none') return 'border: 1px solid #e2e8f0; border-radius: 0;';
+  if (frameStyle === 'square') return `border: 2px solid ${palette.primary}; border-radius: 0;`;
+  if (frameStyle === 'thin') return `border: 1.5px solid ${palette.accent}; border-radius: 6px;`;
   if (frameStyle === 'ornate') {
-    return `border: 3px double ${palette.accent}; box-shadow: inset 0 0 0 3px #ffffff, inset 0 0 0 4.5px ${palette.border};`;
+    return `border: 3px double ${palette.accent}; border-radius: 6px; box-shadow: inset 0 0 0 3px ${pageBgColor}, inset 0 0 0 4.5px ${palette.border};`;
   }
-  return `border: 3px double ${palette.accent};`;
+  return `border: 3px double ${palette.accent}; border-radius: 6px;`;
 }
 
-function renderBlockMiniBar(block, pageCount) {
+function renderBlockMiniBar(block, pageCount, isSelected) {
   const isBg = block.layer === 'background';
   const imgControls =
     block.type === 'image'
@@ -123,8 +124,13 @@ function renderBlockMiniBar(block, pageCount) {
       `
       : '';
 
+  // Floats OUTSIDE above the block (bottom-full) so it NEVER shifts text down vs Preview/PDF!
+  // Shown ONLY on hover or when selected!
   return `
-    <div data-cv-drag-handle="${block.id}" class="flex flex-wrap items-center justify-between gap-1 px-2 py-1 bg-slate-900/90 text-white rounded-t-lg text-[10px] font-sans cursor-move select-none">
+    <div
+      data-cv-drag-handle="${block.id}"
+      class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute bottom-full right-0 mb-0.5 min-w-[210px] flex-wrap items-center justify-between gap-1 px-2 py-1 bg-slate-900/95 text-white rounded-t-lg shadow-lg text-[10px] font-sans cursor-move select-none z-50"
+    >
       <div class="flex items-center gap-1">
         <span class="font-bold text-gold-light">⠿ הזז</span>
         <select data-cv-page="${block.id}" class="px-1 py-0.5 rounded bg-white/15 text-white border border-white/20 text-[10px] font-bold">
@@ -136,7 +142,7 @@ function renderBlockMiniBar(block, pageCount) {
       <div class="flex flex-wrap items-center gap-1 text-midnight">
         ${artControls}
         ${imgControls}
-        <button type="button" data-cv-open-frames="${block.id}" class="px-1.5 py-0.5 rounded bg-white/90 hover:bg-white text-[10px] font-bold text-midnight">מסגרת</button>
+        <button type="button" data-cv-open-frames="${block.id}" class="px-1.5 py-0.5 rounded bg-white/95 hover:bg-white text-[10px] font-bold text-midnight">מסגרת</button>
         <button type="button" data-cv-delete="${block.id}" class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">✕</button>
       </div>
     </div>
@@ -356,7 +362,16 @@ export function renderLiveA4Canvas() {
   const p = activeCanvasPage;
   const pageBlocks = blocks.filter((b) => Number(b.page) === p);
   const bgBlocks = pageBlocks.filter((b) => b.layer === 'background');
-  const pageFrameCss = getPageFrameCss(cfg.pageFrameStyle || 'double-gold', palette);
+  const pageBgColor = cfg.pageBgColor || '#FFFFFF';
+  const pageFrameCss = getPageFrameCss(cfg.pageFrameStyle || 'double-gold', palette, pageBgColor);
+
+  const bgColorInput = document.getElementById('alon-page-bg-color');
+  if (bgColorInput) bgColorInput.value = pageBgColor;
+
+  const hasCustomRight = cfg.footerRight !== undefined && cfg.footerRight !== '';
+  const hasCustomLeft = cfg.footerLeft !== undefined && cfg.footerLeft !== '';
+  const fRight = hasCustomRight ? cfg.footerRight : `${cfg.newsletterName || ''} | ${parasha}`;
+  const fLeft = hasCustomLeft ? cfg.footerLeft : `עמוד ${p} מתוך ${pageCount}`;
 
   const bgChipsHtml =
     bgBlocks.length > 0
@@ -374,41 +389,45 @@ export function renderLiveA4Canvas() {
     <div class="space-y-3">
       ${bgChipsHtml}
       <div id="alon-overflow-banner" class="hidden max-w-[840px] mx-auto p-3 rounded-2xl bg-red-50 border border-red-300 text-red-800 text-xs font-bold flex items-center justify-between gap-2">
-        <span>שים לב: אחד האלמנטים חורג מגבולות דף ה-${pageSizeObj.id}! גרור אותו מעלה, כווץ טקסט או העבר לעמוד הבא.</span>
+        <span>שים לב: אחד האלמנטים חורג מגבולות הדף! גרור אותו מעלה, כווץ טקסט או העבר לעמוד הבא.</span>
         <button type="button" id="btn-cv-fix-overflow" class="px-3 py-1 rounded-lg bg-red-700 text-white text-[11px] font-bold shrink-0">אזן אוטומטית</button>
       </div>
 
-      <!-- FREE 2D PROPORTIONAL SHEET (${pageSizeObj.id}) -->
-      <div class="w-full overflow-x-auto pb-2">
+      <!-- FREE 2D PROPORTIONAL SHEET (1:1 pixel sync with Preview & PDF) -->
+      <div class="w-full overflow-x-auto pb-4 pt-8">
         <div
           id="alon-live-sheet"
           data-cv-page-zone="${p}"
-          class="mx-auto bg-white rounded-lg shadow-2xl p-3 sm:p-4 relative"
-          style="width: ${pageSizeObj.canvasW}px; height: ${pageSizeObj.canvasH}px; display:flex; flex-direction:column;"
+          class="mx-auto rounded-sm shadow-2xl relative"
+          style="width: ${pageSizeObj.canvasW}px; height: ${pageSizeObj.canvasH}px; background: ${pageBgColor}; padding: 14px; display:flex; flex-direction:column;"
         >
-          <div class="flex-1 flex flex-col p-2 rounded relative overflow-hidden" style="${pageFrameCss}">
-            <div id="alon-stage-area" class="flex-1 relative w-full overflow-hidden">
+          <div class="flex-1 flex flex-col relative" style="padding: 8px; ${pageFrameCss}">
+            <div id="alon-stage-area" class="flex-1 relative w-full">
               ${pageBlocks
                 .map((b) => {
                   const isSelected = b.id === selectedBlockId;
                   const zIndex = b.layer === 'background' ? (isSelected ? 15 : 1) : isSelected ? 30 : 10;
+                  // Plain floating text gets a temporary white editing backdrop ONLY while selected/editing!
+                  const isPlainTextEditing =
+                    b.type === 'article' &&
+                    (!b.frameStyle || b.frameStyle === 'none') &&
+                    !b.bgColor &&
+                    isSelected;
                   return `
                     <div
                       data-cv-abs-block="${b.id}"
-                      class="absolute rounded-lg transition-shadow ${isSelected ? 'ring-2 ring-gold shadow-lg' : 'hover:ring-1 hover:ring-gold/60'}"
+                      class="group absolute transition-shadow ${isSelected ? 'ring-2 ring-gold' : 'hover:ring-1 hover:ring-gold/60'} ${isPlainTextEditing ? 'bg-white/95 shadow-md rounded-md' : ''}"
                       style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${zIndex}; opacity:${b.opacity ?? 1};"
                     >
-                      ${renderBlockMiniBar(b, pageCount)}
-                      <div class="p-1">
-                        ${renderLiveBlockInner(b, { config: cfg, palette, parasha, hebrewDate })}
-                      </div>
-                      <!-- Left-edge Width Resize Handle (Word/Canva style) -->
+                      ${renderBlockMiniBar(b, pageCount, isSelected)}
+                      ${renderLiveBlockInner(b, { config: cfg, palette, parasha, hebrewDate })}
+                      <!-- Left-edge Width Resize Handle (visible on hover/selected) -->
                       <div
                         data-cv-resize-handle="${b.id}"
-                        title="גרור לכיווץ או הרחבת תיבת הטקסט"
-                        class="absolute top-8 bottom-2 -left-1.5 w-3 cursor-ew-resize flex items-center justify-center group"
+                        title="גרור לכיווץ או הרחבת התיבה"
+                        class="${isSelected ? 'flex' : 'hidden group-hover:flex'} absolute top-2 bottom-2 -left-1.5 w-3 cursor-ew-resize items-center justify-center"
                       >
-                        <span class="w-1.5 h-8 rounded-full bg-gold/70 group-hover:bg-gold"></span>
+                        <span class="w-1.5 h-8 rounded-full bg-gold"></span>
                       </div>
                     </div>
                   `;
@@ -416,9 +435,10 @@ export function renderLiveA4Canvas() {
                 .join('')}
             </div>
 
-            <div class="mt-1 pt-1 flex justify-between text-[10px] font-sans text-slate-500 shrink-0" style="border-top: 1px solid ${palette.border}">
-              <span><strong>${escapeHtml(cfg.newsletterName || 'אור השבת')}</strong> | ${escapeHtml(parasha)} (${pageSizeObj.id})</span>
-              <span>עמוד ${p} מתוך ${pageCount} | קול הספר AI</span>
+            <!-- Fully Editable Footer (No hardcoded 'Kol HaSefer AI' or 'A4') -->
+            <div class="mt-1 pt-1 flex justify-between gap-2 text-[10px] font-sans text-slate-500 shrink-0" style="border-top: 1px solid ${palette.border}">
+              <span contenteditable="true" data-cv-footer="right" title="לחץ לעריכה או מחיקה של כותרת תחתונה ימנית" class="focus:outline-none focus:bg-gold-soft px-1 rounded min-w-[40px]">${escapeHtml(fRight)}</span>
+              <span contenteditable="true" data-cv-footer="left" title="לחץ לעריכה או מחיקה של כותרת תחתונה שמאלית" class="focus:outline-none focus:bg-gold-soft px-1 rounded min-w-[40px]">${escapeHtml(fLeft)}</span>
             </div>
           </div>
         </div>
@@ -513,23 +533,39 @@ function attachFree2DDragAndResize() {
   const stage = document.getElementById('alon-stage-area');
   if (!stage) return;
 
-  // Select block on click
-  stage.querySelectorAll('[data-cv-abs-block]').forEach((el) => {
-    el.addEventListener('pointerdown', () => {
-      const id = el.getAttribute('data-cv-abs-block');
-      if (selectedBlockId !== id) {
-        selectedBlockId = id;
-        stage.querySelectorAll('[data-cv-abs-block]').forEach((x) => x.classList.remove('ring-2', 'ring-gold', 'shadow-lg'));
-        el.classList.add('ring-2', 'ring-gold', 'shadow-lg');
-        const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
-        if (blk) {
-          const fSel = document.getElementById('rt-font-family');
-          const sSel = document.getElementById('rt-font-size');
-          if (fSel) fSel.value = blk.fontFamily || 'Frank Ruhl Libre';
-          if (sSel) sSel.value = String(blk.fontSize || 15);
-        }
+  // Select block on click (and deselect when clicking empty page area)
+  stage.addEventListener('pointerdown', (e) => {
+    const absEl = e.target.closest('[data-cv-abs-block]');
+    if (!absEl) {
+      if (selectedBlockId !== null) {
+        selectedBlockId = null;
+        renderLiveA4Canvas();
       }
-    });
+      return;
+    }
+    const id = absEl.getAttribute('data-cv-abs-block');
+    if (selectedBlockId !== id) {
+      selectedBlockId = id;
+      // Show floating toolbar & temporary white editing backdrop immediately without losing click focus
+      stage.querySelectorAll('[data-cv-abs-block]').forEach((x) => {
+        x.classList.remove('ring-2', 'ring-gold', 'bg-white/95', 'shadow-md');
+        const bar = x.querySelector('[data-cv-drag-handle]');
+        if (bar) { bar.classList.remove('flex'); bar.classList.add('hidden', 'group-hover:flex'); }
+      });
+      absEl.classList.add('ring-2', 'ring-gold');
+      const bar = absEl.querySelector('[data-cv-drag-handle]');
+      if (bar) { bar.classList.remove('hidden'); bar.classList.add('flex'); }
+      const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
+      if (blk) {
+        if (blk.type === 'article' && (!blk.frameStyle || blk.frameStyle === 'none') && !blk.bgColor) {
+          absEl.classList.add('bg-white/95', 'shadow-md', 'rounded-md');
+        }
+        const fSel = document.getElementById('rt-font-family');
+        const sSel = document.getElementById('rt-font-size');
+        if (fSel) fSel.value = blk.fontFamily || 'Frank Ruhl Libre';
+        if (sSel) sSel.value = String(blk.fontSize || 15);
+      }
+    }
   });
 
   // Free 2D Dragging via top bar handle
@@ -769,6 +805,18 @@ export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
 export function setCanvasFilterPage(pageNum) {
   activeCanvasPage = Math.max(1, Number(pageNum) || 1);
   renderLiveA4Canvas();
+}
+
+export function setAlonPageBgColor(colorHex) {
+  store.alonConfig.pageBgColor = colorHex || '#FFFFFF';
+  saveAll();
+  renderLiveA4Canvas();
+}
+
+export function handleFooterEdit(side, newText) {
+  if (side === 'right') store.alonConfig.footerRight = newText;
+  else store.alonConfig.footerLeft = newText;
+  saveAll();
 }
 
 export function setAlonPageSize(sizeId) {

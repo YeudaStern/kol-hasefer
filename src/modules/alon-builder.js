@@ -1019,14 +1019,16 @@ export function exportApprovedAlonPdf() {
     return;
   }
 
-  if (store.alonCredits < 1) {
-    showToast('יתרת גיליונות עלון שבת PRO הסתיימה. ניתן לרכוש גיליון בודד או מנוי חודשי!', 'error');
+  if (store.alonCredits < 1 && !store.paymentMethodConnected) {
+    showToast('להורדת ה-PDF המוכן להדפסה יש לחבר כרטיס אשראי / נדרים פלוס או לרכוש חבילת גיליונות!', 'error');
     openCheckoutModal('תוסף עלון שבת PRO (4 גיליונות בחודש)', 0, 0, 49, 4);
     return;
   }
 
   const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
-  store.alonCredits = Math.max(0, store.alonCredits - 1);
+  if (store.alonCredits > 0) {
+    store.alonCredits = Math.max(0, store.alonCredits - 1);
+  }
   persistState();
   updateBalanceUI();
 
