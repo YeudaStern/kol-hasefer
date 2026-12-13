@@ -1,8 +1,13 @@
 /**
- * Live WYSIWYG A4 Canva-like Shabbat Alon Editor + AI Design/Content/Layout Advisor.
- * Renders real proportional A4 sheets directly on screen where EVERY block
- * (masthead, dedication, headings, articles, images, Shabbat times, prayer times)
- * can be edited inline, dragged to any page/position, framed, resized, or removed.
+ * Live Word + Canva Free-Positioning Shabbat Alon Studio.
+ * - Free 2D pointer drag (place ANY title, text, frame, or image anywhere on the page)
+ * - Side resize handle to shrink/expand text boxes with live reflow
+ * - Page Overflow Guard matching the selected page size (A4 / A5 / B5 / A3)
+ * - Image foreground/background layer + opacity slider (10%-100%)
+ * - Editable & deletable Shabbat times cities
+ * - Rich Word-like text formatting bar (Font, Size, B/I/U, Align, Text Color, BG Color)
+ * - 12-Frame Visual Palette + 6 Visual Page Layout Presets (zero text changes)
+ * - Proactive AI Quality Alert with non-destructive visual alternative preview
  */
 
 import { getHebrewDateInfo } from '../config/constants.js';
@@ -15,24 +20,30 @@ import {
   createMastheadBlock,
   createPrayerTimesBlock,
   createShabbatTimesBlock,
+  DEFAULT_SHABBAT_CITIES,
+  detectPageQualityAlerts,
   estimatePageFillPercent,
   makeBlockId,
+  normalizeBlockGeometry,
 } from '../services/alon-blocks.js';
-import { resolveAlonPalette } from '../services/alon-pdf-generator.js';
+import {
+  applyLayoutPresetToPage,
+  FONT_FAMILIES,
+  FRAME_PALETTE,
+  getFrameCssById,
+  PAGE_LAYOUT_PRESETS,
+  PAGE_SIZES,
+  renderFrameMiniCardHtml,
+} from '../services/alon-design-gallery.js';
+import { buildMultiPageAlonHtml, resolveAlonPalette } from '../services/alon-pdf-generator.js';
 import { compressImageForOcr } from '../services/doc-parser.js';
-import { persistState, store } from '../state/store.js';
+import { persistState, saveAlonProfileForContact, store } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 
-let draggedBlockId = null;
-let activeCanvasPage = 1; // 0 = show all pages, 1..N = focus page
-
-const IMAGE_SIZE_PCT = {
-  small: 38,
-  medium: 62,
-  large: 85,
-  full: 100,
-};
+let activeCanvasPage = 1; // 1..N (single focused sheet for crisp free 2D editing!)
+let selectedBlockId = null;
+let pendingAiAlternative = null;
 
 function escapeHtml(str) {
   return String(str || '')
@@ -46,22 +57,28 @@ function stripLongDashes(str) {
   return String(str || '').replace(/\s*[\u2014\u2013]\s*/g, ', ');
 }
 
+function saveAll() {
+  persistState();
+  if (store.alonConfig.ownerContact) {
+    saveAlonProfileForContact(store.alonConfig.ownerContact);
+  }
+}
+
 export function ensureCanvasBlocks() {
   const cfg = store.alonConfig;
   if (!Array.isArray(cfg.blocks) || cfg.blocks.length === 0) {
     if (Array.isArray(cfg.generatedSections) && cfg.generatedSections.length > 0) {
-      cfg.blocks = buildBlocksFromSections(cfg, cfg.generatedSections);
-      persistState();
+      cfg.blocks = buildBlocksFromSections(cfg, cfg.generatedSections, store.shabbatCities);
+      saveAll();
     }
   }
+  (cfg.blocks || []).forEach((b, i) => normalizeBlockGeometry(b, i));
   return cfg.blocks || [];
 }
 
-function getBlockFrameCss(style, palette) {
-  if (style === 'thin') return `border: 1.5px solid ${palette.border}; border-radius: 10px; padding: 10px 12px;`;
-  if (style === 'double') return `border: 3px double ${palette.accent}; border-radius: 10px; padding: 10px 12px;`;
-  if (style === 'filled') return `background: ${palette.accentSoft}; border: 1.5px solid ${palette.accent}; border-radius: 10px; padding: 10px 13px;`;
-  return 'padding: 4px 2px;';
+function resolveFontCss(fontId) {
+  const f = FONT_FAMILIES.find((x) => x.id === fontId);
+  return f ? f.css : FONT_FAMILIES[0].css;
 }
 
 function getPageFrameCss(frameStyle, palette) {
@@ -73,81 +90,74 @@ function getPageFrameCss(frameStyle, palette) {
   return `border: 3px double ${palette.accent};`;
 }
 
-function renderBlockToolbar(block, pageCount) {
-  const typeNames = {
-    masthead: 'כותרת שער',
-    dedication: 'מסגרת הקדשה',
-    heading: 'כותרת חופשית',
-    article: 'מאמר / מדור',
-    image: 'תמונה',
-    shabbat_times: 'זמני שבת',
-    prayer_times: 'זמני תפילות',
-  };
+function renderBlockMiniBar(block, pageCount) {
+  const isBg = block.layer === 'background';
+  const imgControls =
+    block.type === 'image'
+      ? `
+        <button type="button" data-cv-layer="${block.id}" class="px-1.5 py-0.5 rounded text-[10px] font-bold ${isBg ? 'bg-amber-600 text-white' : 'bg-white border border-slate-200 text-midnight'}" title="העבר מאחורי הדף או מקדימה">
+          ${isBg ? 'מאחורי הדף' : 'מקדימה'}
+        </button>
+        <label class="inline-flex items-center gap-1 text-[10px] font-bold text-slate-700 bg-white px-1.5 py-0.5 rounded border border-slate-200">
+          שקיפות
+          <input type="range" min="10" max="100" value="${Math.round((block.opacity ?? 1) * 100)}" data-cv-opacity="${block.id}" class="w-12 accent-amber-600" />
+        </label>
+      `
+      : '';
 
-  const extraControls =
+  const artControls =
     block.type === 'article'
       ? `
-        <select data-cv-layout="${block.id}" class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-bold text-midnight">
+        <select data-cv-layout="${block.id}" class="px-1 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold">
           <option value="two-col" ${block.layoutStyle === 'two-col' ? 'selected' : ''}>2 טורים</option>
-          <option value="one-col" ${block.layoutStyle === 'one-col' ? 'selected' : ''}>טור אחד</option>
+          <option value="one-col" ${block.layoutStyle === 'one-col' ? 'selected' : ''}>טור 1</option>
         </select>
-        <button type="button" data-cv-ai-improve="${block.id}" title="שפר והרחב מאמר ב-AI" class="px-1.5 py-0.5 rounded bg-gold-soft hover:bg-gold/25 border border-gold-border text-[10px] font-bold text-midnight">שפר ב-AI</button>
+        <button type="button" data-cv-ai-improve="${block.id}" class="px-1.5 py-0.5 rounded bg-gold-soft border border-gold-border text-[10px] font-bold text-midnight">שפר AI</button>
       `
-      : block.type === 'image'
-        ? `
-          <select data-cv-img-size="${block.id}" class="px-1.5 py-0.5 rounded bg-gold-soft border border-gold-border text-[10px] font-bold text-midnight">
-            <option value="small" ${block.imageSize === 'small' ? 'selected' : ''}>38%</option>
-            <option value="medium" ${!block.imageSize || block.imageSize === 'medium' ? 'selected' : ''}>62%</option>
-            <option value="large" ${block.imageSize === 'large' ? 'selected' : ''}>85%</option>
-            <option value="full" ${block.imageSize === 'full' ? 'selected' : ''}>100%</option>
-          </select>
-          <select data-cv-img-align="${block.id}" class="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-[10px] font-semibold">
-            <option value="center" ${!block.imageAlign || block.imageAlign === 'center' ? 'selected' : ''}>מרכז</option>
-            <option value="right" ${block.imageAlign === 'right' ? 'selected' : ''}>ימין</option>
-            <option value="left" ${block.imageAlign === 'left' ? 'selected' : ''}>שמאל</option>
-          </select>
-        `
-        : '';
+      : '';
 
   return `
-    <div class="flex flex-wrap items-center justify-between gap-1.5 px-2.5 py-1 bg-slate-100/95 border-b border-slate-200 rounded-t-lg text-[10px] font-sans select-none">
-      <div class="flex items-center gap-1.5">
-        <span class="cursor-grab text-slate-500 font-bold" title="גרור לכל מקום או עמוד">⠿</span>
-        <span class="font-extrabold text-midnight">${typeNames[block.type] || 'אלמנט'}</span>
-      </div>
-      <div class="flex flex-wrap items-center gap-1">
-        <select data-cv-page="${block.id}" aria-label="עמוד" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-bold text-midnight">
+    <div data-cv-drag-handle="${block.id}" class="flex flex-wrap items-center justify-between gap-1 px-2 py-1 bg-slate-900/90 text-white rounded-t-lg text-[10px] font-sans cursor-move select-none">
+      <div class="flex items-center gap-1">
+        <span class="font-bold text-gold-light">⠿ הזז</span>
+        <select data-cv-page="${block.id}" class="px-1 py-0.5 rounded bg-white/15 text-white border border-white/20 text-[10px] font-bold">
           ${Array.from({ length: pageCount }, (_, i) => i + 1)
-            .map((p) => `<option value="${p}" ${Number(block.page) === p ? 'selected' : ''}>עמ׳ ${p}</option>`)
+            .map((p) => `<option value="${p}" class="text-midnight" ${Number(block.page) === p ? 'selected' : ''}>עמ׳ ${p}</option>`)
             .join('')}
         </select>
-        <select data-cv-frame="${block.id}" aria-label="מסגרת" class="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-semibold text-slate-700">
-          <option value="none" ${block.frameStyle === 'none' ? 'selected' : ''}>ללא מסגרת</option>
-          <option value="thin" ${block.frameStyle === 'thin' ? 'selected' : ''}>מסגרת דקה</option>
-          <option value="double" ${block.frameStyle === 'double' ? 'selected' : ''}>מסגרת כפולה</option>
-          <option value="filled" ${block.frameStyle === 'filled' ? 'selected' : ''}>רקע מלא</option>
-        </select>
-        ${extraControls}
-        <button type="button" data-cv-move="${block.id}|up" title="הזז למעלה" class="px-1 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-200">▲</button>
-        <button type="button" data-cv-move="${block.id}|down" title="הזז למטה" class="px-1 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-200">▼</button>
-        <button type="button" data-cv-delete="${block.id}" title="הסר אלמנט זה מהעלון" class="px-1.5 py-0.5 rounded bg-red-50 hover:bg-red-100 text-red-700 font-bold">✕</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-1 text-midnight">
+        ${artControls}
+        ${imgControls}
+        <button type="button" data-cv-open-frames="${block.id}" class="px-1.5 py-0.5 rounded bg-white/90 hover:bg-white text-[10px] font-bold text-midnight">מסגרת</button>
+        <button type="button" data-cv-delete="${block.id}" class="px-1.5 py-0.5 rounded bg-red-600 text-white text-[10px] font-bold">✕</button>
       </div>
     </div>
   `;
 }
 
-function renderLiveBlockBody(block, { config, palette, parasha, hebrewDate, displayCities }) {
-  const frameCss = getBlockFrameCss(block.frameStyle, palette);
+function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
+  const frameCss = getFrameCssById(block.frameStyle || 'none', palette);
+  const fontCss = resolveFontCss(block.fontFamily);
+  const extraTextCss = [
+    `font-family: ${fontCss};`,
+    block.fontSize ? `font-size: ${block.fontSize}px;` : '',
+    block.textColor ? `color: ${block.textColor};` : '',
+    block.bgColor ? `background-color: ${block.bgColor};` : '',
+    block.textAlign ? `text-align: ${block.textAlign};` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   if (block.type === 'masthead') {
     return `
-      <div class="rounded-xl p-4 text-center flex items-center justify-between gap-3" style="background:${palette.primary}; color:#ffffff; border-bottom: 4px solid ${palette.accent};">
-        ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="w-14 h-14 object-contain bg-white rounded-lg p-1 shrink-0" />` : ''}
+      <div class="rounded-lg p-3 text-center flex items-center justify-between gap-3" style="${frameCss} background:${palette.primary}; color:#ffffff; border-bottom:4px solid ${palette.accent}; font-family:${fontCss};">
+        ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="w-12 h-12 object-contain bg-white rounded-lg p-0.5 shrink-0" />` : ''}
         <div class="flex-1">
-          <div class="text-[11px] font-sans font-bold text-amber-200 mb-0.5">בס"ד | ${escapeHtml(parasha)} | גיליון מס׳ ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-torah text-3xl sm:text-4xl font-black leading-tight focus:outline-none focus:ring-2 focus:ring-amber-300 rounded px-1">${escapeHtml(block.title || config.newsletterName)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="text-xs font-sans opacity-90 mt-1 focus:outline-none focus:ring-1 focus:ring-amber-300 rounded px-1">${escapeHtml(block.subtitle || '')}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="text-[11px] font-sans font-semibold text-amber-200 mt-0.5 focus:outline-none rounded px-1">${escapeHtml(block.communityName || '')}</div>
+          <div class="text-[10px] font-sans font-bold text-amber-200">בס"ד | ${escapeHtml(parasha)} | גיליון ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-2xl sm:text-3xl font-black leading-tight focus:outline-none">${escapeHtml(block.title || config.newsletterName)}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="text-xs font-sans opacity-90 mt-0.5 focus:outline-none">${escapeHtml(block.subtitle || '')}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="text-[10px] font-sans text-amber-200 focus:outline-none">${escapeHtml(block.communityName || '')}</div>
         </div>
       </div>
     `;
@@ -155,49 +165,59 @@ function renderLiveBlockBody(block, { config, palette, parasha, hebrewDate, disp
 
   if (block.type === 'dedication') {
     return `
-      <div class="text-center" style="${frameCss} background:${palette.accentSoft};">
+      <div class="text-center" style="${frameCss} ${extraTextCss}">
         <div contenteditable="true" data-cv-edit="${block.id}|dedicationType" class="text-xs font-sans font-extrabold focus:outline-none" style="color:${palette.accent}">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-torah text-base font-bold mt-0.5 focus:outline-none" style="color:${palette.primary}">${escapeHtml(block.title || '')}</div>
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-bold mt-0.5 focus:outline-none">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   }
 
   if (block.type === 'heading') {
     return `
-      <div class="text-center" style="${frameCss} background:${palette.accentSoft};">
-        <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2.5 py-0.5 rounded text-[10px] font-sans font-bold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור מיוחד')}</span>
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-torah text-xl font-black focus:outline-none" style="color:${palette.primary}">${escapeHtml(block.title || '')}</div>
+      <div class="text-center" style="${frameCss} ${extraTextCss}">
+        <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-bold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור מיוחד')}</span>
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black focus:outline-none" style="color:${block.textColor || palette.primary}">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   }
 
   if (block.type === 'image') {
-    const pct = IMAGE_SIZE_PCT[block.imageSize] || 62;
-    const justify = block.imageAlign === 'right' ? 'items-start' : block.imageAlign === 'left' ? 'items-end' : 'items-center';
     return `
-      <div class="flex flex-col ${justify}" style="${frameCss}">
-        <img src="${block.imageDataUrl}" alt="${escapeHtml(block.title || 'תמונה')}" style="width:${pct}%" class="max-h-72 object-contain rounded-lg border border-slate-200" />
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-xs font-sans font-semibold text-slate-600 mt-1.5 text-center focus:outline-none px-2">${escapeHtml(block.title || 'לחץ להוספת כיתוב לתמונה')}</div>
+      <div style="${frameCss}">
+        <img src="${block.imageDataUrl}" alt="${escapeHtml(block.title || 'תמונה')}" class="w-full h-auto block rounded-md pointer-events-none" />
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-[11px] font-sans font-semibold text-slate-600 mt-1 text-center focus:outline-none">${escapeHtml(block.title || '')}</div>
       </div>
     `;
   }
 
   if (block.type === 'shabbat_times') {
+    const cities = Array.isArray(block.cities) ? block.cities : DEFAULT_SHABBAT_CITIES;
     return `
-      <div class="overflow-hidden rounded-xl" style="${frameCss} padding:0;">
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-xs font-sans font-extrabold text-white text-center py-1.5 px-3 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.title || 'זמני כניסת ויציאת שבת קודש')} | ${escapeHtml(parasha)}</div>
-        <table class="w-full text-xs font-sans text-center border-collapse">
+      <div class="overflow-hidden rounded-lg bg-white" style="${frameCss} padding:0;">
+        <div class="flex items-center justify-between px-2 py-1 text-white text-[11px] font-sans font-extrabold" style="background:${palette.primary}">
+          <span contenteditable="true" data-cv-edit="${block.id}|title" class="focus:outline-none flex-1 text-center">${escapeHtml(block.title || 'זמני שבת')} | ${escapeHtml(parasha)}</span>
+          <button type="button" data-cv-add-city="${block.id}" class="px-1.5 py-0.5 rounded bg-white/20 hover:bg-white/30 text-[10px] font-bold shrink-0">+ עיר</button>
+        </div>
+        <table class="w-full text-[11px] font-sans text-center border-collapse">
           <thead>
             <tr style="background:${palette.accentSoft}; color:${palette.primary}">
-              <th class="py-1.5 px-2 border-b">עיר</th>
-              <th class="py-1.5 px-2 border-b">הדלקת נרות</th>
-              <th class="py-1.5 px-2 border-b">צאת השבת</th>
+              <th class="py-1 px-1 border-b">עיר</th>
+              <th class="py-1 px-1 border-b">כניסה</th>
+              <th class="py-1 px-1 border-b">צאת</th>
+              <th class="py-1 px-1 border-b w-6"></th>
             </tr>
           </thead>
           <tbody>
-            ${displayCities
+            ${cities
               .map(
-                (c) => `<tr><td class="py-1.5 px-2 border-b font-bold">${escapeHtml(c.name)}</td><td class="py-1.5 px-2 border-b">${escapeHtml(c.candles || '')}</td><td class="py-1.5 px-2 border-b">${escapeHtml(c.havdalah || '')}</td></tr>`,
+                (c, ci) => `
+              <tr>
+                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|name" class="py-1 px-1 border-b font-bold focus:outline-none">${escapeHtml(c.name)}</td>
+                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|candles" class="py-1 px-1 border-b focus:outline-none">${escapeHtml(c.candles)}</td>
+                <td contenteditable="true" data-cv-city-edit="${block.id}|${ci}|havdalah" class="py-1 px-1 border-b focus:outline-none">${escapeHtml(c.havdalah)}</td>
+                <td class="py-1 px-1 border-b"><button type="button" data-cv-del-city="${block.id}|${ci}" class="text-red-500 hover:text-red-700 font-bold text-[10px]" title="מחק עיר">✕</button></td>
+              </tr>
+            `,
               )
               .join('')}
           </tbody>
@@ -208,24 +228,25 @@ function renderLiveBlockBody(block, { config, palette, parasha, hebrewDate, disp
 
   if (block.type === 'prayer_times') {
     return `
-      <div class="overflow-hidden rounded-xl" style="${frameCss} padding:0;">
-        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-xs font-sans font-extrabold text-white text-center py-1.5 px-3 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
-        <div contenteditable="true" data-cv-edit="${block.id}|content" class="p-3 text-xs font-sans leading-relaxed whitespace-pre-wrap focus:outline-none">${escapeHtml(block.content || '')}</div>
+      <div class="overflow-hidden rounded-lg bg-white" style="${frameCss} padding:0;">
+        <div contenteditable="true" data-cv-edit="${block.id}|title" class="text-[11px] font-sans font-extrabold text-white text-center py-1 px-2 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
+        <div contenteditable="true" data-cv-edit="${block.id}|content" class="p-2.5 text-xs font-sans leading-relaxed whitespace-pre-wrap focus:outline-none">${escapeHtml(block.content || '')}</div>
       </div>
     `;
   }
 
-  // Article block
+  // Article
   const twoColStyle =
     block.layoutStyle === 'two-col'
-      ? `column-count: 2; column-gap: 18px; column-rule: 1px solid ${palette.border};`
+      ? `column-count: 2; column-gap: 14px; column-rule: 1px solid ${palette.border};`
       : '';
+  const bodyContent = block.richHtml && block.richHtml.trim() ? block.richHtml : escapeHtml(block.content || '');
 
   return `
-    <div style="${frameCss}">
-      <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2.5 py-0.5 rounded text-[10px] font-sans font-extrabold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור שבועי')}</span>
-      <h3 contenteditable="true" data-cv-edit="${block.id}|title" class="font-torah text-lg sm:text-xl font-black pb-1 mb-2 focus:outline-none" style="color:${palette.primary}; border-bottom: 1.5px solid ${palette.border};">${escapeHtml(block.title || '')}</h3>
-      <div contenteditable="true" data-cv-edit="${block.id}|content" class="font-torah text-[15px] leading-relaxed text-slate-900 whitespace-pre-wrap text-justify focus:outline-none" style="${twoColStyle}">${escapeHtml(block.content || '')}</div>
+    <div style="${frameCss} ${block.bgColor ? `background-color:${block.bgColor};` : ''}">
+      <span contenteditable="true" data-cv-edit="${block.id}|tag" class="inline-block px-2 py-0.5 rounded text-[10px] font-sans font-extrabold text-white mb-1 focus:outline-none" style="background:${palette.primary}">${escapeHtml(block.tag || 'מדור שבועי')}</span>
+      <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title || '')}</div>
+      <div contenteditable="true" data-cv-edit="${block.id}|rich" class="leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
     </div>
   `;
 }
@@ -235,9 +256,13 @@ export function renderLiveA4Canvas() {
   const exportBar = document.getElementById('alon-export-bar');
   const toolbarBar = document.getElementById('alon-canvas-toolbar');
   const colorBar = document.getElementById('alon-live-color-bar');
+  const richBar = document.getElementById('alon-rich-text-bar');
+  const alertBar = document.getElementById('alon-ai-quality-alert');
+
   const cfg = store.alonConfig;
   const blocks = ensureCanvasBlocks();
   const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
+  const pageSizeObj = PAGE_SIZES[cfg.pageSize] || PAGE_SIZES.A4;
   const palette = resolveAlonPalette(cfg);
   const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
   const { hebrewDate } = getHebrewDateInfo();
@@ -248,15 +273,17 @@ export function renderLiveA4Canvas() {
     container.innerHTML = `
       <div class="text-center py-12 px-4 bg-alabaster rounded-3xl border border-dashed border-slate-300 space-y-3">
         <i data-lucide="layout-template" class="w-10 h-10 text-gold-amber mx-auto opacity-80"></i>
-        <div class="text-base font-bold text-midnight">עורך ה-A4 החי מוכן!</div>
+        <div class="text-base font-bold text-midnight">סטודיו העימוד החי (${pageSizeObj.id}) מוכן!</div>
         <p class="text-xs text-slate-500 max-w-md mx-auto">
-          לחץ למעלה על <strong>"צור טיוטת עלון ב-AI"</strong> או בחר אחד מ-<strong>עיצובי ההשראה</strong>, והעלון ייפתח כאן בדפי A4 אמיתיים שתוכל לכתוב עליהם, לגרור כל כותרת, מסגרת ותמונה ולהתאים הכל בלייב!
+          לחץ למעלה על <strong>"צור טיוטת עלון ב-AI"</strong> או בחר <strong>עיצוב השראה</strong>, והעלון ייפתח כאן כדף ${pageSizeObj.id} אמיתי שאפשר להזיז עליו הכל בחופשיות!
         </p>
       </div>
     `;
     exportBar?.classList.add('hidden');
     toolbarBar?.classList.add('hidden');
     colorBar?.classList.add('hidden');
+    richBar?.classList.add('hidden');
+    alertBar?.classList.add('hidden');
     if (window.lucide) window.lucide.createIcons();
     return;
   }
@@ -264,201 +291,327 @@ export function renderLiveA4Canvas() {
   exportBar?.classList.remove('hidden');
   toolbarBar?.classList.remove('hidden');
   colorBar?.classList.remove('hidden');
+  richBar?.classList.remove('hidden');
 
-  // Sync page frame select & color pickers
+  if (activeCanvasPage < 1 || activeCanvasPage > pageCount) activeCanvasPage = 1;
+
+  // Proactive AI Quality Alert Banner
+  const alerts = detectPageQualityAlerts(blocks, pageCount);
+  if (alertBar) {
+    if (alerts.length > 0) {
+      alertBar.classList.remove('hidden');
+      const msgEl = document.getElementById('alon-ai-alert-msg');
+      if (msgEl) msgEl.textContent = alerts[0].message;
+    } else {
+      alertBar.classList.add('hidden');
+    }
+  }
+
   const frameSel = document.getElementById('alon-page-frame-select');
   if (frameSel) frameSel.value = cfg.pageFrameStyle || 'double-gold';
 
   const statusEl = document.getElementById('alon-approval-status');
-  if (statusEl) statusEl.textContent = `${pageCount} עמודי A4 | ${blocks.length} אלמנטים (נשמר אוטומטית)`;
+  if (statusEl) statusEl.textContent = `${pageSizeObj.id} | ${pageCount} עמודים | ${blocks.length} אלמנטים`;
 
-  // Render page filter pills (הצג הכל / עמוד 1..N)
+  // Page tabs
   const filterBar = document.getElementById('alon-canvas-page-tabs');
   if (filterBar) {
-    const tabs = [
-      `<button type="button" data-cv-filter-page="0" class="px-3 py-1 rounded-xl text-xs font-bold transition ${activeCanvasPage === 0 ? 'bg-midnight text-gold-light' : 'bg-white text-slate-600 border border-slate-200'}">כל העמודים (${pageCount})</button>`,
-    ];
-    for (let p = 1; p <= pageCount; p++) {
-      const fill = estimatePageFillPercent(blocks, p);
-      tabs.push(
-        `<button type="button" data-cv-filter-page="${p}" class="px-3 py-1 rounded-xl text-xs font-bold transition ${activeCanvasPage === p ? 'bg-midnight text-gold-light' : 'bg-white text-slate-600 border border-slate-200'}">עמוד ${p} <span class="opacity-75">(${fill}%)</span></button>`,
-      );
-    }
-    filterBar.innerHTML = tabs.join('');
+    filterBar.innerHTML = Array.from({ length: pageCount }, (_, i) => i + 1)
+      .map((p) => {
+        const fill = estimatePageFillPercent(blocks, p);
+        return `<button type="button" data-cv-filter-page="${p}" class="px-3 py-1 rounded-xl text-xs font-bold transition ${
+          activeCanvasPage === p ? 'bg-midnight text-gold-light' : 'bg-white text-slate-600 border border-slate-200'
+        }">עמוד ${p} <span class="opacity-75">(${fill}%)</span></button>`;
+      })
+      .join('');
   }
 
-  const fallbackCities = [
-    { name: 'ירושלים', candles: '16:15', havdalah: '17:32' },
-    { name: 'בני ברק / ת"א', candles: '16:33', havdalah: '17:34' },
-    { name: 'חיפה', candles: '16:22', havdalah: '17:32' },
-    { name: 'באר שבע', candles: '16:36', havdalah: '17:35' },
-  ];
-  const displayCities = store.shabbatCities?.length > 0 ? store.shabbatCities : fallbackCities;
+  // Sync rich text bar with currently selected block
+  const selBlk = blocks.find((b) => b.id === selectedBlockId) || blocks.find((b) => Number(b.page) === activeCanvasPage);
+  if (selBlk) {
+    const fSel = document.getElementById('rt-font-family');
+    const sSel = document.getElementById('rt-font-size');
+    if (fSel) fSel.value = selBlk.fontFamily || 'Frank Ruhl Libre';
+    if (sSel) sSel.value = String(selBlk.fontSize || 15);
+  }
+
+  // Render Frame Gallery & Page Layout Gallery if visible
+  renderDesignGalleries(palette, selBlk?.frameStyle || 'none');
+
+  const p = activeCanvasPage;
+  const pageBlocks = blocks.filter((b) => Number(b.page) === p);
+  const bgBlocks = pageBlocks.filter((b) => b.layer === 'background');
   const pageFrameCss = getPageFrameCss(cfg.pageFrameStyle || 'double-gold', palette);
 
-  const pagesToShow =
-    activeCanvasPage >= 1 && activeCanvasPage <= pageCount
-      ? [activeCanvasPage]
-      : Array.from({ length: pageCount }, (_, i) => i + 1);
+  const bgChipsHtml =
+    bgBlocks.length > 0
+      ? `<div class="max-w-[840px] mx-auto flex flex-wrap items-center gap-2 px-2">
+           <span class="text-[11px] font-bold text-slate-500">תמונות רקע בעמוד ${p}:</span>
+           ${bgBlocks
+             .map(
+               (b) => `<button type="button" data-cv-select-block="${b.id}" class="px-2.5 py-1 rounded-lg bg-amber-100 border border-amber-300 text-[11px] font-bold text-midnight">בחר תמונת רקע (${Math.round((b.opacity ?? 1) * 100)}%)</button>`,
+             )
+             .join('')}
+         </div>`
+      : '';
 
-  const sheetsHtml = pagesToShow.map((p) => {
-    const pageBlocks = blocks.filter((b) => Number(b.page) === p);
-    const fillPct = estimatePageFillPercent(blocks, p);
-    const fillBadgeClass =
-      fillPct >= 65 && fillPct <= 105
-        ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
-        : fillPct > 105
-          ? 'bg-red-100 text-red-800 border-red-300'
-          : 'bg-amber-100 text-amber-800 border-amber-300';
-    const fillStatusText =
-      fillPct >= 65 && fillPct <= 105
-        ? `מילוי A4: ${fillPct}% (מאוזן מעולה)`
-        : fillPct > 105
-          ? `מילוי A4: ${fillPct}% (עמוס - כדאי להעביר אלמנט לעמוד אחר)`
-          : `מילוי A4: ${fillPct}% (יש מקום לתוכן/תמונה)`;
+  container.innerHTML = `
+    <div class="space-y-3">
+      ${bgChipsHtml}
+      <div id="alon-overflow-banner" class="hidden max-w-[840px] mx-auto p-3 rounded-2xl bg-red-50 border border-red-300 text-red-800 text-xs font-bold flex items-center justify-between gap-2">
+        <span>שים לב: אחד האלמנטים חורג מגבולות דף ה-${pageSizeObj.id}! גרור אותו מעלה, כווץ טקסט או העבר לעמוד הבא.</span>
+        <button type="button" id="btn-cv-fix-overflow" class="px-3 py-1 rounded-lg bg-red-700 text-white text-[11px] font-bold shrink-0">אזן אוטומטית</button>
+      </div>
 
-    const hasMasthead = pageBlocks.some((b) => b.type === 'masthead');
-
-    return `
-      <div class="space-y-2">
-        <!-- Sheet Meta Bar -->
-        <div class="max-w-[820px] mx-auto flex flex-wrap items-center justify-between gap-2 px-2">
-          <div class="flex items-center gap-2">
-            <span class="px-3 py-1 rounded-xl text-xs font-extrabold text-white" style="background:${palette.primary}">דף A4 - עמוד ${p} מתוך ${pageCount}</span>
-            <span class="px-2.5 py-0.5 rounded-lg border text-[11px] font-bold ${fillBadgeClass}">${fillStatusText}</span>
-          </div>
-          <span class="text-[11px] text-slate-500 font-semibold">לחץ על כל טקסט לעריכה ישירה, או גרור כל אלמנט להעברה</span>
-        </div>
-
-        <!-- REAL A4 PROPORTIONAL LIVE SHEET -->
+      <!-- FREE 2D PROPORTIONAL SHEET (${pageSizeObj.id}) -->
+      <div class="w-full overflow-x-auto pb-2">
         <div
+          id="alon-live-sheet"
           data-cv-page-zone="${p}"
-          class="max-w-[820px] mx-auto bg-white rounded-xl shadow-elevated p-4 sm:p-6 transition"
-          style="min-height: 980px; display:flex; flex-direction:column;"
+          class="mx-auto bg-white rounded-lg shadow-2xl p-3 sm:p-4 relative"
+          style="width: ${pageSizeObj.canvasW}px; height: ${pageSizeObj.canvasH}px; display:flex; flex-direction:column;"
         >
-          <div class="flex-1 flex flex-col p-4 sm:p-5 rounded-lg" style="${pageFrameCss}">
-            ${
-              !hasMasthead
-                ? `<div class="flex justify-between text-[11px] font-sans text-slate-500 pb-1.5 mb-3" style="border-bottom: 2px solid ${palette.accent}">
-                     <span><strong>${escapeHtml(cfg.newsletterName || 'אור השבת')}</strong> | גיליון ${escapeHtml(String(cfg.issueNumber || 1))}</span>
-                     <span>${escapeHtml(parasha)} | ${escapeHtml(hebrewDate)}</span>
-                     <span>עמוד ${p}</span>
-                   </div>`
-                : ''
-            }
-
-            <div class="flex-1 space-y-3">
-              ${
-                pageBlocks.length === 0
-                  ? `<div class="h-64 flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-2xl text-slate-400 text-xs gap-2">
-                       <span>עמוד ${p} ריק כרגע</span>
-                       <span>גרור לכאן אלמנט מעמוד אחר או הוסף כותרת / מאמר / תמונה מהסרגל למעלה</span>
-                     </div>`
-                  : pageBlocks
-                      .map(
-                        (b) => `
-                  <div
-                    draggable="true"
-                    data-cv-block-id="${b.id}"
-                    class="rounded-xl border border-slate-200/90 hover:border-gold bg-white transition group"
-                  >
-                    ${renderBlockToolbar(b, pageCount)}
-                    <div class="p-2.5">
-                      ${renderLiveBlockBody(b, { config: cfg, palette, parasha, hebrewDate, displayCities })}
+          <div class="flex-1 flex flex-col p-2 rounded relative overflow-hidden" style="${pageFrameCss}">
+            <div id="alon-stage-area" class="flex-1 relative w-full overflow-hidden">
+              ${pageBlocks
+                .map((b) => {
+                  const isSelected = b.id === selectedBlockId;
+                  const zIndex = b.layer === 'background' ? (isSelected ? 15 : 1) : isSelected ? 30 : 10;
+                  return `
+                    <div
+                      data-cv-abs-block="${b.id}"
+                      class="absolute rounded-lg transition-shadow ${isSelected ? 'ring-2 ring-gold shadow-lg' : 'hover:ring-1 hover:ring-gold/60'}"
+                      style="left:${b.x}%; top:${b.y}%; width:${b.w}%; z-index:${zIndex}; opacity:${b.opacity ?? 1};"
+                    >
+                      ${renderBlockMiniBar(b, pageCount)}
+                      <div class="p-1">
+                        ${renderLiveBlockInner(b, { config: cfg, palette, parasha, hebrewDate })}
+                      </div>
+                      <!-- Left-edge Width Resize Handle (Word/Canva style) -->
+                      <div
+                        data-cv-resize-handle="${b.id}"
+                        title="גרור לכיווץ או הרחבת תיבת הטקסט"
+                        class="absolute top-8 bottom-2 -left-1.5 w-3 cursor-ew-resize flex items-center justify-center group"
+                      >
+                        <span class="w-1.5 h-8 rounded-full bg-gold/70 group-hover:bg-gold"></span>
+                      </div>
                     </div>
-                  </div>
-                `,
-                      )
-                      .join('')
-              }
+                  `;
+                })
+                .join('')}
             </div>
 
-            <div class="mt-4 pt-2 flex justify-between text-[10px] font-sans text-slate-500" style="border-top: 1.5px solid ${palette.border}">
-              <span><strong>${escapeHtml(cfg.newsletterName || 'אור השבת')}</strong> | ${escapeHtml(parasha)}</span>
+            <div class="mt-1 pt-1 flex justify-between text-[10px] font-sans text-slate-500 shrink-0" style="border-top: 1px solid ${palette.border}">
+              <span><strong>${escapeHtml(cfg.newsletterName || 'אור השבת')}</strong> | ${escapeHtml(parasha)} (${pageSizeObj.id})</span>
               <span>עמוד ${p} מתוך ${pageCount} | קול הספר AI</span>
             </div>
           </div>
         </div>
       </div>
-    `;
-  });
+    </div>
+  `;
 
-  container.innerHTML = sheetsHtml.join('\n');
-  attachCanvasDragHandlers(container);
+  attachFree2DDragAndResize();
+  checkSheetOverflow();
   if (window.lucide) window.lucide.createIcons();
 }
 
-function attachCanvasDragHandlers(container) {
-  container.querySelectorAll('[data-cv-block-id]').forEach((card) => {
-    card.addEventListener('dragstart', (e) => {
-      // Allow text selection inside contenteditable without hijacking drag unless dragging the card frame
-      if (document.activeElement && card.contains(document.activeElement) && document.activeElement.isContentEditable) {
-        return;
+function checkSheetOverflow() {
+  const stage = document.getElementById('alon-stage-area');
+  const banner = document.getElementById('alon-overflow-banner');
+  if (!stage || !banner) return;
+
+  const stageH = stage.clientHeight;
+  let hasOverflow = false;
+  stage.querySelectorAll('[data-cv-abs-block]').forEach((el) => {
+    const id = el.getAttribute('data-cv-abs-block');
+    const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
+    if (blk?.layer === 'background') return;
+    if (el.offsetTop + el.offsetHeight > stageH + 4) {
+      hasOverflow = true;
+      el.classList.add('ring-2', 'ring-red-500');
+    }
+  });
+
+  banner.classList.toggle('hidden', !hasOverflow);
+  document.getElementById('btn-cv-fix-overflow')?.addEventListener('click', () => {
+    autoBalanceBlocks(store.alonConfig.blocks, store.alonConfig.pageCount);
+    saveAll();
+    renderLiveA4Canvas();
+    showToast('העמודים אוזנו כדי שייכנסו בצורה מושלמת לגודל הדף!', 'success');
+  });
+}
+
+function attachFree2DDragAndResize() {
+  const stage = document.getElementById('alon-stage-area');
+  if (!stage) return;
+
+  // Select block on click
+  stage.querySelectorAll('[data-cv-abs-block]').forEach((el) => {
+    el.addEventListener('pointerdown', () => {
+      const id = el.getAttribute('data-cv-abs-block');
+      if (selectedBlockId !== id) {
+        selectedBlockId = id;
+        stage.querySelectorAll('[data-cv-abs-block]').forEach((x) => x.classList.remove('ring-2', 'ring-gold', 'shadow-lg'));
+        el.classList.add('ring-2', 'ring-gold', 'shadow-lg');
+        const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
+        if (blk) {
+          const fSel = document.getElementById('rt-font-family');
+          const sSel = document.getElementById('rt-font-size');
+          if (fSel) fSel.value = blk.fontFamily || 'Frank Ruhl Libre';
+          if (sSel) sSel.value = String(blk.fontSize || 15);
+        }
       }
-      draggedBlockId = card.getAttribute('data-cv-block-id');
-      card.classList.add('opacity-50');
-      e.dataTransfer.effectAllowed = 'move';
-    });
-
-    card.addEventListener('dragend', () => {
-      draggedBlockId = null;
-      card.classList.remove('opacity-50');
-      container.querySelectorAll('[data-cv-page-zone]').forEach((z) => z.classList.remove('ring-4', 'ring-gold/50'));
-    });
-
-    card.addEventListener('dragover', (e) => e.preventDefault());
-
-    card.addEventListener('drop', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const targetId = card.getAttribute('data-cv-block-id');
-      if (!draggedBlockId || draggedBlockId === targetId) return;
-
-      const list = store.alonConfig.blocks;
-      const fromIdx = list.findIndex((b) => b.id === draggedBlockId);
-      const toIdx = list.findIndex((b) => b.id === targetId);
-      if (fromIdx === -1 || toIdx === -1) return;
-
-      const targetPage = list[toIdx].page;
-      const [moved] = list.splice(fromIdx, 1);
-      moved.page = targetPage;
-      const newToIdx = list.findIndex((b) => b.id === targetId);
-      list.splice(newToIdx, 0, moved);
-
-      persistState();
-      renderLiveA4Canvas();
-      showToast(`האלמנט הוזז בהצלחה לעמוד ${moved.page}!`, 'info');
     });
   });
 
-  container.querySelectorAll('[data-cv-page-zone]').forEach((zone) => {
-    zone.addEventListener('dragover', (e) => {
+  // Free 2D Dragging via top bar handle
+  stage.querySelectorAll('[data-cv-drag-handle]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (e) => {
+      if (e.target.closest('button, select, input, label')) return;
       e.preventDefault();
-      zone.classList.add('ring-4', 'ring-gold/50');
+      const id = handle.getAttribute('data-cv-drag-handle');
+      const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
+      const box = stage.querySelector(`[data-cv-abs-block="${id}"]`);
+      if (!blk || !box) return;
+
+      const stageRect = stage.getBoundingClientRect();
+      const startX = e.clientX;
+      const startY = e.clientY;
+      const origX = blk.x;
+      const origY = blk.y;
+
+      const onMove = (ev) => {
+        const dxPct = ((ev.clientX - startX) / stageRect.width) * 100;
+        const dyPct = ((ev.clientY - startY) / stageRect.height) * 100;
+        blk.x = Math.max(0, Math.min(100 - blk.w, Math.round((origX + dxPct) * 10) / 10));
+        blk.y = Math.max(0, Math.min(92, Math.round((origY + dyPct) * 10) / 10));
+        box.style.left = `${blk.x}%`;
+        box.style.top = `${blk.y}%`;
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveAll();
+        checkSheetOverflow();
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
     });
-    zone.addEventListener('dragleave', () => {
-      zone.classList.remove('ring-4', 'ring-gold/50');
-    });
-    zone.addEventListener('drop', (e) => {
+  });
+
+  // Width Resize Handle (shrink/expand text box!)
+  stage.querySelectorAll('[data-cv-resize-handle]').forEach((handle) => {
+    handle.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      zone.classList.remove('ring-4', 'ring-gold/50');
-      if (!draggedBlockId) return;
-      const targetPage = Number(zone.getAttribute('data-cv-page-zone'));
-      const blk = store.alonConfig.blocks.find((b) => b.id === draggedBlockId);
-      if (blk && targetPage >= 1) {
-        blk.page = targetPage;
-        persistState();
-        renderLiveA4Canvas();
-        showToast(`האלמנט הועבר לעמוד ${targetPage}!`, 'info');
-      }
+      e.stopPropagation();
+      const id = handle.getAttribute('data-cv-resize-handle');
+      const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
+      const box = stage.querySelector(`[data-cv-abs-block="${id}"]`);
+      if (!blk || !box) return;
+
+      const stageRect = stage.getBoundingClientRect();
+      const startX = e.clientX;
+      const origX = blk.x;
+      const origW = blk.w;
+      const rightEdge = origX + origW;
+
+      const onMove = (ev) => {
+        const dxPct = ((ev.clientX - startX) / stageRect.width) * 100;
+        const newX = Math.max(0, Math.min(rightEdge - 22, origX + dxPct));
+        const newW = Math.max(22, Math.min(98, rightEdge - newX));
+        blk.x = Math.round(newX * 10) / 10;
+        blk.w = Math.round(newW * 10) / 10;
+        box.style.left = `${blk.x}%`;
+        box.style.width = `${blk.w}%`;
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        saveAll();
+        checkSheetOverflow();
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
     });
   });
 }
 
-// === CANVAS TOOLBAR ACTIONS ===
-export function setCanvasFilterPage(pageNum) {
-  activeCanvasPage = Number(pageNum) || 0;
+function renderDesignGalleries(palette, activeFrameId) {
+  const frameGrid = document.getElementById('alon-frame-palette-grid');
+  if (frameGrid) {
+    frameGrid.innerHTML = FRAME_PALETTE.map((f) => renderFrameMiniCardHtml(f, palette, activeFrameId)).join('');
+  }
+
+  const layoutGrid = document.getElementById('alon-page-layouts-grid');
+  if (layoutGrid) {
+    layoutGrid.innerHTML = PAGE_LAYOUT_PRESETS.map(
+      (lp) => `
+      <button type="button" data-apply-page-layout="${lp.id}" class="text-right p-2.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold transition space-y-1.5">
+        ${lp.diagram}
+        <div class="text-[11px] font-extrabold text-midnight">${lp.name}</div>
+        <div class="text-[10px] text-slate-500 leading-tight">${lp.desc}</div>
+      </button>
+    `,
+    ).join('');
+  }
+}
+
+// === RICH WORD-LIKE TEXT FORMATTING ===
+export function applyRichTextCommand(cmd, value = null) {
+  const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
+
+  if (cmd === 'bold' || cmd === 'italic' || cmd === 'underline') {
+    document.execCommand(cmd, false, null);
+    if (blk) {
+      const ed = document.querySelector(`[data-cv-edit="${blk.id}|rich"]`);
+      if (ed) {
+        blk.richHtml = ed.innerHTML;
+        blk.content = ed.innerText;
+      }
+      saveAll();
+    }
+    return;
+  }
+
+  if (!blk) return showToast('לחץ תחילה על טקסט או בלוק בעלון כדי לעצב אותו', 'info');
+
+  if (cmd === 'fontFamily') blk.fontFamily = value;
+  else if (cmd === 'fontSize') blk.fontSize = Number(value) || 15;
+  else if (cmd === 'textAlign') blk.textAlign = value;
+  else if (cmd === 'textColor') {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) document.execCommand('foreColor', false, value);
+    else blk.textColor = value;
+  } else if (cmd === 'bgColor') {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) document.execCommand('hiliteColor', false, value);
+    else blk.bgColor = value;
+  } else if (cmd === 'clearColors') {
+    blk.textColor = '';
+    blk.bgColor = '';
+  }
+
+  saveAll();
   renderLiveA4Canvas();
+}
+
+// === CANVAS TOOLBAR & BLOCK ACTIONS ===
+export function setCanvasFilterPage(pageNum) {
+  activeCanvasPage = Math.max(1, Number(pageNum) || 1);
+  renderLiveA4Canvas();
+}
+
+export function setAlonPageSize(sizeId) {
+  if (!PAGE_SIZES[sizeId]) return;
+  store.alonConfig.pageSize = sizeId;
+  saveAll();
+  renderLiveA4Canvas();
+  showToast(`גודל הדף שונה ל-${PAGE_SIZES[sizeId].label}!`, 'success');
 }
 
 export function addCanvasPage() {
@@ -466,7 +619,7 @@ export function addCanvasPage() {
   if (cur >= 6) return showToast('ניתן להגדיר עד 6 עמודים בגיליון', 'info');
   store.alonConfig.pageCount = cur + 1;
   activeCanvasPage = cur + 1;
-  persistState();
+  saveAll();
   renderLiveA4Canvas();
   showToast(`נוסף עמוד ${cur + 1}!`, 'success');
 }
@@ -480,75 +633,99 @@ export function removeCanvasLastPage() {
     if (b.page > next) b.page = next;
   });
   if (activeCanvasPage > next) activeCanvasPage = next;
-  persistState();
+  saveAll();
   renderLiveA4Canvas();
-  showToast(`עמוד ${cur} הוסר (אלמנטים שהיו בו הועברו לעמוד ${next})`, 'info');
+  showToast(`עמוד ${cur} הוסר`, 'info');
 }
 
 export function addBlockToActivePage(kind) {
-  const targetPage =
-    activeCanvasPage >= 1 && activeCanvasPage <= store.alonConfig.pageCount
-      ? activeCanvasPage
-      : 1;
+  const targetPage = Math.max(1, Math.min(store.alonConfig.pageCount || 4, activeCanvasPage));
   const cfg = store.alonConfig;
   if (!Array.isArray(cfg.blocks)) cfg.blocks = [];
+  let created;
 
-  if (kind === 'heading') {
-    cfg.blocks.push(createHeadingBlock(targetPage, 'כותרת חדשה - לחץ לעריכה'));
-  } else if (kind === 'article') {
-    cfg.blocks.push({
+  if (kind === 'heading') created = createHeadingBlock(targetPage, 'כותרת חדשה - גרור לכל מקום');
+  else if (kind === 'article') {
+    created = {
       id: makeBlockId('art'),
       type: 'article',
       page: targetPage,
+      x: 5,
+      y: 25,
+      w: 90,
+      layer: 'foreground',
+      opacity: 1,
       tag: 'מדור חדש',
       title: 'כותרת המאמר החדש',
-      content: 'לחץ כאן כדי לכתוב או להדביק את הטקסט שלך, או לחץ על "שפר ב-AI" כדי שהבינה המלאכותית תפתח את הרעיון!',
+      content: 'לחץ כאן לכתיבה חופשית, גרור לכל מקום על הדף או כווץ את רוחב התיבה!',
       layoutStyle: 'two-col',
-      frameStyle: 'none',
+      frameStyle: 'thin',
+      fontFamily: 'Frank Ruhl Libre',
+      fontSize: 15,
       approved: true,
-      isManual: true,
-    });
-  } else if (kind === 'dedication') {
-    cfg.blocks.push(createDedicationBlock(cfg, targetPage));
-  } else if (kind === 'masthead') {
-    cfg.blocks.unshift(createMastheadBlock(cfg));
-  } else if (kind === 'shabbat_times') {
-    cfg.blocks.push(createShabbatTimesBlock(targetPage));
-  } else if (kind === 'prayer_times') {
-    cfg.blocks.push(createPrayerTimesBlock(cfg, targetPage));
-  }
+    };
+  } else if (kind === 'dedication') created = createDedicationBlock(cfg, targetPage, 16);
+  else if (kind === 'masthead') created = createMastheadBlock(cfg);
+  else if (kind === 'shabbat_times') created = createShabbatTimesBlock(targetPage, store.shabbatCities);
+  else if (kind === 'prayer_times') created = createPrayerTimesBlock(cfg, targetPage);
 
-  persistState();
-  renderLiveA4Canvas();
-  showToast(`האלמנט נוסף לעמוד ${targetPage}!`, 'success');
+  if (created) {
+    cfg.blocks.push(created);
+    selectedBlockId = created.id;
+    saveAll();
+    renderLiveA4Canvas();
+    showToast(`נוסף לעמוד ${targetPage}! גרור את הסרגל השחור כדי למקם בחופשיות.`, 'success');
+  }
 }
 
 export async function addQuickImageToActivePage(file) {
   if (!file) return;
   try {
     const compressed = await compressImageForOcr(file, 960, 0.82);
-    const targetPage =
-      activeCanvasPage >= 1 && activeCanvasPage <= store.alonConfig.pageCount
-        ? activeCanvasPage
-        : 1;
-    store.alonConfig.blocks.push({
+    const targetPage = Math.max(1, Math.min(store.alonConfig.pageCount || 4, activeCanvasPage));
+    const imgBlk = {
       id: makeBlockId('img'),
       type: 'image',
       page: targetPage,
-      title: 'כיתוב לתמונה (לחץ לעריכה)',
+      x: 20,
+      y: 25,
+      w: 58,
+      layer: 'foreground',
+      opacity: 1,
+      title: 'כיתוב לתמונה',
       imageDataUrl: compressed.dataUrl,
-      imageSize: 'medium',
-      imageAlign: 'center',
       frameStyle: 'thin',
       approved: true,
       isManual: true,
-    });
-    persistState();
+    };
+    store.alonConfig.blocks.push(imgBlk);
+    selectedBlockId = imgBlk.id;
+    saveAll();
     renderLiveA4Canvas();
-    showToast(`התמונה נוספה לעמוד ${targetPage}!`, 'success');
+    showToast('התמונה נוספה! אפשר לגרור, לשנות רוחב, להעביר מאחורי הדף ולשנות שקיפות.', 'success');
   } catch (err) {
     showToast(`שגיאה בטעינת התמונה: ${err.message}`, 'error');
   }
+}
+
+export function selectBlockById(id) {
+  selectedBlockId = id;
+  renderLiveA4Canvas();
+}
+
+export function applyFrameToSelectedBlock(frameId) {
+  const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
+  if (!blk) return showToast('לחץ תחילה על אלמנט בדף כדי לבחור לו מסגרת', 'info');
+  blk.frameStyle = frameId;
+  saveAll();
+  renderLiveA4Canvas();
+}
+
+export function applyPageLayoutPreset(presetId) {
+  applyLayoutPresetToPage(store.alonConfig.blocks, activeCanvasPage, presetId);
+  saveAll();
+  renderLiveA4Canvas();
+  showToast('העימוד הוחל על העמוד מבלי לשנות מילה מהטקסט!', 'success');
 }
 
 export function handleCanvasBlockAction(type, blockId, value) {
@@ -559,49 +736,71 @@ export function handleCanvasBlockAction(type, blockId, value) {
 
   if (type === 'delete') {
     list.splice(idx, 1);
-    persistState();
+    if (selectedBlockId === blockId) selectedBlockId = null;
+    saveAll();
     renderLiveA4Canvas();
-    showToast('האלמנט הוסר מהעלון', 'info');
+    showToast('האלמנט הוסר', 'info');
   } else if (type === 'page') {
     blk.page = Number(value) || 1;
-    persistState();
-    renderLiveA4Canvas();
-  } else if (type === 'frame') {
-    blk.frameStyle = value;
-    persistState();
+    saveAll();
     renderLiveA4Canvas();
   } else if (type === 'layout') {
     blk.layoutStyle = value;
-    persistState();
+    saveAll();
     renderLiveA4Canvas();
-  } else if (type === 'img-size') {
-    blk.imageSize = value;
-    persistState();
+  } else if (type === 'layer') {
+    blk.layer = blk.layer === 'background' ? 'foreground' : 'background';
+    if (blk.layer === 'background' && (blk.opacity ?? 1) > 0.45) blk.opacity = 0.2;
+    if (blk.layer === 'foreground' && (blk.opacity ?? 1) < 0.5) blk.opacity = 1;
+    saveAll();
     renderLiveA4Canvas();
-  } else if (type === 'img-align') {
-    blk.imageAlign = value;
-    persistState();
+    showToast(blk.layer === 'background' ? 'התמונה הועברה מאחורי הדף (רקע)!' : 'התמונה הוחזרה לקדמה!', 'info');
+  } else if (type === 'opacity') {
+    blk.opacity = Math.max(0.1, Math.min(1, Number(value) / 100));
+    const el = document.querySelector(`[data-cv-abs-block="${blockId}"]`);
+    if (el) el.style.opacity = String(blk.opacity);
+    saveAll();
+  } else if (type === 'open-frames') {
+    selectedBlockId = blockId;
+    document.getElementById('alon-design-gallery-drawer')?.classList.remove('hidden');
     renderLiveA4Canvas();
-  } else if (type === 'move') {
-    const swapIdx = value === 'up' ? idx - 1 : idx + 1;
-    if (swapIdx >= 0 && swapIdx < list.length) {
-      const tmp = list[idx];
-      list[idx] = list[swapIdx];
-      list[swapIdx] = tmp;
-      persistState();
+  } else if (type === 'add-city') {
+    if (!Array.isArray(blk.cities)) blk.cities = [];
+    blk.cities.push({ name: 'עיר חדשה', candles: '16:30', havdalah: '17:35' });
+    saveAll();
+    renderLiveA4Canvas();
+  } else if (type === 'del-city') {
+    const ci = Number(value);
+    if (Array.isArray(blk.cities)) {
+      blk.cities.splice(ci, 1);
+      saveAll();
       renderLiveA4Canvas();
     }
   }
 }
 
-export function handleCanvasInlineEdit(blockId, field, newText) {
+export function handleShabbatCityEdit(blockId, cityIdx, field, newText) {
+  const blk = (store.alonConfig.blocks || []).find((b) => b.id === blockId);
+  if (!blk || !Array.isArray(blk.cities) || !blk.cities[cityIdx]) return;
+  blk.cities[cityIdx][field] = newText.trim();
+  saveAll();
+}
+
+export function handleCanvasInlineEdit(blockId, field, el) {
   const blk = (store.alonConfig.blocks || []).find((b) => b.id === blockId);
   if (!blk) return;
-  blk[field] = newText;
-  if (blk.type === 'masthead' && field === 'title') {
-    store.alonConfig.newsletterName = newText;
+
+  if (field === 'rich') {
+    blk.richHtml = el.innerHTML;
+    blk.content = el.innerText;
+  } else {
+    blk[field] = el.innerText;
+    if (blk.type === 'masthead' && field === 'title') {
+      store.alonConfig.newsletterName = el.innerText;
+    }
   }
-  persistState();
+  saveAll();
+  checkSheetOverflow();
 }
 
 export async function improveCanvasBlockWithAI(blockId) {
@@ -609,7 +808,7 @@ export async function improveCanvasBlockWithAI(blockId) {
   if (!blk) return;
 
   const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
-  showToast(`משפר ומרחיב את "${blk.title || blk.tag}" ב-AI...`, 'info');
+  showToast(`משפר את "${blk.title || blk.tag}" ב-AI...`, 'info');
 
   try {
     const profileCtx = getStyleAndGlossaryPromptContext();
@@ -623,7 +822,7 @@ export async function improveCanvasBlockWithAI(blockId) {
             role: 'user',
             parts: [
               {
-                text: `שפר, העמק והרחב את המדור הבא עבור עלון שבת A4 ל${parasha} כך שייראה עשיר, קריא ומרשים (כ-260-350 מילים).\nכותרת נוכחית: ${blk.title}\nתוכן נוכחי:\n${blk.content}\n\nהחזר JSON בלבד: { "title": "כותרת משופרת", "content": "תוכן משופר ומלא" }`,
+                text: `שפר והעמק את המדור הבא עבור עלון שבת ל${parasha} (כ-240 מילים).\nכותרת: ${blk.title}\nתוכן:\n${blk.content}\nהחזר JSON בלבד: { "title": "כותרת", "content": "תוכן משופר" }`,
               },
             ],
           },
@@ -637,146 +836,135 @@ export async function improveCanvasBlockWithAI(blockId) {
     const obj = JSON.parse(cleaned.slice(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1));
     blk.title = stripLongDashes(obj.title || blk.title);
     blk.content = stripLongDashes(obj.content || blk.content);
-    persistState();
+    blk.richHtml = '';
+    saveAll();
     renderLiveA4Canvas();
-    showToast('המדור שופר והורחב בהצלחה!', 'success');
+    showToast('המדור שופר בהצלחה!', 'success');
   } catch (err) {
     showToast(`שגיאה בשיפור המדור: ${err.message}`, 'error');
   }
 }
 
-// === AI DESIGN, CONTENT & LAYOUT ADVISOR ===
-export async function runAiAlonAdvisor(advisorMode) {
-  const panel = document.getElementById('alon-ai-advisor-results');
-  if (!panel) return;
-
+// === NON-DESTRUCTIVE AI ALTERNATIVE DESIGN & LAYOUT PREVIEW (ZERO TEXT CHANGES!) ===
+export async function openAiAlternativeDesignModal() {
   const cfg = store.alonConfig;
   const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
-  const blocks = ensureCanvasBlocks();
   const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
 
-  panel.classList.remove('hidden');
-  panel.innerHTML = `<div class="p-4 text-xs font-bold text-midnight flex items-center gap-2"><span class="w-4 h-4 rounded-full border-2 border-gold-border border-t-gold animate-spin"></span> יועץ ה-AI מנתח את העלון שלך...</div>`;
+  showToast('ה-AI מכין חלופת עיצוב ועימוד משופרת (ללא שינוי הטקסט שלך)...', 'info');
 
-  // Local + smart Layout Advisor (instant + actionable!)
-  if (advisorMode === 'layout') {
-    const report = [];
-    for (let p = 1; p <= pageCount; p++) {
-      const pct = estimatePageFillPercent(blocks, p);
-      const msg =
-        pct < 55
-          ? `עמוד ${p} מלא רק ב-${pct}% (כדאי להוסיף תמונה, מדור קצר או לאזן עמודים).`
-          : pct > 105
-            ? `עמוד ${p} עמוס מדי (${pct}%) ועלול לגלוש בהדפסת A4. מומלץ להעביר מאמר אחד לעמוד סמוך.`
-            : `עמוד ${p} מאוזן היטב להדפסת A4 (${pct}%).`;
-      report.push(`<li class="text-xs text-slate-700">• ${msg}</li>`);
-    }
+  // Deep clone blocks so user's exact text is 100% preserved!
+  const altBlocks = JSON.parse(JSON.stringify(ensureCanvasBlocks()));
+  autoBalanceBlocks(altBlocks, pageCount);
+  applyLayoutPresetToPage(altBlocks, activeCanvasPage, activeCanvasPage === 1 ? 'classic-cover' : 'main-plus-sidebar');
 
-    panel.innerHTML = `
-      <div class="p-4 bg-gold-soft/70 border border-gold-border rounded-2xl space-y-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="text-xs font-extrabold text-midnight">ניתוח עימוד A4 והמלצות איזון:</div>
-          <button type="button" id="btn-ai-auto-balance" class="px-3.5 py-1.5 rounded-xl bg-midnight text-gold-light text-xs font-extrabold hover:bg-midnight-700 transition">אזן את כל עמודי ה-A4 אוטומטית</button>
-        </div>
-        <ul class="space-y-1">${report.join('')}</ul>
-      </div>
-    `;
-    document.getElementById('btn-ai-auto-balance')?.addEventListener('click', () => {
-      autoBalanceBlocks(store.alonConfig.blocks, pageCount);
-      persistState();
-      renderLiveA4Canvas();
-      showToast('כל האלמנטים אוזנו אוטומטית על פני דפי ה-A4!', 'success');
-    });
-    return;
-  }
+  // Ask AI for a fresh cohesive color + frame upgrade (fast!)
+  let suggestedColors = { primary: '#1E3A5F', accent: '#C6922E', accentSoft: '#F8FAFC' };
+  let suggestedFrame = 'ornate';
+  let reason = 'עימוד מאוזן עם ניגודיות גבוהה, מסגרת מפוארת ושילוב צבעים קריא להדפסה.';
 
-  if (advisorMode === 'design') {
-    try {
-      const { text } = await callGeminiAPI(
-        {
-          systemInstruction: { parts: [{ text: 'אתה מעצב גרפי מומחה לעלוני שבת חרדיים. החזר מערך JSON תקין בלבד.' }] },
-          contents: [
-            {
-              role: 'user',
-              parts: [
-                {
-                  text: `הצע 3 סטים מרהיבים ומכובדים של צבעים ומסגרת עמוד לעלון השבת "${cfg.newsletterName}" עבור ${parasha}.\nהחזר מערך JSON של 3 אובייקטים בדיוק:\n[{ "name": "שם הסגנון", "reason": "למה מתאים לפרשה", "primary": "#HEX", "accent": "#HEX", "accentSoft": "#HEX", "pageFrameStyle": "double-gold" | "ornate" | "thin" }]`,
-                },
-              ],
-            },
-          ],
-          generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 1024 },
-        },
-        { taskType: 'fast' },
-      );
-
-      const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
-      const designs = JSON.parse(cleaned.slice(cleaned.indexOf('['), cleaned.lastIndexOf(']') + 1));
-
-      panel.innerHTML = `
-        <div class="p-4 bg-white border border-gold-border rounded-2xl space-y-3">
-          <div class="text-xs font-extrabold text-midnight">הצעות AI לעיצוב וצבעים עבור ${escapeHtml(parasha)}:</div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            ${designs
-              .map(
-                (d, i) => `
-              <div class="p-3 rounded-xl border border-slate-200 bg-alabaster space-y-2 flex flex-col justify-between">
-                <div>
-                  <div class="flex items-center gap-1.5 mb-1.5">
-                    <span class="w-4 h-4 rounded-full border" style="background:${escapeHtml(d.primary)}"></span>
-                    <span class="w-4 h-4 rounded-full border" style="background:${escapeHtml(d.accent)}"></span>
-                    <span class="w-4 h-4 rounded-full border" style="background:${escapeHtml(d.accentSoft)}"></span>
-                    <span class="text-xs font-extrabold text-midnight mr-1">${escapeHtml(d.name)}</span>
-                  </div>
-                  <p class="text-[11px] text-slate-600">${escapeHtml(stripLongDashes(d.reason))}</p>
-                </div>
-                <button type="button" data-apply-ai-design="${i}" class="w-full py-1.5 rounded-lg bg-midnight text-gold-light text-[11px] font-bold hover:bg-midnight-700 transition">החל עיצוב זה</button>
-              </div>
-            `,
-              )
-              .join('')}
-          </div>
-        </div>
-      `;
-
-      panel.querySelectorAll('[data-apply-ai-design]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const d = designs[Number(btn.getAttribute('data-apply-ai-design'))];
-          if (!d) return;
-          store.alonConfig.customColors = {
-            primary: d.primary,
-            accent: d.accent,
-            accentSoft: d.accentSoft,
-          };
-          if (d.pageFrameStyle) store.alonConfig.pageFrameStyle = d.pageFrameStyle;
-          persistState();
-          renderLiveA4Canvas();
-          showToast(`העיצוב "${d.name}" הוחל על כל עמודי העלון!`, 'success');
-        });
-      });
-    } catch (err) {
-      panel.innerHTML = `<div class="p-3 text-xs text-red-600">שגיאה בקבלת הצעות עיצוב: ${escapeHtml(err.message)}</div>`;
-    }
-    return;
-  }
-
-  // advisorMode === 'content'
   try {
-    const existingTitles = blocks.filter((b) => b.type === 'article').map((b) => b.title).join(', ');
     const { text } = await callGeminiAPI(
       {
-        systemInstruction: { parts: [{ text: 'אתה עורך תוכן תורני לעלוני שבת. החזר מערך JSON תקין בלבד ללא מקפים ארוכים.' }] },
+        systemInstruction: { parts: [{ text: 'אתה מעצב עלוני שבת. החזר JSON בודד בלבד.' }] },
         contents: [
           {
             role: 'user',
             parts: [
               {
-                text: `הצע 3 רעיונות חדשים למדורים או מאמרים קצרים ומרתקים ל${parasha} שישלימו את העלון "${cfg.newsletterName}" (מדורים קיימים: ${existingTitles || 'עדיין אין'}).\nהחזר מערך JSON של 3 אובייקטים:\n[{ "tag": "שם המדור", "title": "כותרת מושכת", "summary": "תיאור קצר בשורה", "content": "תוכן מוכן ומלא (כ-180 מילים) ללא מקפים ארוכים" }]`,
+                text: `הצע חלופת עיצוב אחת מרשימה יותר לעלון "${cfg.newsletterName}" ל${parasha}.\nהחזר JSON: { "primary": "#HEX", "accent": "#HEX", "accentSoft": "#HEX", "pageFrameStyle": "ornate" | "double-gold" | "thin", "articleFrame": "thin" | "right-stripe" | "card-shadow" | "parchment", "reason": "הסבר קצר" }`,
               },
             ],
           },
         ],
-        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2500 },
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 512 },
+      },
+      { taskType: 'fast' },
+    );
+    const cleaned = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim();
+    const obj = JSON.parse(cleaned.slice(cleaned.indexOf('{'), cleaned.lastIndexOf('}') + 1));
+    if (obj.primary && obj.accent) {
+      suggestedColors = { primary: obj.primary, accent: obj.accent, accentSoft: obj.accentSoft || '#FCFBF9' };
+    }
+    if (obj.pageFrameStyle) suggestedFrame = obj.pageFrameStyle;
+    if (obj.articleFrame) {
+      altBlocks.forEach((b) => {
+        if (b.type === 'article') b.frameStyle = obj.articleFrame;
+      });
+    }
+    if (obj.reason) reason = stripLongDashes(obj.reason);
+  } catch {
+    // Keep clean fallback alternative
+  }
+
+  pendingAiAlternative = {
+    customColors: suggestedColors,
+    pageFrameStyle: suggestedFrame,
+    blocks: altBlocks,
+    reason,
+  };
+
+  const previewHtml = buildMultiPageAlonHtml({
+    config: { ...cfg, ...pendingAiAlternative },
+    parasha,
+    cities: store.shabbatCities,
+    isPreview: true,
+    singlePageOnly: activeCanvasPage,
+  });
+
+  const modal = document.getElementById('alon-ai-alt-modal');
+  const iframe = document.getElementById('alon-ai-alt-iframe');
+  const reasonEl = document.getElementById('alon-ai-alt-reason');
+  if (iframe) iframe.srcdoc = previewHtml;
+  if (reasonEl) reasonEl.textContent = reason;
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+}
+
+export function applyPendingAiAlternative() {
+  if (!pendingAiAlternative) return;
+  store.alonConfig.customColors = { ...pendingAiAlternative.customColors };
+  store.alonConfig.pageFrameStyle = pendingAiAlternative.pageFrameStyle;
+  store.alonConfig.blocks = pendingAiAlternative.blocks;
+  pendingAiAlternative = null;
+  saveAll();
+  document.getElementById('alon-ai-alt-modal')?.classList.add('hidden');
+  document.getElementById('alon-ai-alt-modal')?.classList.remove('flex');
+  renderLiveA4Canvas();
+  showToast('החלופה הוחלה בהצלחה! כל הטקסט שלך נשמר במלואו ללא שינוי.', 'success');
+}
+
+export async function runAiAlonAdvisor(advisorMode) {
+  if (advisorMode === 'layout' || advisorMode === 'design') {
+    return openAiAlternativeDesignModal();
+  }
+
+  // Content ideas advisor
+  const panel = document.getElementById('alon-ai-advisor-results');
+  if (!panel) return;
+  const cfg = store.alonConfig;
+  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+  const blocks = ensureCanvasBlocks();
+
+  panel.classList.remove('hidden');
+  panel.innerHTML = `<div class="p-3 text-xs font-bold text-midnight">מביא הצעות תוכן ל${escapeHtml(parasha)}...</div>`;
+
+  try {
+    const existing = blocks.filter((b) => b.type === 'article').map((b) => b.title).join(', ');
+    const { text } = await callGeminiAPI(
+      {
+        systemInstruction: { parts: [{ text: 'אתה עורך תוכן תורני. החזר מערך JSON תקין בלבד ללא מקפים ארוכים.' }] },
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              {
+                text: `הצע 3 מדורים חדשים ומרתקים ל${parasha} שישלימו את העלון (קיים: ${existing}).\nהחזר JSON: [{ "tag": "שם מדור", "title": "כותרת", "summary": "תיאור קצר", "content": "תוכן מוכן (160 מילים)" }]`,
+              },
+            ],
+          },
+        ],
+        generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 2048 },
       },
       { taskType: 'alon' },
     );
@@ -785,24 +973,21 @@ export async function runAiAlonAdvisor(advisorMode) {
     const ideas = JSON.parse(cleaned.slice(cleaned.indexOf('['), cleaned.lastIndexOf(']') + 1));
 
     panel.innerHTML = `
-      <div class="p-4 bg-white border border-gold-border rounded-2xl space-y-3">
-        <div class="text-xs font-extrabold text-midnight">הצעות AI לתוכן ומדורים חדשים ל${escapeHtml(parasha)}:</div>
-        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          ${ideas
-            .map(
-              (item, i) => `
-            <div class="p-3 rounded-xl border border-slate-200 bg-alabaster space-y-2 flex flex-col justify-between">
-              <div>
-                <span class="inline-block px-2 py-0.5 rounded bg-gold-soft text-gold-amber text-[10px] font-bold mb-1">${escapeHtml(item.tag)}</span>
-                <div class="text-xs font-extrabold text-midnight">${escapeHtml(stripLongDashes(item.title))}</div>
-                <p class="text-[11px] text-slate-600 mt-1">${escapeHtml(stripLongDashes(item.summary))}</p>
-              </div>
-              <button type="button" data-add-ai-idea="${i}" class="w-full py-1.5 rounded-lg bg-gold hover:bg-gold-amber text-white text-[11px] font-bold transition">הוסף מדור זה לעלון</button>
+      <div class="p-3 bg-white border border-gold-border rounded-2xl grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        ${ideas
+          .map(
+            (item, i) => `
+          <div class="p-2.5 rounded-xl border border-slate-200 bg-alabaster flex flex-col justify-between gap-2">
+            <div>
+              <span class="px-2 py-0.5 rounded bg-gold-soft text-gold-amber text-[10px] font-bold">${escapeHtml(item.tag)}</span>
+              <div class="text-xs font-extrabold text-midnight mt-1">${escapeHtml(stripLongDashes(item.title))}</div>
+              <p class="text-[11px] text-slate-600 mt-0.5">${escapeHtml(stripLongDashes(item.summary))}</p>
             </div>
-          `,
-            )
-            .join('')}
-        </div>
+            <button type="button" data-add-ai-idea="${i}" class="w-full py-1.5 rounded-lg bg-gold hover:bg-gold-amber text-white text-[11px] font-bold">הוסף לעמוד ${activeCanvasPage}</button>
+          </div>
+        `,
+          )
+          .join('')}
       </div>
     `;
 
@@ -810,25 +995,30 @@ export async function runAiAlonAdvisor(advisorMode) {
       btn.addEventListener('click', () => {
         const idea = ideas[Number(btn.getAttribute('data-add-ai-idea'))];
         if (!idea) return;
-        const targetPage =
-          activeCanvasPage >= 1 && activeCanvasPage <= pageCount ? activeCanvasPage : pageCount;
         store.alonConfig.blocks.push({
           id: makeBlockId('art'),
           type: 'article',
-          page: targetPage,
+          page: activeCanvasPage,
+          x: 5,
+          y: 45,
+          w: 90,
+          layer: 'foreground',
+          opacity: 1,
           tag: stripLongDashes(idea.tag || 'מדור מיוחד'),
           title: stripLongDashes(idea.title || ''),
           content: stripLongDashes(idea.content || ''),
           layoutStyle: 'two-col',
           frameStyle: 'thin',
+          fontFamily: 'Frank Ruhl Libre',
+          fontSize: 15,
           approved: true,
         });
-        persistState();
+        saveAll();
         renderLiveA4Canvas();
-        showToast(`המדור "${idea.title}" נוסף לעמוד ${targetPage}!`, 'success');
+        showToast(`"${idea.title}" נוסף לעמוד ${activeCanvasPage}!`, 'success');
       });
     });
   } catch (err) {
-    panel.innerHTML = `<div class="p-3 text-xs text-red-600">שגיאה בקבלת הצעות תוכן: ${escapeHtml(err.message)}</div>`;
+    panel.innerHTML = `<div class="p-3 text-xs text-red-600">שגיאה: ${escapeHtml(err.message)}</div>`;
   }
 }

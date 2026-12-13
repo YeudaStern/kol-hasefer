@@ -361,6 +361,7 @@ export function renderAlonBuilderUI() {
     if (el) el.value = val ?? '';
   };
 
+  setVal('alon-owner-contact-input', cfg.ownerContact);
   setVal('alon-name-input', cfg.newsletterName);
   setVal('alon-subtitle-input', cfg.subtitle);
   setVal('alon-community-input', cfg.communityName);
@@ -369,6 +370,14 @@ export function renderAlonBuilderUI() {
   setVal('alon-dedication-text', cfg.dedicationText);
   setVal('alon-weekly-direction', cfg.weeklyDirection);
   setVal('alon-prayer-times', cfg.prayerTimes);
+
+  // Page size pills (A4, A5, B5, A3)
+  document.querySelectorAll('[data-alon-size]').forEach((btn) => {
+    const active = btn.getAttribute('data-alon-size') === (cfg.pageSize || 'A4');
+    btn.className = active
+      ? 'px-2.5 py-1.5 rounded-xl text-xs font-extrabold bg-midnight text-gold-light border border-gold/50 transition'
+      : 'px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:border-gold transition';
+  });
 
   // Sync live color pickers
   setVal('alon-color-primary', palette.primary);

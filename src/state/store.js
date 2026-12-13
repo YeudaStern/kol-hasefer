@@ -11,13 +11,15 @@ function generateClientId() {
 }
 
 const defaultAlonConfig = {
+  ownerContact: '', // Email or phone identifying this user's permanent weekly Alon
   newsletterName: 'אור השבת',
   subtitle: 'עלון שבועי לפרשת השבוע, הלכה וסיפורי צדיקים',
   communityName: 'קהילת ובית המדרש המרכזי',
   issueNumber: 1,
-  templateId: 'classic-gold', // 'classic-gold' | 'yeshiva-navy' | 'chasidi-warm' | 'modern-emerald'
+  templateId: 'classic-gold',
+  pageSize: 'A4', // 'A4' | 'A5' | 'B5' | 'A3'
   pageCount: 4, // 1..6
-  pageFrameStyle: 'double-gold', // 'none' | 'thin' | 'double-gold' | 'ornate'
+  pageFrameStyle: 'double-gold',
   customColors: {
     primary: '',
     accent: '',
@@ -169,6 +171,50 @@ export function persistState() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
   } catch {
     // Ignore quota errors
+  }
+}
+
+export function normalizeOwnerContact(raw) {
+  const s = String(raw || '').trim().toLowerCase();
+  if (!s) return '';
+  if (s.includes('@')) return s;
+  return s.replace(/\D/g, '');
+}
+
+export function saveAlonProfileForContact(rawContact) {
+  const key = normalizeOwnerContact(rawContact || store.alonConfig.ownerContact);
+  if (!key) return false;
+  store.alonConfig.ownerContact = String(rawContact || store.alonConfig.ownerContact).trim();
+  persistState();
+  try {
+    localStorage.setItem(`kol_hasefer_alon_owner_${key}`, JSON.stringify(store.alonConfig));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function loadAlonProfileForContact(rawContact) {
+  const key = normalizeOwnerContact(rawContact);
+  if (!key) return { found: false };
+  try {
+    const raw = localStorage.getItem(`kol_hasefer_alon_owner_${key}`);
+    if (!raw) {
+      store.alonConfig.ownerContact = String(rawContact).trim();
+      saveAlonProfileForContact(rawContact);
+      return { found: false, created: true };
+    }
+    const parsed = JSON.parse(raw);
+    store.alonConfig = {
+      ...defaultAlonConfig,
+      ...parsed,
+      ownerContact: String(rawContact).trim(),
+      customColors: { ...defaultAlonConfig.customColors, ...(parsed.customColors || {}) },
+    };
+    persistState();
+    return { found: true };
+  } catch {
+    return { found: false };
   }
 }
 

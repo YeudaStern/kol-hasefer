@@ -1,12 +1,13 @@
 /**
- * Publication-Grade A4 Haredi Shabbat Alon PDF Generator (1 to 6 Full A4 Pages).
- * Renders unified movable blocks (masthead, dedication, headings, articles, images,
- * 4-city Shabbat times, prayer times) with authentic Shabbat newsletter framing,
- * corner ornaments, 2-column Torah typography, and live custom colors.
+ * Publication-Grade Multi-Size Shabbat Alon PDF Generator (A4, A5, B5, A3; 1-6 Pages).
+ * Renders exact free-positioned 2D blocks (x%, y%, w%), foreground/background layers,
+ * image opacity watermarks, all 12 Frame Palette styles, rich per-block fonts & colors,
+ * and editable/deletable Shabbat times cities.
  */
 
 import { getHebrewDateInfo } from '../config/constants.js';
-import { buildBlocksFromSections } from './alon-blocks.js';
+import { buildBlocksFromSections, DEFAULT_SHABBAT_CITIES, normalizeBlockGeometry } from './alon-blocks.js';
+import { FONT_FAMILIES, getFrameCssById, PAGE_SIZES } from './alon-design-gallery.js';
 
 export const ALON_TEMPLATES = {
   'classic-gold': {
@@ -57,6 +58,7 @@ export const ALON_INSPIRATION_PRESETS = [
     name: 'דף פרשה קצר (עמוד 1)',
     desc: 'מושלם להדפסה ביתית לשולחן שבת: וורט מרכזי + חידון ילדים + זמני שבת',
     templateId: 'modern-emerald',
+    pageSize: 'A4',
     pageCount: 1,
     pageFrameStyle: 'double-gold',
     newsletterName: 'שולחן שבת',
@@ -69,6 +71,7 @@ export const ALON_INSPIRATION_PRESETS = [
     name: 'עלון קהילה קלאסי (4 עמודים)',
     desc: 'הפורמט הנפוץ ביותר בבתי כנסת: שער, הלכה, סיפור, וורט, ילדים וזמני תפילות',
     templateId: 'classic-gold',
+    pageSize: 'A4',
     pageCount: 4,
     pageFrameStyle: 'ornate',
     newsletterName: 'אור השבת',
@@ -79,8 +82,9 @@ export const ALON_INSPIRATION_PRESETS = [
   {
     id: 'chasidi-2p',
     name: 'גיליון חסידי דו-צדדי (2 עמודים)',
-    desc: 'דף A4 דו-צדדי מרוכז: מאמר חסידי, סיפור צדיקים ופנינה לשולחן שבת',
+    desc: 'חוברת B5/A4 דו-צדדית מרוכזת: מאמר חסידי, סיפור צדיקים ופנינה לשולחן שבת',
     templateId: 'chasidi-warm',
+    pageSize: 'B5',
     pageCount: 2,
     pageFrameStyle: 'double-gold',
     newsletterName: 'נר לשבת',
@@ -93,6 +97,7 @@ export const ALON_INSPIRATION_PRESETS = [
     name: 'קובץ ישיבתי מורחב (6 עמודים)',
     desc: 'גיליון מלא לכוללים וישיבות עם שו"ת, הלכה למעשה ומקום למאמרי אברכים',
     templateId: 'yeshiva-navy',
+    pageSize: 'A4',
     pageCount: 6,
     pageFrameStyle: 'thin',
     newsletterName: 'קול בית המדרש',
@@ -129,13 +134,11 @@ export function renderTemplateMiniPreviewHtml(tpl) {
           <div class="h-1.5 w-8 rounded" style="background:${tpl.primary}"></div>
           <div class="h-1 w-full rounded bg-slate-200"></div>
           <div class="h-1 w-5/6 rounded bg-slate-200"></div>
-          <div class="h-1 w-full rounded bg-slate-200"></div>
         </div>
         <div class="space-y-1">
           <div class="h-1.5 w-7 rounded" style="background:${tpl.accent}"></div>
           <div class="h-1 w-full rounded bg-slate-200"></div>
           <div class="h-1 w-4/5 rounded bg-slate-200"></div>
-          <div class="h-1 w-full rounded bg-slate-200"></div>
         </div>
       </div>
     </div>
@@ -149,40 +152,50 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;');
 }
 
-function renderParagraphs(text) {
+function renderRichOrPlain(text, richHtml) {
+  if (richHtml && richHtml.trim()) return richHtml;
   return String(text || '')
     .split(/\n+/)
     .map((line) => line.trim())
     .filter(Boolean)
     .map((line) => {
       if (/^[•\-*]\s+/.test(line)) {
-        const clean = escapeHtml(line.replace(/^[•\-*]\s+/, ''));
-        return `<p class="bullet-p"><span class="b-dot">◆</span> ${clean}</p>`;
+        return `<p class="bullet-p"><span class="b-dot">◆</span> ${escapeHtml(line.replace(/^[•\-*]\s+/, ''))}</p>`;
       }
-      const clean = escapeHtml(line).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
-      return `<p>${clean}</p>`;
+      return `<p>${escapeHtml(line).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</p>`;
     })
     .join('\n');
 }
 
-const IMAGE_SIZE_PCT = {
-  small: 38,
-  medium: 62,
-  large: 85,
-  full: 100,
-};
-
-function frameClass(style) {
-  if (style === 'thin') return 'blk-frame-thin';
-  if (style === 'double') return 'blk-frame-double';
-  if (style === 'filled') return 'blk-frame-filled';
-  return '';
+function resolveFontCss(fontId) {
+  const f = FONT_FAMILIES.find((x) => x.id === fontId);
+  return f ? f.css : FONT_FAMILIES[0].css;
 }
 
-function renderBlockForPrint(block, { config, parasha, hebrewDate, displayCities }) {
+function renderBlockForPrint(block, { config, palette, parasha, hebrewDate, fallbackCities }) {
+  normalizeBlockGeometry(block);
+  const zIndex = block.layer === 'background' ? 1 : 10;
+  const opacity = typeof block.opacity === 'number' ? block.opacity : 1;
+  const frameCss = getFrameCssById(block.frameStyle || 'none', palette);
+  const fontCss = resolveFontCss(block.fontFamily);
+  const customStyle = [
+    `left: ${block.x}%;`,
+    `top: ${block.y}%;`,
+    `width: ${block.w}%;`,
+    `z-index: ${zIndex};`,
+    `opacity: ${opacity};`,
+    `font-family: ${fontCss};`,
+    block.textColor ? `color: ${block.textColor};` : '',
+    block.bgColor ? `background-color: ${block.bgColor};` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+
+  let inner = '';
+
   if (block.type === 'masthead') {
-    return `
-      <header class="masthead ${frameClass(block.frameStyle)}">
+    inner = `
+      <header class="masthead" style="${frameCss} background:${palette.primary}; color:#ffffff; border-bottom:4px solid ${palette.accent};">
         ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="masthead-logo" />` : ''}
         <div class="masthead-center">
           <div class="masthead-parasha">בס"ד | ${escapeHtml(parasha)} | גיליון מס׳ ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
@@ -192,46 +205,36 @@ function renderBlockForPrint(block, { config, parasha, hebrewDate, displayCities
         </div>
       </header>
     `;
-  }
-
-  if (block.type === 'dedication') {
-    return `
-      <div class="dedication-box ${frameClass(block.frameStyle || 'double')}">
+  } else if (block.type === 'dedication') {
+    inner = `
+      <div class="dedication-box" style="${frameCss}">
         <div class="dedication-type">${escapeHtml(block.dedicationType || 'לעילוי נשמת')}</div>
         <div class="dedication-text">${escapeHtml(block.title || '')}</div>
       </div>
     `;
-  }
-
-  if (block.type === 'heading') {
-    return `
-      <div class="custom-heading-banner ${frameClass(block.frameStyle)}">
+  } else if (block.type === 'heading') {
+    inner = `
+      <div class="custom-heading-banner" style="${frameCss}">
         ${block.tag ? `<span class="sec-tag">${escapeHtml(block.tag)}</span>` : ''}
-        <h2 class="banner-title">${escapeHtml(block.title || '')}</h2>
+        <h2 class="banner-title" style="${block.fontSize ? `font-size:${block.fontSize}px;` : ''}">${escapeHtml(block.title || '')}</h2>
       </div>
     `;
-  }
-
-  if (block.type === 'image' && block.imageDataUrl) {
-    const pct = IMAGE_SIZE_PCT[block.imageSize] || 62;
-    const align = block.imageAlign || 'center';
-    const justify = align === 'right' ? 'flex-start' : align === 'left' ? 'flex-end' : 'center';
-    return `
-      <figure class="img-block ${frameClass(block.frameStyle)}" style="display:flex; flex-direction:column; align-items:${justify};">
-        <img src="${block.imageDataUrl}" alt="${escapeHtml(block.title || 'תמונה')}" style="width:${pct}%; max-height: 110mm; object-fit: contain; border-radius: 10px;" />
+  } else if (block.type === 'image' && block.imageDataUrl) {
+    inner = `
+      <figure class="img-block" style="${frameCss}">
+        <img src="${block.imageDataUrl}" alt="${escapeHtml(block.title || 'תמונה')}" style="width:100%; height:auto; display:block; border-radius:8px;" />
         ${block.title ? `<figcaption class="img-caption">${escapeHtml(block.title)}</figcaption>` : ''}
       </figure>
     `;
-  }
-
-  if (block.type === 'shabbat_times') {
-    return `
-      <div class="info-card ${frameClass(block.frameStyle)}">
+  } else if (block.type === 'shabbat_times') {
+    const citiesList = Array.isArray(block.cities) && block.cities.length > 0 ? block.cities : fallbackCities;
+    inner = `
+      <div class="info-card" style="${frameCss} padding:0;">
         <div class="info-card-title">${escapeHtml(block.title || 'זמני כניסת ויציאת שבת קודש')} | ${escapeHtml(parasha)}</div>
         <table class="times-table">
           <thead><tr><th>עיר</th><th>הדלקת נרות</th><th>צאת השבת</th></tr></thead>
           <tbody>
-            ${displayCities
+            ${citiesList
               .map(
                 (c) => `<tr><td><strong>${escapeHtml(c.name)}</strong></td><td>${escapeHtml(c.candles || '')}</td><td>${escapeHtml(c.havdalah || '')}</td></tr>`,
               )
@@ -240,33 +243,29 @@ function renderBlockForPrint(block, { config, parasha, hebrewDate, displayCities
         </table>
       </div>
     `;
-  }
-
-  if (block.type === 'prayer_times') {
-    return `
-      <div class="info-card ${frameClass(block.frameStyle)}">
+  } else if (block.type === 'prayer_times') {
+    inner = `
+      <div class="info-card" style="${frameCss} padding:0;">
         <div class="info-card-title">${escapeHtml(block.title || 'זמני תפילות ושיעורים')}</div>
-        <div class="prayer-lines">${renderParagraphs(block.content || '')}</div>
+        <div class="prayer-lines">${renderRichOrPlain(block.content, block.richHtml)}</div>
       </div>
+    `;
+  } else {
+    const isTwoCol = block.layoutStyle === 'two-col';
+    const textSizeCss = block.fontSize ? `font-size: ${block.fontSize}px;` : '';
+    const alignCss = block.textAlign ? `text-align: ${block.textAlign};` : '';
+    inner = `
+      <article class="sec-block" style="${frameCss}">
+        <span class="sec-tag">${escapeHtml(block.tag || 'מדור שבועי')}</span>
+        <h2 class="sec-title">${escapeHtml(block.title || '')}</h2>
+        <div class="sec-body ${isTwoCol ? 'two-col' : ''}" style="${textSizeCss} ${alignCss}">
+          ${renderRichOrPlain(block.content, block.richHtml)}
+        </div>
+      </article>
     `;
   }
 
-  // Default: 'article'
-  const layout = block.layoutStyle || 'two-col';
-  const isTwoCol = layout === 'two-col';
-  const fClass = frameClass(block.frameStyle || (layout === 'boxed' ? 'filled' : 'none'));
-
-  return `
-    <article class="sec-block ${fClass}">
-      <div class="sec-head-row">
-        <span class="sec-tag">${escapeHtml(block.tag || 'מדור שבועי')}</span>
-      </div>
-      <h2 class="sec-title">${escapeHtml(block.title || '')}</h2>
-      <div class="sec-body ${isTwoCol ? 'two-col' : ''}">
-        ${renderParagraphs(block.content)}
-      </div>
-    </article>
-  `;
+  return `<div class="abs-block" style="${customStyle}">${inner}</div>`;
 }
 
 export function buildInspirationSampleSections(preset, parasha = 'פרשת השבוע') {
@@ -278,7 +277,7 @@ export function buildInspirationSampleSections(preset, parasha = 'פרשת הש�
       title: `האור הפנימי שב${parasha}`,
       layoutStyle: 'two-col',
       frameStyle: 'none',
-      content: `בס"ד. בכל שבוע ושבוע טמון בפרשת השבוע כוח מיוחד המאיר את דרכו של האדם בעבודת ה׳ ובחיי היומיום. חז"ל מלמדים אותנו כי התורה אינה רק סיפור דברים מהעבר, אלא הוראה חיה לכל דור ולכל יהודי.\n\nכאשר אנו מתבוננים לעומק בדברי רש"י והרמב"ן על ${parasha}, אנו מגלים יסוד מרכזי: הצלחתו של אדם אינה נמדדת בגודל הרעש החיצוני אלא בעקביות, במסירות ובלב הטהור שהוא משקיע במעשים הקטנים של כל יום.\n\nרבותינו בעלי המוסר והחסידות הדגישו כי דווקא מתוך ההתמודדויות השקטות של השגרה צומחים גדולי עולם. כל לימוד דף גמרא, כל הארת פנים בבית וכל שמירה על דיבור נקי בונים קומה רוחנית שלמה.\n\nשבת קודש היא הזמן שבו אנו עוצרים לרגע מהמרוץ, מתבוננים בברכה שזכינו לה השבוע וממלאים את הנשמה בכוחות חדשים לכל השבוע הבא.`,
+      content: `בס"ד. בכל שבוע ושבוע טמון בפרשת השבוע כוח מיוחד המאיר את דרכו של האדם בעבודת ה׳ ובחיי היומיום. חז"ל מלמדים אותנו כי התורה אינה רק סיפור דברים מהעבר, אלא הוראה חיה לכל דור ולכל יהודי.\n\nכאשר אנו מתבוננים לעומק בדברי רש"י והרמב"ן על ${parasha}, אנו מגלים יסוד מרכזי: הצלחתו של אדם אינה נמדדת בגודל הרעש החיצוני אלא בעקביות, במסירות ובלב הטהור שהוא משקיע במעשים הקטנים של כל יום.\n\nשבת קודש היא הזמן שבו אנו עוצרים לרגע מהמרוץ, מתבוננים בברכה שזכינו לה השבוע וממלאים את הנשמה בכוחות חדשים לכל השבוע הבא.`,
     },
     {
       id: 'halacha',
@@ -286,31 +285,31 @@ export function buildInspirationSampleSections(preset, parasha = 'פרשת הש�
       title: 'הלכות שבת: טלטול מוקצה לצורך גופו ומקומו',
       layoutStyle: 'two-col',
       frameStyle: 'thin',
-      content: `רבים שואלים כיצד לנהוג כאשר חפץ המוגדר כ"כלי שמלאכתו לאיסור" (כגון עט, פטיש או מפתח של רכב) נשאר מונח על שולחן השבת או על כיסא שרוצים לשבת עליו.\n\nפסק מרן בשולחן ערוך (אורח חיים סימן ש"ח סעיף ג׳) כי כלי שמלאכתו לאיסור מותר לטלטלו לצורך גופו או לצורך מקומו. כלומר, מותר להזיז את הכלי כדי לפנות את המקום לישיבה או לסעודה, וכן להשתמש בו לשימוש מותר.\n\nאולם יש לשים לב (משנה ברורה שם) שאם מדובר בחפץ שהוא "מוקצה מחמת חסרון כיס", שמקפידים עליו מאוד שלא יינזק, אסור לטלטלו אפילו לצורך גופו ומקומו. לכן טוב לפנות חפצים אלו לפני הדלקת נרות.`,
+      content: `פסק מרן בשולחן ערוך (אורח חיים סימן ש"ח סעיף ג׳) כי כלי שמלאכתו לאיסור מותר לטלטלו לצורך גופו או לצורך מקומו. כלומר, מותר להזיז את הכלי כדי לפנות את המקום לישיבה או לסעודה.\n\nאולם יש לשים לב (משנה ברורה שם) שאם מדובר בחפץ שהוא מוקצה מחמת חסרון כיס, אסור לטלטלו אפילו לצורך גופו ומקומו.`,
     },
     {
       id: 'story',
       tag: 'סיפור לשבת',
       title: 'הכוח של מילה אחת טובה בערב שבת',
       layoutStyle: 'two-col',
-      frameStyle: 'none',
-      content: `מעשה באחד מגדולי הדור שהיה עובר בכל ערב שבת בשוק ומקדים שלום בחיוך רחב לכל בעל מלאכה ולכל ילד שפגש בדרכו.\n\nפעם שאלו אחד מתלמידיו: רבי, הרי זמנו של הרב יקר כל כך בהכנות לשבת קודש, מדוע מתעכב הרב לשוחח דקה ארוכה עם כל עובר ושב?\n\nהשיב לו הרב בחיוך: דע לך, לפעמים אדם עבר שבוע קשה ומלא טרדות, והחיוך הקטן הזה בערב שבת מכניס לו את השבת בשמחה לכל המשפחה. זו ההכנה הגדולה ביותר לשבת מלכתא!`,
+      frameStyle: 'parchment',
+      content: `מעשה באחד מגדולי הדור שהיה עובר בכל ערב שבת בשוק ומקדים שלום בחיוך רחב לכל בעל מלאכה ולכל ילד שפגש בדרכו.\n\nהשיב לתלמידו: לפעמים אדם עבר שבוע קשה ומלא טרדות, והחיוך הקטן הזה בערב שבת מכניס לו את השבת בשמחה לכל המשפחה!`,
     },
     {
       id: 'vort_table',
       tag: 'פנינה לשולחן שבת',
       title: 'וורט קצר לשולחן שבת ב-2 דקות',
       layoutStyle: 'one-col',
-      frameStyle: 'filled',
-      content: `שאלו המפרשים: מדוע אנו מברכים זה את זה ב"שבת שלום" ולא רק "שבת טובה"?\n\nכי עיקר מעלתה של השבת היא השלום: שלום בין אדם לבוראו, שלום בתוך המשפחה סביב השולחן, ושלום פנימי בלב האדם שמרגיש ליום אחד שכל מלאכתו עשויה וברכת ה׳ שורה במעונו.`,
+      frameStyle: 'right-stripe',
+      content: `שאלו המפרשים: מדוע אנו מברכים זה את זה ב"שבת שלום"? כי עיקר מעלתה של השבת היא השלום: שלום בין אדם לבוראו, שלום בתוך המשפחה סביב השולחן, ושלום פנימי בלב.`,
     },
     {
       id: 'shut',
       tag: 'קושיה ותירוץ',
-      title: 'שאלה מהפרשה ותשובה בהירה לבית המדרש',
+      title: 'שאלה מהפרשה ותשובה לבית המדרש',
       layoutStyle: 'two-col',
       frameStyle: 'thin',
-      content: `שאלה: כיצד ניתן ליישב בין החובה להשתדלות מעשית בפרנסה ובחינוך לבין מידת הביטחון המלאה בהקב"ה?\n\nתשובה: ביאר בעל חובת הלבבות כי ההשתדלות היא כלי בלבד לקיים את גזירת הבורא, ואילו הלב יודע בבירור שהברכה מגיעה רק מלמעלה. מי שחי כך עובד בשלווה ובשמחה, ואינו נשבר מקשיים זמניים.`,
+      content: `שאלה: כיצד מיישבים בין חובת ההשתדלות בפרנסה לבין מידת הביטחון?\n\nתשובה: ביאר בעל חובת הלבבות כי ההשתדלות היא כלי בלבד, ואילו הלב יודע שהברכה מגיעה רק מלמעלה.`,
     },
     {
       id: 'kids_quiz',
@@ -318,7 +317,7 @@ export function buildInspirationSampleSections(preset, parasha = 'פרשת הש�
       title: `חידון לילדים לשולחן שבת | ${parasha}`,
       layoutStyle: 'one-col',
       frameStyle: 'double',
-      content: `• מהו השם של פרשת השבוע שלנו ואיזה פסוק פותח אותה?\n• איזו מידה טובה אנו לומדים מהדמויות המרכזיות בפרשה?\n• כמה נרות שבת מדליקים בערב שבת ומדוע?\n• איזה מזמור אומרים בקבלת שבת לכבוד השבת?\n• חידת בונוס: ספרו דבר טוב אחד שעשיתם השבוע לחבר או לאח!`,
+      content: `• מהו השם של פרשת השבוע שלנו ואיזה פסוק פותח אותה?\n• איזו מידה טובה אנו לומדים מהדמויות המרכזיות בפרשה?\n• כמה נרות שבת מדליקים בערב שבת ומדוע?\n• ספרו דבר טוב אחד שעשיתם השבוע לחבר או לאח!`,
     },
   ];
 
@@ -340,21 +339,14 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
   const palette = resolveAlonPalette(config);
   const { hebrewDate } = getHebrewDateInfo();
   const pageCount = Math.max(1, Math.min(6, Number(config.pageCount) || 4));
+  const pageSizeObj = PAGE_SIZES[config.pageSize] || PAGE_SIZES.A4;
   const pageFrameStyle = config.pageFrameStyle || 'double-gold';
 
-  // Use unified blocks (or auto-build from legacy generatedSections)
+  const fallbackCities = cities && cities.length > 0 ? cities : DEFAULT_SHABBAT_CITIES;
   const blocks =
     Array.isArray(config.blocks) && config.blocks.length > 0
       ? config.blocks
-      : buildBlocksFromSections(config, config.generatedSections || []);
-
-  const fallbackCities = [
-    { name: 'ירושלים', candles: '16:15', havdalah: '17:32' },
-    { name: 'בני ברק / ת"א', candles: '16:33', havdalah: '17:34' },
-    { name: 'חיפה', candles: '16:22', havdalah: '17:32' },
-    { name: 'באר שבע', candles: '16:36', havdalah: '17:35' },
-  ];
-  const displayCities = cities && cities.length > 0 ? cities : fallbackCities;
+      : buildBlocksFromSections(config, config.generatedSections || [], fallbackCities);
 
   const pageBorderCss =
     pageFrameStyle === 'none'
@@ -371,32 +363,16 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
 
   for (let p = startPage; p <= endPage; p++) {
     const pageBlocks = blocks.filter((b) => Number(b.page) === p);
-    const hasMasthead = pageBlocks.some((b) => b.type === 'masthead');
-
-    const topRunning = !hasMasthead
-      ? `<div class="running-header">
-           <span><strong>${escapeHtml(config.newsletterName || 'אור השבת')}</strong> | גיליון ${escapeHtml(String(config.issueNumber || 1))}</span>
-           <span>${escapeHtml(parasha)} | ${escapeHtml(hebrewDate)}</span>
-           <span>עמוד ${p} מתוך ${pageCount}</span>
-         </div>`
-      : '';
-
-    const renderedBlocks =
-      pageBlocks.length > 0
-        ? pageBlocks
-            .map((b) => renderBlockForPrint(b, { config, parasha, hebrewDate, displayCities }))
-            .join('\n')
-        : `<div class="empty-page-note">עמוד ${p} ריק כרגע. הוסף מדור, כותרת או תמונה בעורך ה-A4 החי.</div>`;
+    const rendered = pageBlocks
+      .map((b) => renderBlockForPrint(b, { config, palette, parasha, hebrewDate, fallbackCities }))
+      .join('\n');
 
     pagesHtml.push(`
       <section class="alon-page">
         <div class="page-inner-frame">
-          ${topRunning}
-          <div class="page-flow">
-            ${renderedBlocks}
-          </div>
+          <div class="page-stage">${rendered}</div>
           <div class="colophon">
-            <span><strong>${escapeHtml(config.newsletterName || 'אור השבת')}</strong> | ${escapeHtml(parasha)}</span>
+            <span><strong>${escapeHtml(config.newsletterName || 'אור השבת')}</strong> | ${escapeHtml(parasha)} (${pageSizeObj.id})</span>
             <span>עמוד ${p} מתוך ${pageCount} | קול הספר AI</span>
           </div>
         </div>
@@ -408,17 +384,17 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <title>${escapeHtml(config.newsletterName)} - ${escapeHtml(parasha)} (${pageCount} עמודים)</title>
+  <title>${escapeHtml(config.newsletterName)} - ${escapeHtml(parasha)} (${pageSizeObj.id})</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=David+Libre:wght@400;500;700&family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@400;600;700;800&family=Rubik:wght@400;600;700;800&display=swap" rel="stylesheet" />
   <style>
-    @page { size: A4 portrait; margin: 8mm; }
+    @page { size: ${pageSizeObj.cssSize}; margin: 6mm; }
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      padding: ${isPreview ? '10px' : '0'};
-      background: #e2e8f0;
+      padding: ${isPreview ? '12px' : '0'};
+      background: #cbd5e1;
       color: #0f172a;
       font-family: "Frank Ruhl Libre", "David", serif;
       direction: rtl;
@@ -427,169 +403,72 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
       print-color-adjust: exact;
     }
     .print-toolbar {
-      position: sticky;
-      top: 0;
-      z-index: 99;
-      background: ${palette.primary};
-      color: #ffffff;
-      padding: 10px 20px;
-      display: ${isPreview ? 'none' : 'flex'};
-      align-items: center;
-      justify-content: space-between;
-      font-family: "Heebo", sans-serif;
-      font-size: 13px;
+      position: sticky; top: 0; z-index: 99;
+      background: ${palette.primary}; color: #ffffff;
+      padding: 10px 20px; display: ${isPreview ? 'none' : 'flex'};
+      align-items: center; justify-content: space-between;
+      font-family: "Heebo", sans-serif; font-size: 13px;
     }
-    .print-btn {
-      background: ${palette.accent};
-      color: #ffffff;
-      border: none;
-      padding: 8px 20px;
-      border-radius: 10px;
-      font-weight: 800;
-      font-family: "Heebo", sans-serif;
-      cursor: pointer;
-    }
+    .print-btn { background: ${palette.accent}; color: #ffffff; border: none; padding: 8px 20px; border-radius: 10px; font-weight: 800; font-family: "Heebo", sans-serif; cursor: pointer; }
     .alon-page {
-      width: ${isPreview ? '100%' : '210mm'};
-      max-width: 210mm;
-      min-height: ${isPreview ? '260mm' : '281mm'};
-      margin: 10px auto;
+      width: ${pageSizeObj.widthMm}mm;
+      height: ${pageSizeObj.heightMm - 12}mm;
+      max-width: 100%;
+      margin: 12px auto;
       background: #ffffff;
-      padding: 6mm;
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
-      display: flex;
-      flex-direction: column;
-      page-break-after: always;
-      break-after: page;
+      padding: 4mm;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+      display: flex; flex-direction: column;
+      overflow: hidden;
+      page-break-after: always; break-after: page;
     }
     .alon-page:last-of-type { page-break-after: auto; break-after: auto; }
     .page-inner-frame {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      padding: 7mm 8mm;
-      border-radius: 6px;
+      flex: 1; display: flex; flex-direction: column;
+      padding: 3mm; border-radius: 6px; position: relative; overflow: hidden;
       ${pageBorderCss}
     }
-    .page-flow { flex: 1; display: flex; flex-direction: column; gap: 10px; }
-    .running-header {
-      display: flex;
-      justify-content: space-between;
-      font-family: "Heebo", sans-serif;
-      font-size: 8.5pt;
-      color: #475569;
-      border-bottom: 2px solid ${palette.accent};
-      padding-bottom: 4px;
-      margin-bottom: 10px;
-    }
-    .masthead {
-      background: ${palette.primary};
-      color: ${palette.headerText};
-      border-radius: 12px;
-      padding: 13px 18px;
-      border-bottom: 4px solid ${palette.accent};
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-    }
-    .masthead-logo {
-      width: 58px;
-      height: 58px;
-      object-fit: contain;
-      background: rgba(255,255,255,0.95);
-      border-radius: 10px;
-      padding: 4px;
-      flex-shrink: 0;
-    }
+    .page-stage { flex: 1; position: relative; width: 100%; overflow: hidden; }
+    .abs-block { position: absolute; overflow: hidden; }
+    .masthead { border-radius: 10px; padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .masthead-logo { width: 52px; height: 52px; object-fit: contain; background: #fff; border-radius: 8px; padding: 3px; flex-shrink: 0; }
     .masthead-center { flex: 1; text-align: center; }
-    .masthead-parasha { font-family: "Heebo", sans-serif; font-size: 9pt; font-weight: 700; color: #fde68a; margin-bottom: 2px; }
-    .masthead h1 { margin: 0; font-size: 27pt; font-weight: 900; line-height: 1.1; }
-    .masthead-sub { font-family: "Heebo", sans-serif; font-size: 9.5pt; opacity: 0.92; margin-top: 3px; }
-    .masthead-comm { font-family: "Heebo", sans-serif; font-size: 8.5pt; color: #fde68a; margin-top: 2px; font-weight: 600; }
-    .dedication-box {
-      background: ${palette.accentSoft};
-      border-radius: 10px;
-      padding: 8px 14px;
-      text-align: center;
-    }
-    .dedication-type { font-family: "Heebo", sans-serif; font-size: 9pt; font-weight: 800; color: ${palette.accent}; }
-    .dedication-text { font-size: 12pt; font-weight: 700; color: ${palette.primary}; margin-top: 2px; }
-    .custom-heading-banner {
-      text-align: center;
-      padding: 8px 14px;
-      border-radius: 10px;
-      background: ${palette.accentSoft};
-    }
-    .banner-title { margin: 3px 0 0 0; font-size: 16pt; font-weight: 900; color: ${palette.primary}; }
-    .blk-frame-thin { border: 1.5px solid ${palette.border}; border-radius: 10px; padding: 10px 12px; }
-    .blk-frame-double { border: 3px double ${palette.accent}; border-radius: 10px; padding: 10px 12px; }
-    .blk-frame-filled { background: ${palette.accentSoft}; border: 1.5px solid ${palette.accent}; border-radius: 10px; padding: 10px 13px; }
-    .sec-block { break-inside: avoid-page; }
-    .sec-tag {
-      display: inline-block;
-      font-family: "Heebo", sans-serif;
-      font-size: 8pt;
-      font-weight: 800;
-      background: ${palette.primary};
-      color: #ffffff;
-      padding: 2px 9px;
-      border-radius: 6px;
-      margin-bottom: 4px;
-    }
-    .sec-title {
-      margin: 0 0 6px 0;
-      font-size: 14.5pt;
-      font-weight: 900;
-      color: ${palette.primary};
-      border-bottom: 1.5px solid ${palette.border};
-      padding-bottom: 3px;
-      line-height: 1.25;
-    }
-    .sec-body { font-size: 11.2pt; line-height: 1.66; text-align: justify; }
-    .sec-body.two-col { column-count: 2; column-gap: 18px; column-rule: 1px solid ${palette.border}; }
-    .sec-body p { margin: 0 0 6px 0; }
+    .masthead-parasha { font-family: "Heebo", sans-serif; font-size: 8.5pt; font-weight: 700; color: #fde68a; }
+    .masthead h1 { margin: 0; font-size: 24pt; font-weight: 900; line-height: 1.1; }
+    .masthead-sub { font-family: "Heebo", sans-serif; font-size: 9pt; opacity: 0.92; margin-top: 2px; }
+    .masthead-comm { font-family: "Heebo", sans-serif; font-size: 8pt; color: #fde68a; font-weight: 600; }
+    .dedication-box { text-align: center; background: ${palette.accentSoft}; }
+    .dedication-type { font-family: "Heebo", sans-serif; font-size: 8.5pt; font-weight: 800; color: ${palette.accent}; }
+    .dedication-text { font-size: 11.5pt; font-weight: 700; color: ${palette.primary}; }
+    .custom-heading-banner { text-align: center; }
+    .banner-title { margin: 2px 0 0 0; font-size: 15pt; font-weight: 900; color: ${palette.primary}; }
+    .sec-tag { display: inline-block; font-family: "Heebo", sans-serif; font-size: 7.5pt; font-weight: 800; background: ${palette.primary}; color: #fff; padding: 2px 8px; border-radius: 5px; margin-bottom: 3px; }
+    .sec-title { margin: 0 0 5px 0; font-size: 13.5pt; font-weight: 900; color: ${palette.primary}; border-bottom: 1.5px solid ${palette.border}; padding-bottom: 2px; }
+    .sec-body { font-size: 10.5pt; line-height: 1.58; text-align: justify; }
+    .sec-body.two-col { column-count: 2; column-gap: 14px; column-rule: 1px solid ${palette.border}; }
+    .sec-body p { margin: 0 0 5px 0; }
     .bullet-p { padding-right: 4px; }
-    .b-dot { color: ${palette.accent}; font-size: 8.5pt; margin-left: 4px; }
-    .img-block { margin: 0; break-inside: avoid; }
-    .img-caption { font-family: "Heebo", sans-serif; font-size: 9pt; color: #475569; margin-top: 4px; font-weight: 600; text-align: center; }
-    .info-card { border-radius: 10px; overflow: hidden; background: #ffffff; break-inside: avoid; }
-    .info-card-title {
-      background: ${palette.primary};
-      color: #ffffff;
-      font-family: "Heebo", sans-serif;
-      font-size: 9.5pt;
-      font-weight: 800;
-      padding: 6px 10px;
-      text-align: center;
-      margin: -10px -12px 8px -12px;
-    }
-    .times-table { width: 100%; border-collapse: collapse; font-family: "Heebo", sans-serif; font-size: 9.5pt; }
-    .times-table th, .times-table td { padding: 5px 7px; border-bottom: 1px solid #e2e8f0; text-align: center; }
+    .b-dot { color: ${palette.accent}; font-size: 8pt; margin-left: 3px; }
+    .img-block { margin: 0; }
+    .img-caption { font-family: "Heebo", sans-serif; font-size: 8.5pt; color: #475569; margin-top: 3px; font-weight: 600; text-align: center; }
+    .info-card { overflow: hidden; background: #ffffff; }
+    .info-card-title { background: ${palette.primary}; color: #fff; font-family: "Heebo", sans-serif; font-size: 9pt; font-weight: 800; padding: 5px 8px; text-align: center; }
+    .times-table { width: 100%; border-collapse: collapse; font-family: "Heebo", sans-serif; font-size: 8.5pt; }
+    .times-table th, .times-table td { padding: 4px 6px; border-bottom: 1px solid #e2e8f0; text-align: center; }
     .times-table th { background: ${palette.accentSoft}; color: ${palette.primary}; font-weight: 800; }
-    .prayer-lines { font-family: "Heebo", sans-serif; font-size: 9.5pt; line-height: 1.65; }
+    .prayer-lines { padding: 6px 9px; font-family: "Heebo", sans-serif; font-size: 8.5pt; line-height: 1.55; }
     .prayer-lines p { margin: 0 0 3px 0; }
-    .empty-page-note { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px dashed #cbd5e1; border-radius: 10px; color: #94a3b8; font-family: "Heebo", sans-serif; font-size: 10pt; padding: 20px; }
-    .colophon {
-      margin-top: 10px;
-      padding-top: 5px;
-      border-top: 1.5px solid ${palette.border};
-      display: flex;
-      justify-content: space-between;
-      font-family: "Heebo", sans-serif;
-      font-size: 8.5pt;
-      color: #64748b;
-    }
+    .colophon { margin-top: 4px; padding-top: 4px; border-top: 1px solid ${palette.border}; display: flex; justify-content: space-between; font-family: "Heebo", sans-serif; font-size: 8pt; color: #64748b; }
     @media print {
       body { background: #ffffff; padding: 0; }
       .print-toolbar { display: none !important; }
-      .alon-page { width: auto; min-height: 281mm; margin: 0; padding: 0; box-shadow: none; }
+      .alon-page { margin: 0; padding: 0; box-shadow: none; }
     }
   </style>
 </head>
 <body>
   <div class="print-toolbar">
-    <span>עלון שבת A4 מוכן להדפסה (${pageCount} עמודים) | בחר <strong>"שמור כ-PDF"</strong> בחלון ההדפסה</span>
+    <span>עלון שבת ${pageSizeObj.id} מוכן להדפסה (${pageCount} עמודים) | בחר <strong>"שמור כ-PDF"</strong></span>
     <button class="print-btn" onclick="window.print()">הורד PDF / הדפס עכשיו</button>
   </div>
   ${pagesHtml.join('\n')}
@@ -600,7 +479,7 @@ export function buildMultiPageAlonHtml({ config, parasha, cities = [], isPreview
 
 export function openAlonPdfWindow({ config, parasha, cities }) {
   const html = buildMultiPageAlonHtml({ config, parasha, cities, isPreview: false });
-  const win = window.open('', '_blank', 'width=960,height=1100');
+  const win = window.open('', '_blank', 'width=1020,height=1100');
   if (win) {
     win.document.open();
     win.document.write(html);

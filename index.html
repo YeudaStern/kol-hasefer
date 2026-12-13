@@ -13,7 +13,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@300;400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700;800&family=David+Libre:wght@400;500;700&family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@300;400;500;600;700;800&family=Rubik:wght@400;600;700;800&display=swap"
       rel="stylesheet"
     />
 
@@ -540,7 +540,6 @@
               </div>
               <div class="flex flex-wrap gap-1.5">
                 <button type="button" data-ai-transform="sefer" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">ספר תורני</button>
-                <button type="button" data-ai-transform="alon" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">עלון שבת</button>
                 <button type="button" data-ai-transform="vort" class="px-3 py-1.5 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-xs font-bold text-midnight transition">וורט 3 דקות לשבת</button>
                 <button type="button" data-ai-transform="kashiyot" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">קושיות, שו"ת וחזרה</button>
                 <button type="button" data-ai-transform="citations" class="px-3 py-1.5 rounded-xl bg-white hover:bg-gold-soft border border-slate-200 hover:border-gold text-xs font-bold text-midnight transition">מראי מקומות</button>
@@ -682,6 +681,27 @@
           </div>
         </div>
 
+        <!-- Permanent Weekly Alon Identifier (Email or Phone - Zero Login!) -->
+        <div class="bg-white rounded-2xl border border-gold-border shadow-soft p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="text-xs text-midnight">
+            <div class="font-extrabold flex items-center gap-1.5">
+              <i data-lucide="user-check" class="w-4 h-4 text-gold-amber"></i>
+              מזהה העלון הקבוע שלך (מייל או טלפון)
+            </div>
+            <div class="text-slate-500 mt-0.5">הזן מייל או טלפון כדי שהמערכת תזהה את העלון הקבוע שלך כל שבוע ותעדכן לבד פרשה וזמני שבת.</div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+            <input
+              id="alon-owner-contact-input"
+              type="text"
+              dir="ltr"
+              placeholder="052-1234567 / rav@kollel.org"
+              class="flex-1 sm:w-56 px-3 py-2 rounded-xl border border-slate-200 text-xs text-right focus:border-gold focus:outline-none"
+            />
+            <button id="btn-load-owner-alon" type="button" class="px-4 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition shrink-0">זהה / שמור עלון</button>
+          </div>
+        </div>
+
         <!-- Live 4-City Shabbat Times Preview -->
         <div class="bg-gold-soft/70 border border-gold-border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="text-xs font-bold text-midnight flex items-center gap-2">
@@ -737,8 +757,15 @@
               <div id="alon-templates-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
             </div>
 
-            <!-- Pages (1 to 6) & Optional Logo -->
+            <!-- Page Size (4 options) & Pages (1 to 6) & Optional Logo -->
             <div class="space-y-3 pt-2 border-t border-slate-100">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-bold text-midnight ml-1">גודל דף:</span>
+                <button type="button" data-alon-size="A4" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-midnight text-gold-light">A4 רגיל</button>
+                <button type="button" data-alon-size="A5" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200">A5 קטן</button>
+                <button type="button" data-alon-size="B5" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200">B5 תורני</button>
+                <button type="button" data-alon-size="A3" class="px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200">A3 גדול</button>
+              </div>
               <div class="flex flex-wrap items-center gap-1.5">
                 <span class="text-xs font-bold text-midnight ml-1">מספר עמודים בגיליון:</span>
                 <button type="button" data-alon-pages="1">1</button>
@@ -918,6 +945,76 @@
               </div>
             </div>
             <span id="alon-approval-status" class="text-xs font-bold text-slate-600 bg-white px-3 py-1.5 rounded-xl border border-slate-200"></span>
+          </div>
+
+          <!-- Proactive AI Quality Alert -->
+          <div id="alon-ai-quality-alert" class="hidden bg-amber-50 border-2 border-amber-300 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs font-bold text-amber-950">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600 shrink-0"></i>
+              <span id="alon-ai-alert-msg">ה-AI זיהה שאפשר לשפר את העימוד והעיצוב של העמוד</span>
+            </div>
+            <button id="btn-open-ai-alt" type="button" class="px-4 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">הצג חלופה משופרת ב-AI (ללא שינוי טקסט)</button>
+          </div>
+
+          <!-- Word-like Rich Text Formatting Bar -->
+          <div id="alon-rich-text-bar" class="hidden bg-white rounded-2xl border border-slate-200 p-2.5 shadow-soft flex flex-wrap items-center gap-2">
+            <span class="text-[11px] font-extrabold text-midnight ml-1">עריכת טקסט:</span>
+            <select id="rt-font-family" aria-label="בחירת גופן" class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-midnight">
+              <option value="Frank Ruhl Libre">פרנק ריהל (תורני)</option>
+              <option value="David Libre">דוד ליברה (ספר קודש)</option>
+              <option value="Heebo">היבו (מודרני)</option>
+              <option value="Assistant">אסיסטנט (נקי)</option>
+              <option value="Rubik">רוביק (רך)</option>
+            </select>
+            <select id="rt-font-size" aria-label="גודל גופן" class="px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-xs font-bold text-midnight">
+              <option value="12">12</option>
+              <option value="13">13</option>
+              <option value="14">14</option>
+              <option value="15" selected>15</option>
+              <option value="17">17</option>
+              <option value="19">19</option>
+              <option value="22">22</option>
+              <option value="26">26</option>
+              <option value="32">32</option>
+            </select>
+            <div class="flex items-center gap-1 border-r border-slate-200 pr-2">
+              <button type="button" data-rt-cmd="bold" class="px-2 py-1 rounded bg-slate-100 hover:bg-gold-soft text-xs font-black">B</button>
+              <button type="button" data-rt-cmd="italic" class="px-2 py-1 rounded bg-slate-100 hover:bg-gold-soft text-xs italic font-bold">I</button>
+              <button type="button" data-rt-cmd="underline" class="px-2 py-1 rounded bg-slate-100 hover:bg-gold-soft text-xs underline font-bold">U</button>
+            </div>
+            <div class="flex items-center gap-1 border-r border-slate-200 pr-2">
+              <button type="button" data-rt-align="right" title="יישור לימין" class="px-2 py-1 rounded bg-slate-100 hover:bg-gold-soft text-[11px] font-bold">ימין</button>
+              <button type="button" data-rt-align="center" title="מרכז" class="px-2 py-1 rounded bg-slate-100 hover:bg-gold-soft text-[11px] font-bold">מרכז</button>
+              <button type="button" data-rt-align="justify" title="מיושר לשני הצדדים" class="px-2 py-1 rounded bg-slate-100 hover:bg-gold-soft text-[11px] font-bold">מיושר</button>
+            </div>
+            <div class="flex items-center gap-2 border-r border-slate-200 pr-2">
+              <label class="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer">
+                צבע טקסט
+                <input id="rt-text-color" type="color" value="#0B132B" class="w-6 h-6 rounded border cursor-pointer" />
+              </label>
+              <label class="inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer">
+                רקע טקסט
+                <input id="rt-bg-color" type="color" value="#FDF8EE" class="w-6 h-6 rounded border cursor-pointer" />
+              </label>
+              <button id="btn-rt-clear-colors" type="button" class="px-2 py-1 rounded bg-slate-100 text-[10px] font-semibold">נקה צבע</button>
+            </div>
+            <button id="btn-toggle-design-gallery" type="button" class="mr-auto px-3 py-1 rounded-xl bg-gold-soft hover:bg-gold/25 border border-gold-border text-xs font-extrabold text-midnight transition">
+              פלטת 12 מסגרות + 6 עימודים
+            </button>
+          </div>
+
+          <!-- Collapsible Visual Design Gallery (12 Frames + 6 Page Layouts) -->
+          <div id="alon-design-gallery-drawer" class="hidden bg-white rounded-3xl border-2 border-gold-border p-4 shadow-elevated space-y-4">
+            <div class="flex items-center justify-between">
+              <div class="text-xs font-extrabold text-midnight">גלריית 12 מסגרות לאלמנט הנבחר (לחץ להחלה מיידית):</div>
+              <button id="btn-close-design-gallery" type="button" class="text-xs font-bold text-slate-500 hover:text-midnight">סגור ✕</button>
+            </div>
+            <div id="alon-frame-palette-grid" class="grid grid-cols-3 sm:grid-cols-6 gap-2"></div>
+
+            <div class="pt-3 border-t border-slate-200 space-y-2">
+              <div class="text-xs font-extrabold text-midnight">הצעות עימוד לדף הנוכחי (לחיצה מסדרת את המדורים בעמוד ללא שינוי טקסט):</div>
+              <div id="alon-page-layouts-grid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5"></div>
+            </div>
           </div>
 
           <!-- Live Color & Page Frame Customizer Bar -->
@@ -1281,13 +1378,13 @@
       </div>
     </div>
 
-    <!-- ==================== ALON LIVE PREVIEW MODAL ==================== -->
-    <div id="alon-preview-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/70 backdrop-blur-xs p-3 sm:p-6">
-      <div class="bg-white rounded-3xl w-full max-w-5xl h-[90vh] shadow-2xl border border-gold/50 flex flex-col overflow-hidden">
-        <div class="px-5 py-3.5 bg-midnight text-white flex items-center justify-between gap-3">
+    <!-- ==================== ALON FULL-SCREEN LIVE PREVIEW MODAL ==================== -->
+    <div id="alon-preview-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/85 backdrop-blur-xs p-2">
+      <div class="bg-white rounded-2xl w-[96vw] h-[94vh] shadow-2xl border border-gold/50 flex flex-col overflow-hidden">
+        <div class="px-5 py-3 bg-midnight text-white flex items-center justify-between gap-3">
           <div class="flex items-center gap-2">
             <i data-lucide="eye" class="w-4 h-4 text-gold-light"></i>
-            <span class="font-torah text-lg font-bold">תצוגה מקדימה חיה של העלון המעומד</span>
+            <span class="font-torah text-lg font-bold">תצוגה מקדימה מלאה (מדמה עלון מודפס אמיתי)</span>
           </div>
           <div class="flex items-center gap-2">
             <button id="btn-modal-export-alon-pdf" type="button" class="px-4 py-1.5 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-extrabold transition">הורד PDF להדפסה</button>
@@ -1296,7 +1393,28 @@
             </button>
           </div>
         </div>
-        <iframe id="alon-preview-iframe" title="תצוגה מקדימה של עלון השבת" class="w-full flex-1 bg-slate-200 border-0"></iframe>
+        <iframe id="alon-preview-iframe" title="תצוגה מקדימה מלאה של העלון" class="w-full flex-1 bg-slate-300 border-0"></iframe>
+      </div>
+    </div>
+
+    <!-- ==================== AI ALTERNATIVE DESIGN PREVIEW MODAL (ZERO TEXT CHANGE) ==================== -->
+    <div id="alon-ai-alt-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/80 backdrop-blur-xs p-3">
+      <div class="bg-white rounded-3xl w-full max-w-4xl h-[90vh] shadow-2xl border-2 border-gold flex flex-col overflow-hidden">
+        <div class="px-5 py-3.5 bg-midnight text-white flex items-center justify-between gap-3">
+          <div>
+            <div class="font-torah text-xl font-bold text-gold-light">חלופת עיצוב ועימוד מוצעת ע"י AI</div>
+            <div id="alon-ai-alt-reason" class="text-xs text-slate-300"></div>
+          </div>
+          <button id="btn-close-ai-alt" type="button" class="p-1.5 rounded-lg hover:bg-white/15"><i data-lucide="x" class="w-5 h-5"></i></button>
+        </div>
+        <iframe id="alon-ai-alt-iframe" title="חלופת עיצוב AI" class="w-full flex-1 bg-slate-200 border-0"></iframe>
+        <div class="px-5 py-3.5 bg-alabaster border-t border-slate-200 flex flex-wrap items-center justify-between gap-3">
+          <span class="text-xs font-bold text-emerald-800">כל הטקסט שכתבת יועתק במלואו לחלופה זו ללא שינוי של מילה אחת!</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-cancel-ai-alt" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-xs font-bold text-slate-700">השאר את העיצוב שלי</button>
+            <button id="btn-apply-ai-alt" type="button" class="px-5 py-2 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-extrabold shadow-md">החל חלופה זו על העלון שלי</button>
+          </div>
+        </div>
       </div>
     </div>
 

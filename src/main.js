@@ -2,7 +2,7 @@
  * Kol HaSefer AI - Modular Application Bootstrap & Event Router.
  */
 
-import { loadState, persistState, store, updateBalanceUI } from './state/store.js';
+import { loadAlonProfileForContact, loadState, persistState, store, updateBalanceUI } from './state/store.js';
 import { renderParashaBar, updateParashaLabel } from './ui/parasha-bar.js';
 import { showToast } from './ui/toast.js';
 import {
@@ -72,12 +72,20 @@ import {
   addBlockToActivePage,
   addCanvasPage,
   addQuickImageToActivePage,
+  applyFrameToSelectedBlock,
+  applyPageLayoutPreset,
+  applyPendingAiAlternative,
+  applyRichTextCommand,
   handleCanvasBlockAction,
   handleCanvasInlineEdit,
+  handleShabbatCityEdit,
   improveCanvasBlockWithAI,
+  openAiAlternativeDesignModal,
   removeCanvasLastPage,
   renderLiveA4Canvas,
   runAiAlonAdvisor,
+  selectBlockById,
+  setAlonPageSize,
   setCanvasFilterPage,
 } from './modules/alon-canvas-editor.js';
 import {
@@ -303,6 +311,68 @@ function bindAlonBuilderEvents() {
   document.getElementById('btn-export-alon-pdf')?.addEventListener('click', exportApprovedAlonPdf);
   document.getElementById('btn-alon-next-week')?.addEventListener('click', advanceAlonToNextWeek);
 
+  // Permanent Alon Identifier by Email or Phone
+  document.getElementById('btn-load-owner-alon')?.addEventListener('click', () => {
+    const raw = document.getElementById('alon-owner-contact-input')?.value?.trim();
+    if (!raw) return showToast('הזן כתובת מייל או מספר טלפון לזיהוי העלון הקבוע שלך', 'error');
+    const res = loadAlonProfileForContact(raw);
+    renderAlonBuilderUI();
+    showToast(
+      res.found
+        ? `העלון הקבוע של ${raw} נטען בהצלחה עם פרשת השבוע הנוכחית!`
+        : `נפתח פרופיל עלון קבוע חדש עבור ${raw} (יישמר אוטומטית כל שבוע)!`,
+      'success',
+    );
+  });
+
+  // 4 Page Sizes (A4 / A5 / B5 / A3)
+  document.querySelectorAll('[data-alon-size]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      setAlonPageSize(btn.getAttribute('data-alon-size'));
+      renderAlonBuilderUI();
+    });
+  });
+
+  // Rich Word-like Text Formatting Bar
+  document.getElementById('rt-font-family')?.addEventListener('change', (e) => applyRichTextCommand('fontFamily', e.target.value));
+  document.getElementById('rt-font-size')?.addEventListener('change', (e) => applyRichTextCommand('fontSize', e.target.value));
+  document.querySelectorAll('[data-rt-cmd]').forEach((btn) => {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+    btn.addEventListener('click', () => applyRichTextCommand(btn.getAttribute('data-rt-cmd')));
+  });
+  document.querySelectorAll('[data-rt-align]').forEach((btn) => {
+    btn.addEventListener('click', () => applyRichTextCommand('textAlign', btn.getAttribute('data-rt-align')));
+  });
+  document.getElementById('rt-text-color')?.addEventListener('input', (e) => applyRichTextCommand('textColor', e.target.value));
+  document.getElementById('rt-bg-color')?.addEventListener('input', (e) => applyRichTextCommand('bgColor', e.target.value));
+  document.getElementById('btn-rt-clear-colors')?.addEventListener('click', () => applyRichTextCommand('clearColors'));
+
+  // 12-Frame & 6-Page-Layout Visual Gallery Drawer
+  document.getElementById('btn-toggle-design-gallery')?.addEventListener('click', () => {
+    document.getElementById('alon-design-gallery-drawer')?.classList.toggle('hidden');
+  });
+  document.getElementById('btn-close-design-gallery')?.addEventListener('click', () => {
+    document.getElementById('alon-design-gallery-drawer')?.classList.add('hidden');
+  });
+  document.getElementById('alon-frame-palette-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pick-frame]');
+    if (btn) applyFrameToSelectedBlock(btn.getAttribute('data-pick-frame'));
+  });
+  document.getElementById('alon-page-layouts-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-apply-page-layout]');
+    if (btn) applyPageLayoutPreset(btn.getAttribute('data-apply-page-layout'));
+  });
+
+  // AI Quality Alert & Non-Destructive Alternative Preview Modal
+  document.getElementById('btn-open-ai-alt')?.addEventListener('click', openAiAlternativeDesignModal);
+  const closeAltModal = () => {
+    document.getElementById('alon-ai-alt-modal')?.classList.add('hidden');
+    document.getElementById('alon-ai-alt-modal')?.classList.remove('flex');
+  };
+  document.getElementById('btn-close-ai-alt')?.addEventListener('click', closeAltModal);
+  document.getElementById('btn-cancel-ai-alt')?.addEventListener('click', closeAltModal);
+  document.getElementById('btn-apply-ai-alt')?.addEventListener('click', applyPendingAiAlternative);
+
   // Page Frame selector & AI Advisor
   document.getElementById('alon-page-frame-select')?.addEventListener('change', (e) => {
     store.alonConfig.pageFrameStyle = e.target.value;
@@ -328,44 +398,57 @@ function bindAlonBuilderEvents() {
     e.target.value = '';
   });
 
-  // Live A4 Canvas Block Controls & Inline Editing (delegated)
+  // Live Free-2D Canvas Block Controls & Inline Editing (delegated)
   const reviewContainer = document.getElementById('alon-review-container');
   reviewContainer?.addEventListener('click', (e) => {
     const delBtn = e.target.closest('[data-cv-delete]');
     if (delBtn) return handleCanvasBlockAction('delete', delBtn.getAttribute('data-cv-delete'));
 
-    const moveBtn = e.target.closest('[data-cv-move]');
-    if (moveBtn) {
-      const [id, dir] = moveBtn.getAttribute('data-cv-move').split('|');
-      return handleCanvasBlockAction('move', id, dir);
+    const layerBtn = e.target.closest('[data-cv-layer]');
+    if (layerBtn) return handleCanvasBlockAction('layer', layerBtn.getAttribute('data-cv-layer'));
+
+    const openFramesBtn = e.target.closest('[data-cv-open-frames]');
+    if (openFramesBtn) return handleCanvasBlockAction('open-frames', openFramesBtn.getAttribute('data-cv-open-frames'));
+
+    const selBgBtn = e.target.closest('[data-cv-select-block]');
+    if (selBgBtn) return selectBlockById(selBgBtn.getAttribute('data-cv-select-block'));
+
+    const addCityBtn = e.target.closest('[data-cv-add-city]');
+    if (addCityBtn) return handleCanvasBlockAction('add-city', addCityBtn.getAttribute('data-cv-add-city'));
+
+    const delCityBtn = e.target.closest('[data-cv-del-city]');
+    if (delCityBtn) {
+      const [id, ci] = delCityBtn.getAttribute('data-cv-del-city').split('|');
+      return handleCanvasBlockAction('del-city', id, ci);
     }
 
     const aiBtn = e.target.closest('[data-cv-ai-improve]');
     if (aiBtn) return improveCanvasBlockWithAI(aiBtn.getAttribute('data-cv-ai-improve'));
   });
 
+  reviewContainer?.addEventListener('input', (e) => {
+    const opRange = e.target.closest('[data-cv-opacity]');
+    if (opRange) return handleCanvasBlockAction('opacity', opRange.getAttribute('data-cv-opacity'), opRange.value);
+  });
+
   reviewContainer?.addEventListener('change', (e) => {
     const pageSel = e.target.closest('[data-cv-page]');
     if (pageSel) return handleCanvasBlockAction('page', pageSel.getAttribute('data-cv-page'), pageSel.value);
 
-    const frameSel = e.target.closest('[data-cv-frame]');
-    if (frameSel) return handleCanvasBlockAction('frame', frameSel.getAttribute('data-cv-frame'), frameSel.value);
-
     const layoutSel = e.target.closest('[data-cv-layout]');
     if (layoutSel) return handleCanvasBlockAction('layout', layoutSel.getAttribute('data-cv-layout'), layoutSel.value);
-
-    const sizeSel = e.target.closest('[data-cv-img-size]');
-    if (sizeSel) return handleCanvasBlockAction('img-size', sizeSel.getAttribute('data-cv-img-size'), sizeSel.value);
-
-    const alignSel = e.target.closest('[data-cv-img-align]');
-    if (alignSel) return handleCanvasBlockAction('img-align', alignSel.getAttribute('data-cv-img-align'), alignSel.value);
   });
 
   reviewContainer?.addEventListener('blur', (e) => {
+    const cityCell = e.target.closest('[data-cv-city-edit]');
+    if (cityCell) {
+      const [id, ci, field] = cityCell.getAttribute('data-cv-city-edit').split('|');
+      return handleShabbatCityEdit(id, Number(ci), field, cityCell.innerText);
+    }
     const editable = e.target.closest('[data-cv-edit]');
     if (!editable) return;
     const [id, field] = editable.getAttribute('data-cv-edit').split('|');
-    handleCanvasInlineEdit(id, field, editable.innerText);
+    handleCanvasInlineEdit(id, field, editable);
   }, true);
 }
 
