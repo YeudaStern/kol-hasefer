@@ -47,6 +47,17 @@ import {
   switchPaymentTab,
 } from './modules/pricing.js';
 import {
+  advanceAlonToNextWeek,
+  clearAlonLogo,
+  exportApprovedAlonPdf,
+  generateFullAlonDraft,
+  handleAlonLogoUpload,
+  regenerateSingleAlonSection,
+  renderAlonBuilderUI,
+  renderGeneratedAlonSections,
+  syncAlonFormToStore,
+} from './modules/alon-builder.js';
+import {
   closePdfModal,
   confirmGeneratePdf,
   copyEditorText,
@@ -59,7 +70,7 @@ import {
 
 function switchView(viewName) {
   store.activeView = viewName;
-  ['home', 'studio', 'kosher-phone', 'pricing'].forEach((v) => {
+  ['home', 'studio', 'alon-pro', 'kosher-phone', 'pricing'].forEach((v) => {
     document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== viewName);
   });
 
@@ -69,6 +80,10 @@ function switchView(viewName) {
       ? 'nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-white text-midnight shadow-sm'
       : 'nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-midnight';
   });
+
+  if (viewName === 'alon-pro') {
+    renderAlonBuilderUI();
+  }
 
   document.getElementById('mobile-menu')?.classList.add('hidden');
   window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -125,6 +140,98 @@ function setupDropzone(el, onFile) {
   el.addEventListener('drop', (e) => {
     const file = e.dataTransfer?.files?.[0];
     if (file) onFile(file);
+  });
+}
+
+function bindAlonBuilderEvents() {
+  // Auto-save form inputs
+  document.querySelectorAll('.alon-sync').forEach((el) => {
+    el.addEventListener('change', syncAlonFormToStore);
+    el.addEventListener('blur', syncAlonFormToStore);
+  });
+
+  // Template selection (delegated)
+  document.getElementById('alon-templates-grid')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-alon-template]');
+    if (!btn) return;
+    store.alonConfig.templateId = btn.getAttribute('data-alon-template');
+    persistState();
+    renderAlonBuilderUI();
+  });
+
+  // Page count selection
+  document.querySelectorAll('[data-alon-pages]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      store.alonConfig.pageCount = Number(btn.getAttribute('data-alon-pages')) || 4;
+      persistState();
+      renderAlonBuilderUI();
+    });
+  });
+
+  // Sections checkbox toggles (delegated)
+  document.getElementById('alon-sections-picker')?.addEventListener('change', (e) => {
+    const input = e.target.closest('[data-alon-section-toggle]');
+    if (!input) return;
+    const id = input.getAttribute('data-alon-section-toggle');
+    const set = new Set(store.alonConfig.selectedSections || []);
+    if (input.checked) set.add(id);
+    else set.delete(id);
+    store.alonConfig.selectedSections = Array.from(set);
+    persistState();
+    renderAlonBuilderUI();
+  });
+
+  // Logo upload
+  document.getElementById('alon-logo-input')?.addEventListener('change', (e) => {
+    handleAlonLogoUpload(e.target.files?.[0]);
+  });
+  document.getElementById('btn-alon-clear-logo')?.addEventListener('click', clearAlonLogo);
+
+  // Generate, export & next week
+  document.getElementById('btn-generate-alon')?.addEventListener('click', generateFullAlonDraft);
+  document.getElementById('btn-export-alon-pdf')?.addEventListener('click', exportApprovedAlonPdf);
+  document.getElementById('btn-alon-next-week')?.addEventListener('click', advanceAlonToNextWeek);
+
+  // Per-section review/edit/approve/regenerate (delegated)
+  const reviewContainer = document.getElementById('alon-review-container');
+  reviewContainer?.addEventListener('click', (e) => {
+    const approveBtn = e.target.closest('[data-alon-approve]');
+    if (approveBtn) {
+      const idx = Number(approveBtn.getAttribute('data-alon-approve'));
+      const sec = store.alonConfig.generatedSections?.[idx];
+      if (sec) {
+        sec.approved = !sec.approved;
+        persistState();
+        renderGeneratedAlonSections();
+      }
+      return;
+    }
+
+    const regenBtn = e.target.closest('[data-alon-regen]');
+    if (regenBtn) {
+      const idx = Number(regenBtn.getAttribute('data-alon-regen'));
+      regenerateSingleAlonSection(idx);
+    }
+  });
+
+  reviewContainer?.addEventListener('input', (e) => {
+    const titleEl = e.target.closest('[data-alon-edit-title]');
+    if (titleEl) {
+      const idx = Number(titleEl.getAttribute('data-alon-edit-title'));
+      if (store.alonConfig.generatedSections?.[idx]) {
+        store.alonConfig.generatedSections[idx].title = titleEl.value;
+        persistState();
+      }
+      return;
+    }
+    const bodyEl = e.target.closest('[data-alon-edit-body]');
+    if (bodyEl) {
+      const idx = Number(bodyEl.getAttribute('data-alon-edit-body'));
+      if (store.alonConfig.generatedSections?.[idx]) {
+        store.alonConfig.generatedSections[idx].content = bodyEl.value;
+        persistState();
+      }
+    }
   });
 }
 
@@ -233,7 +340,7 @@ function bindEvents() {
   document.getElementById('btn-save-history')?.addEventListener('click', saveCurrentToHistory);
   document.getElementById('btn-clear-editor')?.addEventListener('click', clearEditor);
 
-  // Frictionless Delivery (PDF / Word / TXT / Copy / WhatsApp / Email)
+  // Frictionless Delivery
   document.getElementById('btn-export-pdf')?.addEventListener('click', openPdfModal);
   document.getElementById('btn-close-pdf-modal')?.addEventListener('click', closePdfModal);
   document.querySelectorAll('[data-pdf-layout]').forEach((btn) => {
@@ -278,11 +385,11 @@ function bindEvents() {
     simulateIncomingKosherRecording(() => switchView('studio'));
   });
 
-  // Pricing & Checkout
+  // Pricing & Checkout (supports core + separate Alon PRO add-on)
   document.querySelectorAll('[data-checkout]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const [name, mins, pages, price] = btn.getAttribute('data-checkout').split('|');
-      openCheckoutModal(name, Number(mins), Number(pages), Number(price));
+      const [name, mins, pages, price, alonIssues = '0'] = btn.getAttribute('data-checkout').split('|');
+      openCheckoutModal(name, Number(mins), Number(pages), Number(price), Number(alonIssues));
     });
   });
   document.getElementById('btn-close-checkout')?.addEventListener('click', closeCheckoutModal);
@@ -290,6 +397,9 @@ function bindEvents() {
     btn.addEventListener('click', () => switchPaymentTab(btn.getAttribute('data-pay-tab')));
   });
   document.getElementById('btn-complete-checkout')?.addEventListener('click', completeMockCheckout);
+
+  // Alon PRO Builder
+  bindAlonBuilderEvents();
 }
 
 function init() {
@@ -298,11 +408,11 @@ function init() {
   updateBalanceUI();
   renderParashaBar();
   renderProfileGlossaryUI();
+  renderAlonBuilderUI();
   renderKosherUI();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);
 
-  // Restore saved delivery contacts
   const emailInput = document.getElementById('delivery-email-input');
   const phoneInput = document.getElementById('delivery-phone-input');
   if (emailInput && store.deliveryEmail) emailInput.value = store.deliveryEmail;

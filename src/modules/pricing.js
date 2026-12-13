@@ -1,16 +1,17 @@
 /**
  * Pricing & Demo Checkout Module (Nedarim Plus / Credit / Bank Transfer).
+ * Supports both core transcription packages and separate Shabbat Alon PRO add-on packages.
  */
 
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 
-export function openCheckoutModal(name, minutes, pages, price) {
-  store.activePlan = { name, minutes, pages, price };
+export function openCheckoutModal(name, minutes, pages, price, alonIssues = 0) {
+  store.activePlan = { name, minutes, pages, price, alonIssues };
 
   const titleEl = document.getElementById('modal-plan-title');
   const btnEl = document.getElementById('modal-pay-btn-label');
-  if (titleEl) titleEl.textContent = `חבילת ${name} • ₪${price}`;
+  if (titleEl) titleEl.textContent = `${name} • ₪${price}`;
   if (btnEl) btnEl.textContent = `אשר הפעלת חבילה (₪${price})`;
 
   document.getElementById('checkout-form-view')?.classList.remove('hidden');
@@ -43,14 +44,15 @@ export function switchPaymentTab(tab) {
 
 export function completeMockCheckout() {
   if (!store.activePlan) return;
-  const { name, minutes, pages, price } = store.activePlan;
+  const { name, minutes = 0, pages = 0, price, alonIssues = 0 } = store.activePlan;
 
-  store.minutes += minutes;
-  store.pages = pages >= 9000 ? 9999 : store.pages + pages;
+  if (minutes > 0) store.minutes += minutes;
+  if (pages > 0) store.pages = pages >= 9000 ? 9999 : store.pages + pages;
+  if (alonIssues > 0) store.alonCredits += alonIssues;
+
   persistState();
   updateBalanceUI();
 
-  const pagesLabel = pages >= 9000 ? 'כתבי יד (שימוש הוגן)' : `${pages} דפי כתב יד`;
   document.getElementById('checkout-form-view')?.classList.add('hidden');
   document.getElementById('checkout-receipt-view')?.classList.remove('hidden');
 
@@ -58,13 +60,18 @@ export function completeMockCheckout() {
   const idEl = document.getElementById('receipt-id');
   const balEl = document.getElementById('receipt-balance');
 
+  const summaryParts = [];
+  if (minutes > 0) summaryParts.push(`${minutes.toLocaleString('he-IL')} דקות תמלול`);
+  if (pages > 0) summaryParts.push(pages >= 9000 ? 'כתבי יד (שימוש הוגן)' : `${pages} דפי כתב יד`);
+  if (alonIssues > 0) summaryParts.push(`${alonIssues} גיליונות עלון שבת PRO`);
+
   if (sumEl) {
-    sumEl.textContent = `חבילת "${name}" (₪${price}) הופעלה! נוספו לחשבונך ${minutes.toLocaleString('he-IL')} דקות תמלול ו-${pagesLabel}.`;
+    sumEl.textContent = `חבילת "${name}" (₪${price}) הופעלה! נוספו לחשבונך: ${summaryParts.join(' + ')}.`;
   }
   if (idEl) idEl.textContent = `#KS-${Math.floor(100000 + Math.random() * 900000)}`;
   if (balEl) {
-    balEl.textContent = `${store.minutes.toLocaleString('he-IL')} דקות | ${store.pages >= 9000 ? 'ללא הגבלה' : store.pages} דפים`;
+    balEl.textContent = `${store.minutes.toLocaleString('he-IL')} דקות | ${store.alonCredits} גיליונות עלון`;
   }
 
-  showToast(`היתרה עודכנה בהצלחה (+${minutes.toLocaleString('he-IL')} דקות)!`, 'success');
+  showToast(`החבילה הופעלה בהצלחה!`, 'success');
 }

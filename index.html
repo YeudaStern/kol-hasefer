@@ -134,6 +134,10 @@
             <button data-nav="studio" data-nav-target="studio" class="nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-midnight">
               <i data-lucide="sparkles" class="w-4 h-4 text-gold-amber"></i> סטודיו AI
             </button>
+            <button data-nav="alon-pro" data-nav-target="alon-pro" class="nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-midnight">
+              <i data-lucide="newspaper" class="w-4 h-4 text-gold-amber"></i> עלון שבת
+              <span class="text-[10px] font-extrabold bg-gold text-white px-1.5 py-0.5 rounded-md leading-none">PRO</span>
+            </button>
             <button data-nav="kosher-phone" data-nav-target="kosher-phone" class="nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-midnight">
               <i data-lucide="phone-call" class="w-4 h-4"></i> קו כשר
             </button>
@@ -181,6 +185,7 @@
         </div>
         <button data-nav-target="home" class="w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2"><i data-lucide="home" class="w-4 h-4"></i> דף הבית</button>
         <button data-nav-target="studio" class="w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2"><i data-lucide="sparkles" class="w-4 h-4 text-gold-amber"></i> סטודיו AI</button>
+        <button data-nav-target="alon-pro" class="w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-gold-soft flex items-center gap-2"><i data-lucide="newspaper" class="w-4 h-4 text-gold-amber"></i> מחולל עלון שבת <span class="text-[10px] font-extrabold bg-gold text-white px-1.5 py-0.5 rounded">PRO</span></button>
         <button data-nav-target="kosher-phone" class="w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2"><i data-lucide="phone-call" class="w-4 h-4"></i> קו טלפון כשר</button>
         <button data-nav-target="pricing" class="w-full text-right px-4 py-2.5 rounded-xl text-sm font-semibold hover:bg-slate-50 flex items-center gap-2"><i data-lucide="credit-card" class="w-4 h-4"></i> מחירון</button>
       </div>
@@ -657,7 +662,199 @@
         </div>
       </section>
 
-      <!-- ==================== VIEW 3: KOSHER PHONE ==================== -->
+      <!-- ==================== VIEW 3: ALON SHABBAT PRO (PAID ADD-ON) ==================== -->
+      <section id="view-alon-pro" class="view-section hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6">
+        <!-- Top Banner -->
+        <div class="dark-card-mesh text-white rounded-3xl p-6 sm:p-8 border border-gold/40 shadow-elevated flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+          <div class="space-y-2 max-w-2xl">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-xs font-extrabold">
+              <i data-lucide="crown" class="w-3.5 h-3.5"></i> תוסף פרימיום נפרד | עלון שבת מוכן להדפסה (3-4 עמודים)
+            </div>
+            <h1 class="font-torah text-3xl sm:text-4xl font-bold">מחולל עלון שבת קהילתי ב-AI</h1>
+            <p class="text-sm text-slate-300 leading-relaxed">
+              בוחרים פעם אחת תבנית, שם עלון, לוגו וזמני תפילות. המערכת זוכרת הכל ומעדכנת לבד כל שבוע את <strong id="alon-live-parasha" class="text-gold-light">פרשת השבוע</strong> ואת זמני כניסת השבת. כל שבוע רק מזינים כיוון והקדשה, מאשרים את המדורים ומורידים PDF מעומד!
+            </p>
+          </div>
+          <div class="bg-white/10 border border-white/15 rounded-2xl p-4 text-center shrink-0 min-w-[210px] space-y-2">
+            <div class="text-xs text-slate-300">יתרת גיליונות עלון PRO</div>
+            <div class="text-3xl font-extrabold text-gold-light"><span id="alon-credits-badge">1</span> <span class="text-sm font-normal text-white">גיליונות</span></div>
+            <button data-checkout="תוסף עלון שבת PRO (4 גיליונות בחודש)|0|0|49|4" class="w-full py-2 px-3 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-extrabold transition">הוסף חבילת עלונים (₪49)</button>
+          </div>
+        </div>
+
+        <!-- Live 4-City Shabbat Times Preview -->
+        <div class="bg-gold-soft/70 border border-gold-border rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="text-xs font-bold text-midnight flex items-center gap-2">
+            <i data-lucide="clock" class="w-4 h-4 text-gold-amber"></i>
+            זמני השבת האמיתיים שייכנסו אוטומטית לעלון השבוע:
+          </div>
+          <div id="alon-live-shabbat-times" class="flex flex-wrap gap-2"></div>
+        </div>
+
+        <!-- STEP 1 & STEP 2 GRID -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <!-- STEP 1: PERMANENT BRANDING & TEMPLATE (6 cols) -->
+          <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 shadow-soft p-6 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-lg bg-midnight text-gold-light font-extrabold text-xs flex items-center justify-center">1</span>
+                <h2 class="font-torah text-xl font-bold text-midnight">מיתוג קבוע ותבנית (נשמר לכל שבוע)</h2>
+              </div>
+              <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full">נשמר אוטומטית</span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label for="alon-name-input" class="block text-xs font-bold text-midnight mb-1">שם העלון</label>
+                <input id="alon-name-input" type="text" class="alon-sync w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:border-gold focus:outline-none" />
+              </div>
+              <div>
+                <label for="alon-issue-input" class="block text-xs font-bold text-midnight mb-1">מספר גיליון</label>
+                <input id="alon-issue-input" type="number" min="1" class="alon-sync w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold focus:border-gold focus:outline-none" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="alon-subtitle-input" class="block text-xs font-bold text-midnight mb-1">תת כותרת / משפט פתיחה</label>
+                <input id="alon-subtitle-input" type="text" class="alon-sync w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+              </div>
+              <div class="sm:col-span-2">
+                <label for="alon-community-input" class="block text-xs font-bold text-midnight mb-1">שם הקהילה / בית הכנסת / המכון</label>
+                <input id="alon-community-input" type="text" class="alon-sync w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+              </div>
+            </div>
+
+            <!-- Template Picker -->
+            <div>
+              <div class="text-xs font-bold text-midnight mb-2">בחר תבנית עיצוב (סגנון עלון שבת):</div>
+              <div id="alon-templates-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+            </div>
+
+            <!-- Pages & Optional Logo -->
+            <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-bold text-midnight">מספר עמודים:</span>
+                <button type="button" data-alon-pages="3">3 עמודים</button>
+                <button type="button" data-alon-pages="4">4 עמודים (מומלץ לדפוס)</button>
+              </div>
+              <div class="flex items-center gap-2">
+                <label class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-gold-soft border border-slate-200 text-xs font-bold text-midnight cursor-pointer transition">
+                  העלה לוגו קהילה
+                  <input id="alon-logo-input" type="file" accept="image/*" class="hidden" />
+                </label>
+                <img id="alon-logo-preview" alt="לוגו קהילה" class="hidden w-9 h-9 object-contain rounded-lg border border-slate-200 bg-white p-0.5" />
+                <button id="btn-alon-clear-logo" type="button" class="hidden text-xs text-red-600 hover:underline">הסר</button>
+              </div>
+            </div>
+
+            <!-- Prayer Times Box -->
+            <div class="pt-2 border-t border-slate-100 space-y-2">
+              <label class="flex items-center gap-2 text-xs font-bold text-midnight cursor-pointer">
+                <input id="alon-include-prayers" type="checkbox" checked class="alon-sync accent-amber-600" />
+                הצג תיבת זמני תפילות ושיעורים בגב העלון
+              </label>
+              <textarea id="alon-prayer-times" rows="3" class="alon-sync w-full p-3 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none"></textarea>
+            </div>
+          </div>
+
+          <!-- STEP 2: WEEKLY CONTENT & DEDICATION (6 cols) -->
+          <div class="lg:col-span-6 bg-white rounded-3xl border border-slate-200 shadow-soft p-6 space-y-5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div class="flex items-center gap-2.5">
+                <span class="w-7 h-7 rounded-lg bg-gold text-white font-extrabold text-xs flex items-center justify-center">2</span>
+                <h2 class="font-torah text-xl font-bold text-midnight">תוכן השבוע, מדורים והקדשה</h2>
+              </div>
+              <button id="btn-alon-next-week" type="button" class="text-xs font-bold text-gold-amber hover:underline">קדם לשבוע הבא (+1)</button>
+            </div>
+
+            <!-- Weekly Dedication -->
+            <div class="bg-gold-soft/70 border border-gold-border rounded-2xl p-4 space-y-2.5">
+              <div class="text-xs font-extrabold text-midnight flex items-center gap-1.5">
+                <i data-lucide="heart-handshake" class="w-4 h-4 text-gold-amber"></i>
+                הקדשת הגיליון השבוע (מופיע במסגרת מוזהבת בשער):
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <select id="alon-dedication-type" class="alon-sync px-3 py-2 rounded-xl bg-white border border-gold-border text-xs font-bold text-midnight focus:outline-none">
+                  <option value="לעילוי נשמת">לעילוי נשמת</option>
+                  <option value="לרפואה שלמה">לרפואה שלמה</option>
+                  <option value="להצלחה וברכה">להצלחה וברכה</option>
+                  <option value="לזיווג הגון">לזיווג הגון</option>
+                  <option value="לזכות התורמים">לזכות התורמים</option>
+                </select>
+                <input
+                  id="alon-dedication-text"
+                  type="text"
+                  placeholder="למשל: ר׳ ישראל בן ר׳ אברהם ז״ל, נלב״ע י״ד בטבת"
+                  class="alon-sync sm:col-span-2 px-3 py-2 rounded-xl bg-white border border-gold-border text-xs focus:border-gold focus:outline-none"
+                />
+              </div>
+            </div>
+
+            <!-- Weekly Direction / Idea -->
+            <div>
+              <label for="alon-weekly-direction" class="block text-xs font-bold text-midnight mb-1.5">
+                כיוון, נושא או חידוש קצר לשלב השבוע בעלון (אופציונלי):
+              </label>
+              <textarea
+                id="alon-weekly-direction"
+                rows="2"
+                placeholder="למשל: דגש על שמירת הלשון וחינוך ילדים בפרשה, או הדבק כאן חידוש קצר שתרצה שה-AI יפתח..."
+                class="alon-sync w-full p-3 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none"
+              ></textarea>
+            </div>
+
+            <!-- Sections Picker -->
+            <div>
+              <div class="text-xs font-bold text-midnight mb-2">בחר מדורים לכלול בגיליון (לפחות 3 מדורים):</div>
+              <div id="alon-sections-picker" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+            </div>
+
+            <!-- Generate CTA -->
+            <button
+              id="btn-generate-alon"
+              type="button"
+              class="w-full py-4 rounded-2xl bg-gradient-to-l from-midnight via-midnight-700 to-midnight hover:opacity-95 text-white font-extrabold text-sm shadow-elevated transition flex items-center justify-center gap-2 border border-gold/50"
+            >
+              <i data-lucide="sparkles" class="w-4 h-4 text-gold-light"></i>
+              צור טיוטת עלון שבת ב-AI (3-4 עמודים) לאישור
+            </button>
+
+            <div id="alon-loading-box" class="hidden p-4 rounded-2xl bg-midnight text-white text-xs font-bold flex items-center justify-center gap-3">
+              <div class="w-5 h-5 rounded-full border-2 border-gold-border border-t-gold animate-spin"></div>
+              <span>כותב ומעמד את כל מדורי העלון לפי פרשת השבוע האמיתית... (כ-10 שניות)</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- STEP 3: REVIEW, APPROVE & EXPORT PRINT PDF -->
+        <div id="alon-review-anchor" class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5">
+              <span class="w-7 h-7 rounded-lg bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center">3</span>
+              <h2 class="font-torah text-2xl font-bold text-midnight">עריכה, אישור מדורים וייצוא ל-PDF מעומד</h2>
+            </div>
+            <span id="alon-approval-status" class="text-xs font-bold text-slate-600 bg-white px-3 py-1.5 rounded-xl border border-slate-200"></span>
+          </div>
+
+          <div id="alon-review-container" class="space-y-4"></div>
+
+          <!-- Sticky Export Bar -->
+          <div id="alon-export-bar" class="hidden bg-midnight text-white rounded-3xl p-5 border border-gold/50 shadow-elevated flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div>
+              <div class="font-torah text-xl font-bold text-gold-light">העלון נראה בדיוק כמו שרצית?</div>
+              <div class="text-xs text-slate-300">המערכת תפיק קובץ PDF מעומד ב-2 טורים עם שער, הקדשה, זמני שבת ל-4 ערים וזמני תפילות.</div>
+            </div>
+            <button
+              id="btn-export-alon-pdf"
+              type="button"
+              class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-gold hover:bg-gold-amber text-white font-extrabold text-sm shadow-lg transition flex items-center justify-center gap-2 shrink-0"
+            >
+              <i data-lucide="printer" class="w-4 h-4"></i>
+              הפק PDF מעומד ומוכן להדפסה
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 4: KOSHER PHONE ==================== -->
       <section id="view-kosher-phone" class="view-section hidden max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
         <div class="bg-white rounded-3xl border border-slate-200 shadow-soft p-6 sm:p-10 space-y-6">
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 pb-6">
@@ -747,7 +944,34 @@
                 <li>✓ תשלום בנדרים פלוס / חשבונית מס</li>
               </ul>
             </div>
-            <button data-checkout="ישיבה / מוסד|3000|9999|189" class="mt-7 w-full py-3 rounded-xl bg-slate-100 hover:bg-midnight hover:text-white font-bold text-sm text-midnight transition">בחר חבילה</button>
+            <button data-checkout="ישיבה / מוסד|3000|9999|189|0" class="mt-7 w-full py-3 rounded-xl bg-slate-100 hover:bg-midnight hover:text-white font-bold text-sm text-midnight transition">בחר חבילה</button>
+          </div>
+        </div>
+
+        <!-- SEPARATE PAID ADD-ON: SHABBAT ALON PRO -->
+        <div class="mt-10 dark-card-mesh text-white rounded-3xl border-2 border-gold p-7 sm:p-9 shadow-elevated">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+            <div class="space-y-2 max-w-2xl">
+              <span class="inline-block text-[11px] font-extrabold px-3 py-1 rounded-full bg-gold text-white">תוסף נפרד ומיוחד לקהילות ורבנים</span>
+              <h2 class="font-torah text-3xl font-bold text-gold-light">מחולל עלון שבת PRO (3-4 עמודים מעומדים)</h2>
+              <p class="text-sm text-slate-300 leading-relaxed">
+                הפקת עלון שבת שלם, מעומד ומוכן להדפסה עם טמפליטים חרדיים, הקדשה שבועית לעילוי נשמה, זמני שבת ל-4 ערים וזיכרון אוטומטי לכל שבוע.
+              </p>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
+              <div class="bg-white/10 border border-white/15 rounded-2xl p-4 text-center space-y-2">
+                <div class="text-xs font-bold text-slate-200">גיליון בודד</div>
+                <div class="text-3xl font-extrabold">₪19</div>
+                <div class="text-[11px] text-slate-300">הפקת עלון 1 מלא</div>
+                <button data-checkout="עלון שבת PRO (גיליון בודד)|0|0|19|1" class="w-full py-2 rounded-xl bg-white text-midnight font-extrabold text-xs hover:bg-gold-soft transition">רכוש גיליון</button>
+              </div>
+              <div class="bg-gold/20 border-2 border-gold rounded-2xl p-4 text-center space-y-2">
+                <div class="text-xs font-bold text-gold-light">מנוי חודשי (מומלץ)</div>
+                <div class="text-3xl font-extrabold">₪49 <span class="text-xs font-normal">/חודש</span></div>
+                <div class="text-[11px] text-slate-200">4 גיליונות בחודש (₪12 לגיליון)</div>
+                <button data-checkout="תוסף עלון שבת PRO (4 גיליונות בחודש)|0|0|49|4" class="w-full py-2 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold text-xs transition">הפעל מנוי עלון</button>
+              </div>
+            </div>
           </div>
         </div>
       </section>

@@ -1,7 +1,7 @@
 /**
  * Centralized application state & localStorage persistence.
  * No Google login required - generates an anonymous clientId for rate-limit/usage tracking
- * and remembers the user's preferred delivery email, WhatsApp phone, Torah style, and personal glossary.
+ * and remembers delivery contacts, Torah style, personal glossary, and weekly Alon Shabbat branding.
  */
 
 const STORAGE_KEY = 'kol_hasefer_v2_state';
@@ -10,16 +10,37 @@ function generateClientId() {
   return 'kh_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
+const defaultAlonConfig = {
+  newsletterName: 'אור השבת',
+  subtitle: 'עלון שבועי לפרשת השבוע, הלכה וסיפורי צדיקים',
+  communityName: 'קהילת ובית המדרש המרכזי',
+  issueNumber: 1,
+  templateId: 'classic-gold', // 'classic-gold' | 'yeshiva-navy' | 'chasidi-warm' | 'modern-emerald'
+  pageCount: 4, // 3 | 4
+  dedicationType: 'לעילוי נשמת',
+  dedicationText: '',
+  weeklyDirection: '',
+  selectedSections: ['main_parasha', 'halacha', 'story', 'vort_table', 'kids_quiz', 'shut'],
+  includePrayerTimes: true,
+  prayerTimes:
+    'מנחה ערב שבת: 10 דק׳ אחרי הדלקת נרות\nשחרית שבת קודש: 08:15\nשיעור הדף היומי: 16:00\nמנחה וסעודה שלישית: 16:45',
+  logoDataUrl: '',
+  generatedSections: [],
+};
+
 const defaultState = {
   clientId: generateClientId(),
   activeView: 'home',
   studioTab: 'audio',
   minutes: 60,
   pages: 15,
+  alonCredits: 1, // 1 trial issue included; separate paid PRO add-on for monthly/single issues
   pronunciation: 'אשכנזית / ישיבתית',
-  qualityMode: 'balanced', // 'balanced' | 'high'
-  torahStyle: 'litai', // 'litai' | 'chasidi' | 'sefardi' | 'modern'
+  qualityMode: 'balanced',
+  torahStyle: 'litai',
   parashaLabel: 'פרשת השבוע',
+  currentRealParasha: '',
+  shabbatCities: [],
   glossary: ['רשב"א', 'קצות החושן', 'נתיבות המשפט', 'אביי ורבא', 'ייאוש שלא מדעת'],
   deliveryEmail: '',
   deliveryPhone: '',
@@ -28,6 +49,7 @@ const defaultState = {
   largeText: false,
   history: [],
   kosherPhone: null,
+  alonConfig: { ...defaultAlonConfig },
 
   // Transient runtime state (not persisted)
   mediaRecorder: null,
@@ -47,7 +69,10 @@ const defaultState = {
   activePlan: null,
 };
 
-export const store = { ...defaultState };
+export const store = {
+  ...defaultState,
+  alonConfig: { ...defaultAlonConfig },
+};
 
 export function loadState() {
   try {
@@ -61,6 +86,7 @@ export function loadState() {
       'clientId',
       'minutes',
       'pages',
+      'alonCredits',
       'pronunciation',
       'qualityMode',
       'torahStyle',
@@ -79,9 +105,21 @@ export function loadState() {
         store[k] = parsed[k];
       }
     }
+    if (parsed.alonConfig && typeof parsed.alonConfig === 'object') {
+      store.alonConfig = {
+        ...defaultAlonConfig,
+        ...parsed.alonConfig,
+        selectedSections: Array.isArray(parsed.alonConfig.selectedSections)
+          ? parsed.alonConfig.selectedSections
+          : [...defaultAlonConfig.selectedSections],
+        generatedSections: Array.isArray(parsed.alonConfig.generatedSections)
+          ? parsed.alonConfig.generatedSections
+          : [],
+      };
+    }
     if (!store.clientId) store.clientId = generateClientId();
   } catch {
-    // Ignore storage errors (private browsing)
+    // Ignore storage errors
   }
 }
 
@@ -91,6 +129,7 @@ export function persistState() {
       clientId: store.clientId,
       minutes: store.minutes,
       pages: store.pages,
+      alonCredits: store.alonCredits,
       pronunciation: store.pronunciation,
       qualityMode: store.qualityMode,
       torahStyle: store.torahStyle,
@@ -103,6 +142,11 @@ export function persistState() {
       largeText: store.largeText,
       history: store.history.slice(0, 40),
       kosherPhone: store.kosherPhone,
+      alonConfig: {
+        ...store.alonConfig,
+        // Cap logo size in localStorage
+        logoDataUrl: String(store.alonConfig?.logoDataUrl || '').slice(0, 180_000),
+      },
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
   } catch {
@@ -113,14 +157,17 @@ export function persistState() {
 export function updateBalanceUI() {
   const pagesDisplay = store.pages >= 9000 ? 'ללא הגבלה' : store.pages.toLocaleString('he-IL');
   const minsDisplay = store.minutes.toLocaleString('he-IL');
+  const alonDisplay = store.alonCredits.toLocaleString('he-IL');
 
   const elMin = document.getElementById('balance-minutes');
   const elPages = document.getElementById('balance-pages');
   const elMobMin = document.getElementById('mobile-balance-minutes');
   const elMobPages = document.getElementById('mobile-balance-pages');
+  const elAlon = document.getElementById('alon-credits-badge');
 
   if (elMin) elMin.textContent = minsDisplay;
   if (elPages) elPages.textContent = pagesDisplay;
   if (elMobMin) elMobMin.textContent = minsDisplay;
   if (elMobPages) elMobPages.textContent = pagesDisplay;
+  if (elAlon) elAlon.textContent = alonDisplay;
 }

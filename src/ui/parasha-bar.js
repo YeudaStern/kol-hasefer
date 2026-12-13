@@ -1,7 +1,5 @@
 /**
- * Live Torah Calendar, Real Current Parashat HaShavua & Shabbat Countdown Bar.
- * Fetches real Israeli Parasha & candle-lighting times via /api/parasha (NetFree-safe server proxy),
- * with automatic offline fallback.
+ * Live Torah Calendar, Real Current Parashat HaShavua & 4-City Shabbat Times Bar.
  */
 
 import { getHebrewDateInfo, getShabbatCountdown } from '../config/constants.js';
@@ -43,11 +41,35 @@ function formatCountdownFromIso(isoStr) {
 export function syncParashaInputs(parashaName) {
   const topInput = document.getElementById('parasha-quick-input');
   const studioBadge = document.getElementById('studio-current-parasha');
+  const alonBadge = document.getElementById('alon-live-parasha');
   const pdfInput = document.getElementById('pdf-parasha-input');
 
   if (topInput) topInput.value = parashaName;
   if (studioBadge) studioBadge.textContent = parashaName;
+  if (alonBadge) alonBadge.textContent = parashaName;
   if (pdfInput) pdfInput.value = parashaName;
+}
+
+export function renderAlonCitiesPreview() {
+  const box = document.getElementById('alon-live-shabbat-times');
+  if (!box) return;
+
+  const cities = store.shabbatCities || [];
+  if (cities.length === 0) {
+    box.innerHTML = '<span class="text-xs text-slate-400">זמני שבת יתעדכנו אוטומטית בהפקת העלון</span>';
+    return;
+  }
+
+  box.innerHTML = cities
+    .map(
+      (c) => `
+      <div class="bg-white border border-gold-border/70 rounded-xl px-3 py-1.5 text-center">
+        <div class="text-[11px] font-bold text-midnight">${c.name}</div>
+        <div class="text-[10px] text-slate-600">כניסה <strong>${c.candles || '--:--'}</strong> | צאת <strong>${c.havdalah || '--:--'}</strong></div>
+      </div>
+    `,
+    )
+    .join('');
 }
 
 export async function renderParashaBar() {
@@ -67,7 +89,6 @@ export async function renderParashaBar() {
 
   syncParashaInputs(store.parashaLabel || 'פרשת השבוע');
 
-  // Fetch real current Israeli Parashat HaShavua & candle-lighting from server
   try {
     const res = await fetch('/api/parasha');
     if (!res.ok) return;
@@ -75,10 +96,14 @@ export async function renderParashaBar() {
 
     if (data?.parasha && data.parasha !== 'פרשת השבוע') {
       store.currentRealParasha = data.parasha;
-      // Always update to the real current Parasha on load
       store.parashaLabel = data.parasha;
       persistState();
       syncParashaInputs(data.parasha);
+    }
+
+    if (Array.isArray(data?.cities) && data.cities.length > 0) {
+      store.shabbatCities = data.cities;
+      renderAlonCitiesPreview();
     }
 
     if (data?.candleLightingIso && shabbatEl) {
