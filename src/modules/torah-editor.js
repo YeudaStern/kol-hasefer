@@ -1,7 +1,9 @@
 /**
  * Smart Torah Editor & AI Transformations
- * Includes: Sefer, Alon Shabbat, 3-Min Shabbat Vort, Kashiyot/Shu"t + Review Questions,
- * Citations + Sefaria Links, Verse Nikud, Expand Abbreviations, and Summary.
+ * Includes: Sefer, Alon Shabbat (connected to real current Parasha + custom direction),
+ * 3-Min Shabbat Vort (connected to real current Parasha + custom direction),
+ * Kashiyot/Shu"t + Review Questions, Citations + Sefaria Links, Verse Nikud,
+ * Expand Abbreviations, and Summary.
  */
 
 import { callGeminiAPI } from '../services/api.js';
@@ -19,15 +21,17 @@ const AI_MODES = {
   },
   alon: {
     taskType: 'alon',
-    label: 'מעבד למאמר מרתק לעלון שבת...',
+    allowEmpty: true,
+    label: 'כותב ומעבד עלון שבת לפרשת השבוע...',
     instruction:
-      'עבד את הטקסט הבא למאמר קולח, מרתק ומעורר לב המתאים לעלון שבת. הוסף כותרת מושכת (##), כותרות ביניים קצרות, ופסקת סיום עם מסר מעשי לשולחן שבת. החזר רק את המאמר הערוך.',
+      'כתוב ועבד מאמר קולח, מרתק ומעורר לב המתאים לעלון שבת. הוסף כותרת מושכת (##), כותרות ביניים קצרות, קשר ברור לפרשת השבוע, ופסקת סיום עם מסר מעשי לשולחן שבת. החזר רק את המאמר הערוך.',
   },
   vort: {
     taskType: 'vort',
-    label: 'מזקק לדבר תורה קצר (3 דקות) לשולחן שבת...',
+    allowEmpty: true,
+    label: 'מזקק וורט קצר (3 דקות) לפרשת השבוע...',
     instruction:
-      'הפוך את הטקסט הבא ל"וורט" קצר, חד ומרתק של 3 דקות המתאים לאמירה בעל-פה בשולחן שבת. מבנה: כותרת פתיחה מושכת (##), פתיחה עם שאלה חזקה, התשובה הבהירה, ונקודה קצרה לחיים. החזר רק את דבר התורה.',
+      'כתוב "וורט" קצר, חד ומרתק של 3 דקות המתאים לאמירה בעל-פה בשולחן שבת, מחובר ישירות לפרשת השבוע הנוכחית. מבנה: כותרת פתיחה מושכת (##), פסוק או שאלה חזקה מהפרשה, תשובה בהירה ומחודדת, ונקודה קצרה לחיים. החזר רק את דבר התורה.',
   },
   kashiyot: {
     taskType: 'kashiyot',
@@ -148,42 +152,78 @@ export function extractAndRenderSefariaLinks(text) {
 
 export async function runAiTextTransform(mode) {
   const editor = document.getElementById('torah-editor');
-  const currentText = editor?.innerText?.trim();
-  if (!currentText) {
+  const currentText = editor?.innerText?.trim() || '';
+  const cfg = AI_MODES[mode];
+  if (!cfg) return;
+
+  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+  const customTopic = document.getElementById('shabbat-topic-input')?.value?.trim() || '';
+
+  if (!currentText && !cfg.allowEmpty) {
     showToast('העורך ריק! תמלל שמע, פענח כתב יד או טען דוגמה תחילה.', 'error');
     return;
   }
 
-  const cfg = AI_MODES[mode];
-  if (!cfg) return;
-
   const overlay = document.getElementById('editor-loading-overlay');
   const msgEl = document.getElementById('editor-loading-msg');
-  if (msgEl) msgEl.textContent = cfg.label;
+  if (msgEl) {
+    msgEl.textContent =
+      mode === 'vort' || mode === 'alon'
+        ? `${cfg.label} (${parasha})`
+        : cfg.label;
+  }
   overlay?.classList.remove('hidden');
 
   try {
     const profileCtx = getStyleAndGlossaryPromptContext();
+    let userText = '';
+
+    if (mode === 'vort' || mode === 'alon') {
+      const topicLine = customTopic
+        ? `\nכיוון, רעיון או נושא שביקש המשתמש לשלב: "${customTopic}".`
+        : '';
+      const sourceBlock = currentText
+        ? `\n\nהטקסט / השיעור הקיים בעורך שעליו יש להתבסס ולחבר לפרשה:\n${currentText}`
+        : `\n\nאין טקסט קיים בעורך. צור תוכן מקורי, עמוק ומדויק ישירות על ${parasha}${customTopic ? ` סביב הכיוון שביקש המשתמש` : ''}.`;
+
+      userText = `${cfg.instruction}\nפרשת השבוע הנוכחית: ${parasha}.${topicLine}${sourceBlock}`;
+    } else {
+      userText = `${cfg.instruction}\n\nהטקסט לעיבוד:\n${currentText}`;
+    }
+
     const payload = {
       systemInstruction: {
         parts: [
           {
-            text: `אתה עורך תורני בכיר ומומחה לספרות הש"ס, הפוסקים, החסידות והעלונים.${profileCtx}`,
+            text: `אתה עורך תורני בכיר ומומחה לספרות הש"ס, הפוסקים, החסידות והעלונים. הקפד על עברית תקינה וללא שימוש במקפים ארוכים (ללא מקף ארוך).${profileCtx}`,
           },
         ],
       },
       contents: [
         {
           role: 'user',
-          parts: [{ text: `${cfg.instruction}\n\nהטקסט לעיבוד:\n${currentText}` }],
+          parts: [{ text: userText }],
         },
       ],
     };
 
     const { text, modelUsed } = await callGeminiAPI(payload, { taskType: cfg.taskType });
-    editor.innerText = text;
+    // Strip any stray em/en dashes from AI output as well
+    const cleanText = text.replace(/\s*[\\u2014\\u2013]\s*/g, ', ').replace(/,\s*,/g, ',');
+
+    const titleEl = document.getElementById('editor-doc-title');
+    if ((mode === 'vort' || mode === 'alon') && (!currentText || titleEl?.value === 'מסמך תורני חדש')) {
+      const autoTitle =
+        mode === 'vort'
+          ? `וורט לשולחן שבת | ${parasha}${customTopic ? ` (${customTopic.slice(0, 30)})` : ''}`
+          : `עלון שבת | ${parasha}${customTopic ? ` (${customTopic.slice(0, 30)})` : ''}`;
+      if (titleEl) titleEl.value = autoTitle;
+      addToHistory(autoTitle, cleanText, mode === 'vort' ? 'וורט לשבת' : 'עלון שבת');
+    }
+
+    editor.innerText = cleanText;
     updateEditorStats();
-    extractAndRenderSefariaLinks(text);
+    extractAndRenderSefariaLinks(cleanText);
 
     const modelBadge = document.getElementById('editor-model-badge');
     if (modelBadge) {
@@ -191,7 +231,7 @@ export async function runAiTextTransform(mode) {
       modelBadge.classList.remove('hidden');
     }
 
-    showToast('הטקסט עובד בהצלחה!', 'success');
+    showToast('הטקסט נוצר ועובד בהצלחה!', 'success');
   } catch (err) {
     showToast(`שגיאה בעיבוד הטקסט: ${err.message}`, 'error');
   } finally {

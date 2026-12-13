@@ -1,6 +1,6 @@
 /**
  * Centralized application state & localStorage persistence.
- * No Google login required — generates an anonymous clientId for rate-limit/usage tracking
+ * No Google login required - generates an anonymous clientId for rate-limit/usage tracking
  * and remembers the user's preferred delivery email, WhatsApp phone, Torah style, and personal glossary.
  */
 

@@ -134,7 +134,7 @@ export function validateGeminiPayload(body) {
 
   // Keep safely under Vercel 4.5MB JSON request limit
   if (totalInlineBytes > 3.5 * 1024 * 1024) {
-    return { valid: false, error: 'הקובץ גדול מדי לשליחה ישירה — יש להשתמש בחלוקה אוטומטית' };
+    return { valid: false, error: 'הקובץ גדול מדי לשליחה ישירה - יש להשתמש בחלוקה אוטומטית' };
   }
 
   return { valid: true, totalTextChars, totalInlineBytes };

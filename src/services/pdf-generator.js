@@ -198,7 +198,7 @@ export function buildPdfDocumentHtml({ title, text, layout = 'sefer', parasha = 
 </head>
 <body>
   <div class="print-toolbar">
-    <span>תצוגה מוכנה להדפסה / שמירה כ-PDF — בחר <strong>"שמור כ-PDF"</strong> בחלון ההדפסה</span>
+    <span>תצוגה מוכנה להדפסה / שמירה כ-PDF - בחר <strong>"שמור כ-PDF"</strong> בחלון ההדפסה</span>
     <button class="print-btn" onclick="window.print()">שמור כ-PDF / הדפס</button>
   </div>
   <div class="page-frame">

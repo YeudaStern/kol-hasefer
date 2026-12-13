@@ -54,7 +54,7 @@ export function renderKosherUI() {
 
 export function simulateIncomingKosherRecording(onOpenStudio) {
   if (!store.kosherPhone) return;
-  const title = `הקלטה מהקו הכשר (${store.kosherPhone.phone}) – הלכות שבת`;
+  const title = `הקלטה מהקו הכשר (${store.kosherPhone.phone}) - הלכות שבת`;
   const text = `בס"ד. שלום וברכה לכל הלומדים. נקודה קצרה בהלכות מוקצה בשבת: מרן בשולחן ערוך (אורח חיים סימן ש"ח סעיף ג') מבאר שכלי שמלאכתו לאיסור מותר לטלטלו לצורך גופו או לצורך מקומו.\n\nלכן, אם נשאר חפץ שמלאכתו לאיסור על כיסא שצריכים לשבת עליו בשבת, מותר להזיזו למקום סמוך כדי לפנות את המקום לישיבה. שבת שלום ומבורך!`;
 
   if (store.minutes >= 2) store.minutes -= 2;

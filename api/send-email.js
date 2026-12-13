@@ -7,7 +7,7 @@ import {
 
 export default async function handler(req, res) {
   if (!applyCors(req, res)) {
-    return res.status(403).json({ error: 'Origin not allowed' });
+    return res.status(403).json({ sent: false, error: 'Origin not allowed' });
   }
 
   if (req.method === 'OPTIONS') {
@@ -15,10 +15,10 @@ export default async function handler(req, res) {
   }
 
   if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
+    return res.status(405).json({ sent: false, error: 'Method Not Allowed' });
   }
 
-  const rl = checkRateLimit(req, { bucket: 'email', maxRequests: 10, windowMs: 60_000 });
+  const rl = checkRateLimit(req, { bucket: 'email', maxRequests: 12, windowMs: 60_000 });
   if (!rl.allowed) {
     res.setHeader('Retry-After', String(rl.retryAfterSec));
     return res.status(429).json({
@@ -27,7 +27,16 @@ export default async function handler(req, res) {
     });
   }
 
-  const { to, subject, text, parasha } = req.body || {};
+  let parsedBody = req.body;
+  if (typeof parsedBody === 'string') {
+    try {
+      parsedBody = JSON.parse(parsedBody);
+    } catch {
+      return res.status(400).json({ sent: false, error: 'גוף בקשה לא תקין' });
+    }
+  }
+
+  const { to, subject, text, parasha } = parsedBody || {};
   const cleanEmail = sanitizeEmail(to);
   if (!cleanEmail) {
     return res.status(400).json({ sent: false, error: 'כתובת מייל לא תקינה' });
@@ -49,7 +58,7 @@ export default async function handler(req, res) {
 
   try {
     const fromAddr = process.env.EMAIL_FROM || 'קול הספר AI <onboarding@resend.dev>';
-    const cleanSubject = String(subject || 'מסמך תורני — קול הספר AI').slice(0, 180);
+    const cleanSubject = String(subject || 'מסמך תורני | קול הספר AI').slice(0, 180);
     const paragraphsHtml = bodyText
       .split(/\n{2,}/)
       .map((p) => `<p style="margin: 0 0 14px 0;">${escapeHtml(p).replace(/\n/g, '<br/>')}</p>`)
@@ -81,7 +90,7 @@ export default async function handler(req, res) {
             </div>
             <hr style="margin: 28px 0 14px 0; border: none; border-top: 1px solid #E2E8F0;" />
             <p style="font-size: 12px; color: #64748B; margin: 0;">
-              הופק ונשלח אוטומטית באמצעות <strong>קול הספר AI</strong> — תמלול תורני, פענוח כתבי יד ועימוד PDF.
+              הופק ונשלח אוטומטית באמצעות <strong>קול הספר AI</strong> (תמלול תורני, פענוח כתבי יד ועימוד PDF).
             </p>
           </div>
         `,
@@ -91,15 +100,15 @@ export default async function handler(req, res) {
 
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      return res.status(response.status).json({
+      return res.status(200).json({
         sent: false,
         configured: true,
-        error: data?.message || 'שגיאה בשליחת המייל',
+        error: data?.message || 'שגיאה בשליחת המייל מהשרת',
       });
     }
 
     return res.status(200).json({ sent: true, configured: true, id: data.id });
   } catch (error) {
-    return res.status(500).json({ sent: false, configured: true, error: error.message });
+    return res.status(200).json({ sent: false, configured: true, error: error.message });
   }
 }

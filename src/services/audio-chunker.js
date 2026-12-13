@@ -1,5 +1,5 @@
 /**
- * Client-side Audio Chunker for long recordings (10–60+ minutes).
+ * Client-side Audio Chunker for long recordings (10-60+ minutes).
  * Decodes audio via Web Audio API, downsamples to 16kHz Mono PCM WAV,
  * and splits into ~75-second chunks (~2.4MB each) so every chunk fits safely
  * under serverless payload limits and transcribes reliably with live progress.

@@ -110,7 +110,7 @@ export default async function handler(req, res) {
         body: JSON.stringify({
           from: process.env.EMAIL_FROM || 'קול הספר AI <onboarding@resend.dev>',
           to: [targetEmail],
-          subject: `תמלול חדש מהקו הכשר (${phone}) — קול הספר AI`,
+          subject: `תמלול חדש מהקו הכשר (${phone}) - קול הספר AI`,
           text: transcript,
           html: `<div dir="rtl" style="font-family: David, Arial, sans-serif; line-height: 1.85;">
             <h2>תמלול חדש מהקו הכשר (${escapeHtml(phone)})</h2>

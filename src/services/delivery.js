@@ -3,7 +3,7 @@
  * Users can export to:
  *  - Real Torah PDF (via modal layout picker)
  *  - WhatsApp (phone number -> formatted Hebrew message via wa.me)
- *  - Email (via /api/send-email with Gmail/mailto fallback)
+ *  - Email (via /api/send-email with safe Gmail compose fallback - never crashes!)
  *  - Word (.doc RTL)
  *  - TXT
  *  - Clipboard Copy
@@ -37,6 +37,19 @@ function downloadBlob(blob, filename) {
 }
 
 /**
+ * Safely opens an external URL in a new tab without triggering false popup-blocker fallbacks.
+ */
+function openExternalTab(url) {
+  const a = document.createElement('a');
+  a.href = url;
+  a.target = '_blank';
+  a.rel = 'noopener noreferrer';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+}
+
+/**
  * Normalizes Israeli mobile numbers (e.g., 052-1234567 -> 972521234567).
  */
 export function normalizeIsraeliWhatsApp(phone) {
@@ -56,7 +69,7 @@ export function normalizeIsraeliWhatsApp(phone) {
 
 export function getEditorDoc() {
   const title =
-    document.getElementById('editor-doc-title')?.value?.trim() || 'מסמך תורני — קול הספר AI';
+    document.getElementById('editor-doc-title')?.value?.trim() || 'מסמך תורני | קול הספר AI';
   const text = document.getElementById('torah-editor')?.innerText?.trim() || '';
   return { title, text };
 }
@@ -131,7 +144,7 @@ export function exportToWord() {
 
 export function openPdfModal() {
   const { text } = getEditorDoc();
-  if (!text) return showToast('העורך ריק — תמלל שמע, פענח כתב יד או טען דוגמה תחילה', 'error');
+  if (!text) return showToast('העורך ריק. תמלל שמע, פענח כתב יד או צור וורט תחילה.', 'error');
 
   const modal = document.getElementById('pdf-modal');
   const parashaInput = document.getElementById('pdf-parasha-input');
@@ -159,14 +172,19 @@ export function confirmGeneratePdf(layout) {
 
   closePdfModal();
   generateRealTorahPdf({ title, text, layout, parasha, author });
-  showToast('נפתח מסמך ה-PDF התורני — בחר "שמור כ-PDF" להורדה!', 'success');
+  showToast('נפתח מסמך ה-PDF התורני. בחר "שמור כ-PDF" להורדה!', 'success');
 }
 
 export async function sendViaEmail(customEmail) {
   const { title, text } = getEditorDoc();
   if (!text) return showToast('אין טקסט לשליחה במייל', 'error');
 
-  const email = (customEmail ?? document.getElementById('delivery-email-input')?.value ?? store.deliveryEmail ?? '').trim();
+  const email = (
+    customEmail ??
+    document.getElementById('delivery-email-input')?.value ??
+    store.deliveryEmail ??
+    ''
+  ).trim();
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
   if (!emailRegex.test(email)) {
@@ -178,41 +196,54 @@ export async function sendViaEmail(customEmail) {
   store.deliveryEmail = email;
   persistState();
 
+  const btn = document.getElementById('btn-send-email');
+  const originalHtml = btn ? btn.innerHTML : '';
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = 'שולח...';
+  }
+
   try {
     const res = await sendEmailAPI({
       to: email,
-      subject: `${title} — קול הספר AI`,
+      subject: `${title} | קול הספר AI`,
       text,
       parasha: store.parashaLabel,
     });
-    if (res.ok && res.sent) {
+    if (res && res.sent) {
       showToast(`המסמך נשלח בהצלחה ל-${email}!`, 'success');
       return;
     }
   } catch {
-    // Fallback below
+    // Fallback cleanly to Gmail compose below
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = originalHtml;
+      if (window.lucide) window.lucide.createIcons();
+    }
   }
 
-  // Fallback: Gmail compose / mailto
+  // Clean Gmail compose fallback (never calls mailto: after window.open!)
   const maxBody = 1750;
   let body = text;
   let truncated = false;
   if (body.length > maxBody) {
-    body = body.slice(0, maxBody) + '\n\n[הטקסט המלא הועתק ללוח — הדבק כאן (Ctrl+V)]';
+    body = body.slice(0, maxBody) + '\n\n[הטקסט המלא הועתק ללוח. הדבק כאן עם Ctrl+V]';
     truncated = true;
     try {
       await navigator.clipboard?.writeText(text);
     } catch {}
   }
 
-  const subject = `${title} — קול הספר AI`;
+  const subject = `${title} | קול הספר AI`;
   const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(email)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  const win = window.open(gmailUrl, '_blank', 'noopener,noreferrer');
-  if (!win) {
-    window.location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-  }
+  openExternalTab(gmailUrl);
+
   showToast(
-    truncated ? `נפתח מייל ל-${email} (הטקסט המלא הועתק ללוח)` : `נפתח חלון שליחת מייל ל-${email}!`,
+    truncated
+      ? `נפתח Gmail לשליחה ל-${email} (הטקסט המלא הועתק גם ללוח)`
+      : `נפתח חלון Gmail מוכן לשליחה ל-${email}!`,
     'info',
   );
 }
@@ -221,7 +252,12 @@ export async function sendViaWhatsApp(customPhone) {
   const { title, text } = getEditorDoc();
   if (!text) return showToast('אין טקסט לשליחה לווצאפ', 'error');
 
-  const rawPhone = (customPhone ?? document.getElementById('delivery-phone-input')?.value ?? store.deliveryPhone ?? '').trim();
+  const rawPhone = (
+    customPhone ??
+    document.getElementById('delivery-phone-input')?.value ??
+    store.deliveryPhone ??
+    ''
+  ).trim();
   const normalized = normalizeIsraeliWhatsApp(rawPhone);
 
   if (!normalized) {
@@ -242,7 +278,7 @@ export async function sendViaWhatsApp(customPhone) {
     waMessage =
       header +
       text.slice(0, maxWaChars - 220) +
-      '\n\n...[הטקסט המלא הועתק ללוח — הדבק בווצאפ]';
+      '\n\n...[הטקסט המלא הועתק ללוח. הדבק בווצאפ]';
     truncated = true;
     try {
       await navigator.clipboard?.writeText(header + text);
@@ -250,7 +286,7 @@ export async function sendViaWhatsApp(customPhone) {
   }
 
   const url = `https://wa.me/${normalized}?text=${encodeURIComponent(waMessage)}`;
-  window.open(url, '_blank', 'noopener,noreferrer');
+  openExternalTab(url);
   showToast(
     truncated
       ? 'נפתח ווצאפ עם ההודעה (הטקסט המלא הועתק גם ללוח)!'

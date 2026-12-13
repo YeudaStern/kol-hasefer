@@ -2,7 +2,7 @@
  * Audio Studio Module:
  * - Live microphone recording (MediaRecorder)
  * - Audio file upload (MP3, WAV, M4A, OGG, WEBM)
- * - Automatic client-side chunking for LONG recordings (10–60+ min)
+ * - Automatic client-side chunking for LONG recordings (10-60+ min)
  * - Pronunciations (Ashkenazi / Chasidi / Sefardi / Israeli) + Personal Glossary injection
  */
 
@@ -115,7 +115,7 @@ export function setAudioPreview(blob, mimeType, fileName) {
   if (metaEl) {
     const isLong = blob.size > 2.8 * 1024 * 1024;
     metaEl.textContent = isLong
-      ? `${formatFileSize(blob.size)} • הקלטה ארוכה — תפוצל אוטומטית למקטעים`
+      ? `${formatFileSize(blob.size)} • הקלטה ארוכה - תפוצל אוטומטית למקטעים`
       : `${formatFileSize(blob.size)} • מוכן לתמלול מהיר`;
   }
   box?.classList.remove('hidden');

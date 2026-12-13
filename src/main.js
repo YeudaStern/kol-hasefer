@@ -1,5 +1,5 @@
 /**
- * Kol HaSefer AI — Modular Application Bootstrap & Event Router.
+ * Kol HaSefer AI - Modular Application Bootstrap & Event Router.
  */
 
 import { loadState, persistState, store, updateBalanceUI } from './state/store.js';
