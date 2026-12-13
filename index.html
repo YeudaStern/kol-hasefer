@@ -682,23 +682,36 @@
         </div>
 
         <!-- Permanent Weekly Alon Identifier (Email or Phone - Zero Login!) -->
-        <div class="bg-white rounded-2xl border border-gold-border shadow-soft p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div class="text-xs text-midnight">
-            <div class="font-extrabold flex items-center gap-1.5">
-              <i data-lucide="user-check" class="w-4 h-4 text-gold-amber"></i>
-              מזהה העלון הקבוע שלך (מייל או טלפון)
+        <div class="bg-white rounded-2xl border border-gold-border shadow-soft p-4 space-y-2.5">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="text-xs text-midnight">
+              <div class="font-extrabold flex items-center gap-2 flex-wrap">
+                <span class="inline-flex items-center gap-1.5">
+                  <i data-lucide="user-check" class="w-4 h-4 text-gold-amber"></i>
+                  מזהה העלון הקבוע שלך (מייל או טלפון)
+                </span>
+                <span id="alon-save-mode-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600">מצב אורח (מתאפס בכל כניסה)</span>
+              </div>
+              <div class="text-slate-500 mt-0.5">רק עם הזנת מייל או טלפון העלון הקבוע שלך יישמר משבוע לשבוע. ללא מייל/טלפון המערכת מתאפסת להגדרות ברירת מחדל.</div>
             </div>
-            <div class="text-slate-500 mt-0.5">הזן מייל או טלפון כדי שהמערכת תזהה את העלון הקבוע שלך כל שבוע ותעדכן לבד פרשה וזמני שבת.</div>
+            <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
+              <input
+                id="alon-owner-contact-input"
+                type="text"
+                dir="ltr"
+                placeholder="052-1234567 / rav@kollel.org"
+                class="flex-1 sm:w-56 px-3 py-2 rounded-xl border border-slate-200 text-xs text-right focus:border-gold focus:outline-none"
+              />
+              <button id="btn-load-owner-alon" type="button" class="px-4 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition shrink-0">טען / שמור עלון</button>
+            </div>
           </div>
-          <div class="flex items-center gap-2 shrink-0 w-full sm:w-auto">
-            <input
-              id="alon-owner-contact-input"
-              type="text"
-              dir="ltr"
-              placeholder="052-1234567 / rav@kollel.org"
-              class="flex-1 sm:w-56 px-3 py-2 rounded-xl border border-slate-200 text-xs text-right focus:border-gold focus:outline-none"
-            />
-            <button id="btn-load-owner-alon" type="button" class="px-4 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition shrink-0">זהה / שמור עלון</button>
+          <!-- Returning Owner Quick-Load Suggestion -->
+          <div id="alon-returning-owner-banner" class="hidden pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-emerald-800">נמצא העלון הקבוע האחרון שלך (<strong id="alon-returning-owner-label" dir="ltr"></strong>). לטעון אותו עם פרשת השבוע הנוכחית?</span>
+            <div class="flex items-center gap-2">
+              <button id="btn-load-returning-owner" type="button" class="px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-extrabold transition">כן, טען את העלון שלי</button>
+              <button id="btn-dismiss-returning-owner" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition">התחל מחדש</button>
+            </div>
           </div>
         </div>
 
@@ -1060,8 +1073,12 @@
 
             <!-- LEFT MAIN CANVAS AREA (9 cols) -->
             <div class="xl:col-span-9 space-y-3 min-w-0">
-              <!-- Compact Word-like Rich Text Formatting Bar -->
-              <div id="alon-rich-text-bar" class="hidden bg-white rounded-2xl border border-slate-200 p-2 shadow-soft flex flex-wrap items-center gap-1.5">
+              <!-- Sticky Word-like Rich Text & Undo/Redo Bar (always accessible at top of sheet!) -->
+              <div id="alon-rich-text-bar" class="hidden sticky top-[68px] z-30 bg-white/95 backdrop-blur-md rounded-2xl border-2 border-gold-border p-2 shadow-md flex flex-wrap items-center gap-1.5">
+                <div class="inline-flex items-center gap-1 border-l border-slate-200 pl-1.5">
+                  <button id="btn-alon-undo" type="button" title="חזור פעולה אחרונה (Ctrl+Z)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-gold-soft disabled:opacity-40 text-xs font-extrabold text-midnight transition">↩ חזור</button>
+                  <button id="btn-alon-redo" type="button" title="קדימה (Ctrl+Y)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-gold-soft disabled:opacity-40 text-xs font-extrabold text-midnight transition">↪ קדימה</button>
+                </div>
                 <div class="inline-flex items-center gap-0.5 bg-midnight p-0.5 rounded-xl">
                   <button type="button" data-rt-scope="selection" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-gold text-white transition">טקסט מסומן</button>
                   <button type="button" data-rt-scope="block" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/15 text-slate-200 hover:bg-white/25 transition">תיבה זו</button>
@@ -1101,6 +1118,7 @@
                   <input id="rt-bg-color" type="color" value="#FDF8EE" class="w-5 h-5 rounded border cursor-pointer" />
                 </label>
                 <button id="btn-rt-clear-colors" type="button" class="px-2 py-1 rounded bg-slate-100 text-[10px] font-semibold">נקה</button>
+                <button id="btn-extract-selection" type="button" title="הפרד את הטקסט שסימנת לתיבה צפה עצמאית שאפשר להזיז לכל מקום" class="mr-auto px-2.5 py-1 rounded-lg bg-gold-soft hover:bg-gold/25 border border-gold-border text-[11px] font-extrabold text-midnight transition">הוצא לתיבה צפה</button>
               </div>
 
               <div id="alon-ai-advisor-results" class="hidden"></div>
@@ -1167,42 +1185,7 @@
             </div>
           </div>
 
-          <!-- Floating Selection Popover (appears right above ANY highlighted text!) -->
-          <div id="alon-floating-selection-bar" class="hidden fixed z-50 bg-midnight text-white rounded-2xl shadow-2xl border border-gold/60 p-2 flex flex-wrap items-center gap-1.5 max-w-[95vw]">
-            <div class="inline-flex items-center gap-0.5 bg-white/10 p-0.5 rounded-lg">
-              <button type="button" data-rt-scope="selection" class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold bg-gold text-white transition">מסומן</button>
-              <button type="button" data-rt-scope="block" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/15 text-slate-200 hover:bg-white/25 transition">תיבה</button>
-              <button type="button" data-rt-scope="page" class="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-white/15 text-slate-200 hover:bg-white/25 transition">עמוד</button>
-            </div>
-            <select id="float-rt-font" aria-label="גופן" class="px-1.5 py-1 rounded-lg bg-white text-midnight text-[11px] font-bold">
-              <option value="Frank Ruhl Libre">פרנק ריהל</option>
-              <option value="David Libre">דוד ליברה</option>
-              <option value="Heebo">היבו</option>
-              <option value="Assistant">אסיסטנט</option>
-              <option value="Rubik">רוביק</option>
-            </select>
-            <select id="float-rt-size" aria-label="גודל" class="px-1.5 py-1 rounded-lg bg-white text-midnight text-[11px] font-bold">
-              <option value="12">12</option>
-              <option value="14">14</option>
-              <option value="16" selected>16</option>
-              <option value="18">18</option>
-              <option value="22">22</option>
-              <option value="26">26</option>
-              <option value="32">32</option>
-            </select>
-            <button type="button" data-rt-cmd="bold" class="px-2 py-1 rounded bg-white/15 hover:bg-gold text-xs font-black">B</button>
-            <button type="button" data-rt-cmd="italic" class="px-2 py-1 rounded bg-white/15 hover:bg-gold text-xs italic font-bold">I</button>
-            <button type="button" data-rt-cmd="underline" class="px-2 py-1 rounded bg-white/15 hover:bg-gold text-xs underline font-bold">U</button>
-            <label title="צבע טקסט" class="inline-flex items-center gap-0.5 text-[10px] cursor-pointer px-1">
-              א
-              <input id="float-rt-color" type="color" value="#C6922E" class="w-5 h-5 rounded border-0 cursor-pointer" />
-            </label>
-            <label title="צבע רקע / מרקר" class="inline-flex items-center gap-0.5 text-[10px] cursor-pointer px-1">
-              רקע
-              <input id="float-rt-bg" type="color" value="#FEF08A" class="w-5 h-5 rounded border-0 cursor-pointer" />
-            </label>
-            <button id="btn-close-float-rt" type="button" class="px-1.5 py-0.5 rounded hover:bg-white/20 text-xs">✕</button>
-          </div>
+          <!-- (Sticky formatting bar replaces obstructing floating popup) -->
 
           <!-- Sticky Export Bar -->
           <div id="alon-export-bar" class="hidden bg-midnight text-white rounded-3xl p-5 border border-gold/50 shadow-elevated flex flex-col sm:flex-row items-center justify-between gap-4">

@@ -49,6 +49,74 @@ let selectionScope = 'selection'; // 'selection' | 'block' | 'page'
 let prevPageBgColor = '#FFFFFF';
 let prevBlockBgColor = '';
 
+// Full Undo / Redo history stacks (every move, resize, design, text edit)
+const undoStack = [];
+const redoStack = [];
+const MAX_HISTORY = 40;
+
+function captureSnapshot() {
+  return JSON.stringify({
+    blocks: store.alonConfig.blocks || [],
+    customColors: store.alonConfig.customColors || {},
+    pageBgColor: store.alonConfig.pageBgColor || '#FFFFFF',
+    pageFrameStyle: store.alonConfig.pageFrameStyle || 'double-gold',
+    pageCount: store.alonConfig.pageCount || 4,
+    footerRight: store.alonConfig.footerRight ?? '',
+    footerLeft: store.alonConfig.footerLeft ?? '',
+  });
+}
+
+function applySnapshot(jsonStr) {
+  try {
+    const snap = JSON.parse(jsonStr);
+    store.alonConfig.blocks = snap.blocks || [];
+    store.alonConfig.customColors = snap.customColors || {};
+    store.alonConfig.pageBgColor = snap.pageBgColor || '#FFFFFF';
+    store.alonConfig.pageFrameStyle = snap.pageFrameStyle || 'double-gold';
+    store.alonConfig.pageCount = snap.pageCount || 4;
+    store.alonConfig.footerRight = snap.footerRight ?? '';
+    store.alonConfig.footerLeft = snap.footerLeft ?? '';
+    saveAll();
+    renderLiveA4Canvas();
+  } catch {
+    // Ignore malformed snapshot
+  }
+}
+
+export function pushUndoSnapshot() {
+  const snap = captureSnapshot();
+  if (undoStack.length > 0 && undoStack[undoStack.length - 1] === snap) return;
+  undoStack.push(snap);
+  if (undoStack.length > MAX_HISTORY) undoStack.shift();
+  redoStack.length = 0;
+  updateUndoRedoButtons();
+}
+
+export function undoAlonAction() {
+  if (undoStack.length === 0) return showToast('אין פעולה קודמת לחזור אליה', 'info');
+  redoStack.push(captureSnapshot());
+  const prev = undoStack.pop();
+  applySnapshot(prev);
+  updateUndoRedoButtons();
+  showToast('בוטלה הפעולה האחרונה (חזור)', 'info');
+}
+
+export function redoAlonAction() {
+  if (redoStack.length === 0) return showToast('אין פעולה להתקדם אליה', 'info');
+  undoStack.push(captureSnapshot());
+  const next = redoStack.pop();
+  applySnapshot(next);
+  updateUndoRedoButtons();
+  showToast('שוחזרה הפעולה (קדימה)', 'info');
+}
+
+function updateUndoRedoButtons() {
+  const uBtn = document.getElementById('btn-alon-undo');
+  const rBtn = document.getElementById('btn-alon-redo');
+  if (uBtn) uBtn.disabled = undoStack.length === 0;
+  if (rBtn) rBtn.disabled = redoStack.length === 0;
+}
+
 function escapeHtml(str) {
   return String(str || '')
     .replace(/&/g, '&amp;')
@@ -173,9 +241,9 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
         ${config.logoDataUrl ? `<img src="${config.logoDataUrl}" alt="לוגו" class="w-12 h-12 object-contain bg-white rounded-lg p-0.5 shrink-0" />` : ''}
         <div class="flex-1" style="text-align:${mhAlign};">
           <div class="text-[10px] font-sans font-bold text-amber-200">בס"ד | ${escapeHtml(parasha)} | גיליון ${escapeHtml(String(config.issueNumber || 1))} | ${escapeHtml(hebrewDate)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black leading-tight focus:outline-none" style="font-size:${block.fontSize ? `${block.fontSize}px` : '28px'};">${escapeHtml(block.title || config.newsletterName)}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="text-xs font-sans opacity-90 mt-0.5 focus:outline-none">${escapeHtml(block.subtitle || '')}</div>
-          <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="text-[10px] font-sans text-amber-200 focus:outline-none">${escapeHtml(block.communityName || '')}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text font-black leading-tight focus:outline-none" style="font-family:${fontCss}; font-size:${block.fontSize ? `${block.fontSize}px` : '28px'};">${escapeHtml(block.title || config.newsletterName)}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|subtitle" class="cursor-text text-xs font-sans opacity-90 mt-0.5 focus:outline-none">${escapeHtml(block.subtitle || '')}</div>
+          <div contenteditable="true" data-cv-edit="${block.id}|communityName" class="cursor-text text-[10px] font-sans text-amber-200 focus:outline-none">${escapeHtml(block.communityName || '')}</div>
         </div>
       </div>
     `;
@@ -272,7 +340,7 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
           ? `<div contenteditable="true" data-cv-edit="${block.id}|title" class="font-black pb-0.5 mb-1.5 focus:outline-none" style="font-family:${fontCss}; font-size:${Math.max(15, (block.fontSize || 15) + 3)}px; color:${block.textColor || palette.primary}; text-align:${block.textAlign || 'right'}; border-bottom:1.5px solid ${palette.border};">${escapeHtml(block.title)}</div>`
           : ''
       }
-      <div contenteditable="true" data-cv-edit="${block.id}|rich" class="leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
+      <div contenteditable="true" data-cv-edit="${block.id}|rich" class="cursor-text leading-relaxed whitespace-pre-wrap focus:outline-none" style="${extraTextCss} ${twoColStyle}">${bodyContent}</div>
     </div>
   `;
 }
@@ -462,49 +530,97 @@ export function renderLiveA4Canvas() {
   attachFree2DDragAndResize();
   attachSelectionPopoverWatcher();
   checkSheetOverflow();
+  updateUndoRedoButtons();
   if (window.lucide) window.lucide.createIcons();
 }
 
 function attachSelectionPopoverWatcher() {
   const stage = document.getElementById('alon-stage-area');
-  const popover = document.getElementById('alon-floating-selection-bar');
-  if (!stage || !popover) return;
+  if (!stage) return;
 
-  const updatePopover = () => {
+  const captureSel = () => {
     const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) {
-      return;
-    }
+    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return;
     const range = sel.getRangeAt(0);
     const common = range.commonAncestorContainer;
     const el = common.nodeType === 1 ? common : common.parentElement;
     const editHost = el?.closest('[data-cv-edit]');
-    if (!editHost || !stage.contains(editHost)) {
-      return;
-    }
+    if (!editHost || !stage.contains(editHost)) return;
 
     const [blockId] = editHost.getAttribute('data-cv-edit').split('|');
     selectedBlockId = blockId;
     savedSelectionRange = range.cloneRange();
 
-    const rect = range.getBoundingClientRect();
-    if (!rect || (rect.width === 0 && rect.height === 0)) return;
-
-    popover.classList.remove('hidden');
-    const popW = Math.min(540, window.innerWidth - 20);
-    const popH = popover.offsetHeight || 44;
-    const left = Math.max(10, Math.min(window.innerWidth - popW - 10, rect.left + rect.width / 2 - popW / 2));
-    // Place BELOW selection if near top of viewport so it NEVER covers the block's move/design bar!
-    const top =
-      rect.top < 165
-        ? Math.min(window.innerHeight - popH - 12, rect.bottom + 12)
-        : Math.max(10, rect.top - popH - 12);
-    popover.style.left = `${left}px`;
-    popover.style.top = `${top}px`;
+    // Gently highlight the sticky top bar so the user sees it's locked onto their highlighted text!
+    const topBar = document.getElementById('alon-rich-text-bar');
+    if (topBar) {
+      topBar.classList.add('ring-2', 'ring-gold');
+      setTimeout(() => topBar.classList.remove('ring-2', 'ring-gold'), 900);
+    }
   };
 
-  stage.addEventListener('mouseup', () => setTimeout(updatePopover, 15));
-  stage.addEventListener('keyup', () => setTimeout(updatePopover, 15));
+  stage.addEventListener('mouseup', () => setTimeout(captureSel, 15));
+  stage.addEventListener('keyup', () => setTimeout(captureSel, 15));
+}
+
+export function extractSelectionToFloatingBox() {
+  if (!savedSelectionRange || savedSelectionRange.collapsed) {
+    return showToast('סמן תחילה מילה או משפט בעלון ואז לחץ "הוצא לתיבה צפה"', 'info');
+  }
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(savedSelectionRange);
+  const range = sel.getRangeAt(0);
+  const extractedText = range.toString().trim();
+  if (!extractedText) return showToast('לא סומן טקסט להוצאה', 'info');
+
+  const common = range.commonAncestorContainer;
+  const hostEl = (common.nodeType === 1 ? common : common.parentElement)?.closest('[data-cv-edit]');
+  if (!hostEl) return;
+
+  pushUndoSnapshot();
+
+  // Remove selected text from source block and create a brand-new movable floating text box!
+  range.deleteContents();
+  const [srcId, srcField] = hostEl.getAttribute('data-cv-edit').split('|');
+  const srcBlk = (store.alonConfig.blocks || []).find((b) => b.id === srcId);
+  if (srcBlk) {
+    if (srcField === 'rich') {
+      srcBlk.richHtml = hostEl.innerHTML;
+      srcBlk.content = hostEl.innerText;
+    } else {
+      srcBlk[srcField] = hostEl.innerText;
+    }
+  }
+
+  const newBlk = {
+    id: makeBlockId('art'),
+    type: 'article',
+    page: activeCanvasPage,
+    x: Math.max(4, Math.min(55, (srcBlk?.x || 10) + 4)),
+    y: Math.min(78, (srcBlk?.y || 12) + 12),
+    w: 44,
+    layer: 'foreground',
+    opacity: 1,
+    tag: '',
+    title: '',
+    content: extractedText,
+    layoutStyle: 'one-col',
+    frameStyle: 'none',
+    fontFamily: srcBlk?.fontFamily || 'Frank Ruhl Libre',
+    fontSize: srcBlk?.type === 'masthead' ? 24 : srcBlk?.fontSize || 16,
+    textColor: srcBlk?.type === 'masthead' ? '#0B132B' : srcBlk?.textColor || '',
+    bgColor: '',
+    textAlign: 'right',
+    approved: true,
+  };
+
+  store.alonConfig.blocks.push(newBlk);
+  selectedBlockId = newBlk.id;
+  savedSelectionRange = null;
+  saveAll();
+  renderLiveA4Canvas();
+  showToast('הטקסט המסומן הופרד לתיבה צפה עצמאית! גרור אותו לכל מקום.', 'success');
 }
 
 export function hideSelectionPopover() {
@@ -607,6 +723,7 @@ function attachFree2DDragAndResize() {
 
     const onMove = (ev) => {
       if (!movedEnough && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+      if (!movedEnough) pushUndoSnapshot();
       movedEnough = true;
 
       let nx = origX + ((ev.clientX - startX) / stageRect.width) * 100;
@@ -699,15 +816,15 @@ function attachFree2DDragAndResize() {
     window.addEventListener('pointerup', onUp);
   }
 
-  // Drag from top handle OR from ANYWHERE on a block (outside focused text caret / buttons / resize handles)
+  // Drag from top handle OR from non-text areas of the block; clicking text ALWAYS selects text normally!
   stage.querySelectorAll('[data-cv-abs-block]').forEach((box) => {
     box.addEventListener('pointerdown', (e) => {
       if (e.target.closest('button, select, input, label, [data-cv-resize]')) return;
       const id = box.getAttribute('data-cv-abs-block');
       const isHandle = Boolean(e.target.closest('[data-cv-drag-handle]'));
       const editableTarget = e.target.closest('[contenteditable="true"]');
-      // If clicking directly inside already-focused text, let user select text normally; otherwise allow dragging from anywhere on the box!
-      if (!isHandle && editableTarget && document.activeElement === editableTarget) {
+      // Clicking on editable text ALWAYS behaves like normal Word text selection (never hijacks drag!)
+      if (!isHandle && editableTarget) {
         return;
       }
       if (isHandle) e.preventDefault();
@@ -720,6 +837,7 @@ function attachFree2DDragAndResize() {
     handle.addEventListener('pointerdown', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      pushUndoSnapshot();
       const [id, dir] = handle.getAttribute('data-cv-resize').split('|');
       const blk = (store.alonConfig.blocks || []).find((b) => b.id === id);
       const box = stage.querySelector(`[data-cv-abs-block="${id}"]`);
@@ -839,11 +957,18 @@ function wrapSavedSelectionWithStyle(styleProp, styleVal) {
   return true;
 }
 
+function stripInlineCssProp(richHtml, cssPropRegex) {
+  if (!richHtml) return '';
+  return richHtml.replace(cssPropRegex, '');
+}
+
 // === RICH WORD-LIKE TEXT FORMATTING (Supports: Selected Text / Block / Entire Page) ===
 export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
   const scope = explicitScope || selectionScope || 'selection';
   const blocks = store.alonConfig.blocks || [];
   const blk = blocks.find((b) => b.id === selectedBlockId);
+
+  pushUndoSnapshot();
 
   // 1. Apply ONLY to highlighted text selection!
   if (scope === 'selection' && savedSelectionRange && cmd !== 'textAlign') {
@@ -885,9 +1010,13 @@ export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
   if (scope === 'page') {
     const pageBlocks = blocks.filter((b) => Number(b.page) === activeCanvasPage && b.type !== 'image');
     pageBlocks.forEach((b) => {
-      if (cmd === 'fontFamily') b.fontFamily = value;
-      else if (cmd === 'fontSize') b.fontSize = Number(value) || 15;
-      else if (cmd === 'textAlign') b.textAlign = value;
+      if (cmd === 'fontFamily') {
+        b.fontFamily = value;
+        if (b.richHtml) b.richHtml = stripInlineCssProp(b.richHtml, /font-family\s*:[^;"']+;?/gi);
+      } else if (cmd === 'fontSize') {
+        b.fontSize = Number(value) || 15;
+        if (b.richHtml) b.richHtml = stripInlineCssProp(b.richHtml, /font-size\s*:[^;"']+;?/gi);
+      } else if (cmd === 'textAlign') b.textAlign = value;
       else if (cmd === 'textColor') b.textColor = value;
       else if (cmd === 'bgColor') b.bgColor = value;
       else if (cmd === 'clearColors') {
@@ -920,9 +1049,13 @@ export function applyRichTextCommand(cmd, value = null, explicitScope = null) {
     return;
   }
 
-  if (cmd === 'fontFamily') blk.fontFamily = value;
-  else if (cmd === 'fontSize') blk.fontSize = Number(value) || 15;
-  else if (cmd === 'textAlign') blk.textAlign = value;
+  if (cmd === 'fontFamily') {
+    blk.fontFamily = value;
+    if (blk.richHtml) blk.richHtml = stripInlineCssProp(blk.richHtml, /font-family\s*:[^;"']+;?/gi);
+  } else if (cmd === 'fontSize') {
+    blk.fontSize = Number(value) || 15;
+    if (blk.richHtml) blk.richHtml = stripInlineCssProp(blk.richHtml, /font-size\s*:[^;"']+;?/gi);
+  } else if (cmd === 'textAlign') blk.textAlign = value;
   else if (cmd === 'textColor') blk.textColor = value;
   else if (cmd === 'bgColor') {
     if (blk.bgColor !== value) prevBlockBgColor = blk.bgColor || '';
@@ -1136,12 +1269,14 @@ export function closeDesignGalleryModal() {
 export function applyFrameToSelectedBlock(frameId) {
   const blk = (store.alonConfig.blocks || []).find((b) => b.id === selectedBlockId);
   if (!blk) return showToast('לחץ תחילה על אלמנט בדף כדי לבחור לו מסגרת', 'info');
+  pushUndoSnapshot();
   blk.frameStyle = frameId;
   saveAll();
   renderLiveA4Canvas();
 }
 
 export function applyPageLayoutPreset(presetId) {
+  pushUndoSnapshot();
   applyLayoutPresetToPage(store.alonConfig.blocks, activeCanvasPage, presetId);
   saveAll();
   renderLiveA4Canvas();
@@ -1155,6 +1290,7 @@ export function handleCanvasBlockAction(type, blockId, value) {
   const blk = list[idx];
 
   if (type === 'delete') {
+    pushUndoSnapshot();
     list.splice(idx, 1);
     if (selectedBlockId === blockId) selectedBlockId = null;
     saveAll();

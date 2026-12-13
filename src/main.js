@@ -2,7 +2,15 @@
  * Kol HaSefer AI - Modular Application Bootstrap & Event Router.
  */
 
-import { loadAlonProfileForContact, loadState, persistState, store, updateBalanceUI } from './state/store.js';
+import {
+  getLastSavedAlonOwner,
+  loadAlonProfileForContact,
+  loadState,
+  persistState,
+  resetAlonToSystemDefaults,
+  store,
+  updateBalanceUI,
+} from './state/store.js';
 import { renderParashaBar, updateParashaLabel } from './ui/parasha-bar.js';
 import { showToast } from './ui/toast.js';
 import {
@@ -78,14 +86,15 @@ import {
   applyRichTextCommand,
   closeDesignGalleryModal,
   duplicateCanvasBlock,
+  extractSelectionToFloatingBox,
   handleCanvasBlockAction,
   handleCanvasInlineEdit,
   handleFooterEdit,
   handleShabbatCityEdit,
-  hideSelectionPopover,
   improveCanvasBlockWithAI,
   openAiAlternativeDesignModal,
   openDesignGalleryModal,
+  redoAlonAction,
   removeCanvasLastPage,
   renderLiveA4Canvas,
   runAiAlonAdvisor,
@@ -94,6 +103,7 @@ import {
   setAlonPageSize,
   setCanvasFilterPage,
   setSelectionScope,
+  undoAlonAction,
   undoAlonPageBgColor,
   undoSelectedBlockBg,
 } from './modules/alon-canvas-editor.js';
@@ -320,11 +330,57 @@ function bindAlonBuilderEvents() {
   document.getElementById('btn-export-alon-pdf')?.addEventListener('click', exportApprovedAlonPdf);
   document.getElementById('btn-alon-next-week')?.addEventListener('click', advanceAlonToNextWeek);
 
-  // Permanent Alon Identifier by Email or Phone
+  // Permanent Alon Identifier by Email or Phone + Returning Owner Prompt
+  const updateSaveModeBadge = () => {
+    const badge = document.getElementById('alon-save-mode-badge');
+    if (!badge) return;
+    if (store.alonConfig.ownerContact?.trim()) {
+      badge.textContent = `שמירה קבועה פעילה (${store.alonConfig.ownerContact})`;
+      badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800';
+    } else {
+      badge.textContent = 'מצב אורח (מתאפס בכל כניסה)';
+      badge.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-600';
+    }
+  };
+  updateSaveModeBadge();
+
+  const lastOwner = getLastSavedAlonOwner();
+  if (lastOwner && !store.alonConfig.ownerContact) {
+    const banner = document.getElementById('alon-returning-owner-banner');
+    const lbl = document.getElementById('alon-returning-owner-label');
+    if (lbl) lbl.textContent = lastOwner;
+    banner?.classList.remove('hidden');
+  }
+
+  document.getElementById('btn-load-returning-owner')?.addEventListener('click', () => {
+    const owner = getLastSavedAlonOwner();
+    if (!owner) return;
+    loadAlonProfileForContact(owner);
+    document.getElementById('alon-returning-owner-banner')?.classList.add('hidden');
+    updateSaveModeBadge();
+    renderAlonBuilderUI();
+    showToast(`העלון הקבוע שלך (${owner}) נטען עם פרשת השבוע הנוכחית!`, 'success');
+  });
+
+  document.getElementById('btn-dismiss-returning-owner')?.addEventListener('click', () => {
+    resetAlonToSystemDefaults();
+    document.getElementById('alon-returning-owner-banner')?.classList.add('hidden');
+    updateSaveModeBadge();
+    renderAlonBuilderUI();
+    showToast('התחלת עם הגדרות מערכת נקיות', 'info');
+  });
+
   document.getElementById('btn-load-owner-alon')?.addEventListener('click', () => {
     const raw = document.getElementById('alon-owner-contact-input')?.value?.trim();
-    if (!raw) return showToast('הזן כתובת מייל או מספר טלפון לזיהוי העלון הקבוע שלך', 'error');
+    if (!raw) {
+      resetAlonToSystemDefaults();
+      updateSaveModeBadge();
+      renderAlonBuilderUI();
+      return showToast('ללא מייל/טלפון ההגדרות אופסו למצב מערכת נקי', 'info');
+    }
     const res = loadAlonProfileForContact(raw);
+    document.getElementById('alon-returning-owner-banner')?.classList.add('hidden');
+    updateSaveModeBadge();
     renderAlonBuilderUI();
     showToast(
       res.found
@@ -332,6 +388,24 @@ function bindAlonBuilderEvents() {
         : `נפתח פרופיל עלון קבוע חדש עבור ${raw} (יישמר אוטומטית כל שבוע)!`,
       'success',
     );
+  });
+
+  // Undo / Redo & Extract Selection to Floating Box
+  document.getElementById('btn-alon-undo')?.addEventListener('click', undoAlonAction);
+  document.getElementById('btn-alon-redo')?.addEventListener('click', redoAlonAction);
+  document.getElementById('btn-extract-selection')?.addEventListener('mousedown', (e) => e.preventDefault());
+  document.getElementById('btn-extract-selection')?.addEventListener('click', extractSelectionToFloatingBox);
+
+  document.addEventListener('keydown', (e) => {
+    if (store.activeView !== 'alon-pro') return;
+    if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      undoAlonAction();
+    } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+      e.preventDefault();
+      redoAlonAction();
+    }
   });
 
   // 4 Page Sizes (A4 / A5 / B5 / A3)
@@ -342,18 +416,13 @@ function bindAlonBuilderEvents() {
     });
   });
 
-  // Rich Word-like Text Formatting Bar + Floating Selection Popover
+  // Sticky Word-like Text Formatting Bar
   document.querySelectorAll('[data-rt-scope]').forEach((btn) => {
     btn.addEventListener('mousedown', (e) => e.preventDefault());
     btn.addEventListener('click', () => setSelectionScope(btn.getAttribute('data-rt-scope')));
   });
   document.getElementById('rt-font-family')?.addEventListener('change', (e) => applyRichTextCommand('fontFamily', e.target.value));
   document.getElementById('rt-font-size')?.addEventListener('change', (e) => applyRichTextCommand('fontSize', e.target.value));
-  document.getElementById('float-rt-font')?.addEventListener('change', (e) => applyRichTextCommand('fontFamily', e.target.value));
-  document.getElementById('float-rt-size')?.addEventListener('change', (e) => applyRichTextCommand('fontSize', e.target.value));
-  document.getElementById('float-rt-color')?.addEventListener('input', (e) => applyRichTextCommand('textColor', e.target.value));
-  document.getElementById('float-rt-bg')?.addEventListener('input', (e) => applyRichTextCommand('bgColor', e.target.value));
-  document.getElementById('btn-close-float-rt')?.addEventListener('click', hideSelectionPopover);
 
   document.querySelectorAll('[data-rt-cmd]').forEach((btn) => {
     btn.addEventListener('mousedown', (e) => e.preventDefault());

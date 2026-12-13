@@ -121,26 +121,31 @@ export function loadState() {
       }
     }
     if (parsed.alonConfig && typeof parsed.alonConfig === 'object') {
-      store.alonConfig = {
-        ...defaultAlonConfig,
-        ...parsed.alonConfig,
-        customColors: {
-          ...defaultAlonConfig.customColors,
-          ...(parsed.alonConfig.customColors || {}),
-        },
-        selectedSections: Array.isArray(parsed.alonConfig.selectedSections)
-          ? parsed.alonConfig.selectedSections
-          : [...defaultAlonConfig.selectedSections],
-        customSections: Array.isArray(parsed.alonConfig.customSections)
-          ? parsed.alonConfig.customSections
-          : [],
-        generatedSections: Array.isArray(parsed.alonConfig.generatedSections)
-          ? parsed.alonConfig.generatedSections
-          : [],
-        blocks: Array.isArray(parsed.alonConfig.blocks)
-          ? parsed.alonConfig.blocks
-          : [],
-      };
+      // Only keep saved Alon settings if tied to an owner email/phone; otherwise start fresh with system defaults!
+      if (parsed.alonConfig.ownerContact && parsed.alonConfig.ownerContact.trim()) {
+        store.alonConfig = {
+          ...defaultAlonConfig,
+          ...parsed.alonConfig,
+          customColors: {
+            ...defaultAlonConfig.customColors,
+            ...(parsed.alonConfig.customColors || {}),
+          },
+          selectedSections: Array.isArray(parsed.alonConfig.selectedSections)
+            ? parsed.alonConfig.selectedSections
+            : [...defaultAlonConfig.selectedSections],
+          customSections: Array.isArray(parsed.alonConfig.customSections)
+            ? parsed.alonConfig.customSections
+            : [],
+          generatedSections: Array.isArray(parsed.alonConfig.generatedSections)
+            ? parsed.alonConfig.generatedSections
+            : [],
+          blocks: Array.isArray(parsed.alonConfig.blocks)
+            ? parsed.alonConfig.blocks
+            : [],
+        };
+      } else {
+        store.alonConfig = { ...defaultAlonConfig };
+      }
     }
     if (!store.clientId) store.clientId = generateClientId();
   } catch {
@@ -168,16 +173,37 @@ export function persistState() {
       largeText: store.largeText,
       history: store.history.slice(0, 40),
       kosherPhone: store.kosherPhone,
-      alonConfig: {
-        ...store.alonConfig,
-        // Cap logo size in localStorage
-        logoDataUrl: String(store.alonConfig?.logoDataUrl || '').slice(0, 180_000),
-      },
+      alonConfig: store.alonConfig?.ownerContact?.trim()
+        ? {
+            ...store.alonConfig,
+            logoDataUrl: String(store.alonConfig?.logoDataUrl || '').slice(0, 180_000),
+          }
+        : null,
     };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
   } catch {
     // Ignore quota errors
   }
+}
+
+export function getLastSavedAlonOwner() {
+  try {
+    return localStorage.getItem('kol_hasefer_last_alon_owner') || '';
+  } catch {
+    return '';
+  }
+}
+
+export function resetAlonToSystemDefaults() {
+  store.alonConfig = {
+    ...defaultAlonConfig,
+    customColors: { ...defaultAlonConfig.customColors },
+    selectedSections: [...defaultAlonConfig.selectedSections],
+    customSections: [],
+    generatedSections: [],
+    blocks: [],
+  };
+  persistState();
 }
 
 export function normalizeOwnerContact(raw) {
@@ -194,6 +220,7 @@ export function saveAlonProfileForContact(rawContact) {
   persistState();
   try {
     localStorage.setItem(`kol_hasefer_alon_owner_${key}`, JSON.stringify(store.alonConfig));
+    localStorage.setItem('kol_hasefer_last_alon_owner', store.alonConfig.ownerContact);
     return true;
   } catch {
     return false;
