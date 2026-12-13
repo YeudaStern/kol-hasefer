@@ -17,6 +17,7 @@ const defaultAlonConfig = {
   issueNumber: 1,
   templateId: 'classic-gold', // 'classic-gold' | 'yeshiva-navy' | 'chasidi-warm' | 'modern-emerald'
   pageCount: 4, // 1..6
+  pageFrameStyle: 'double-gold', // 'none' | 'thin' | 'double-gold' | 'ornate'
   customColors: {
     primary: '',
     accent: '',
@@ -31,7 +32,8 @@ const defaultAlonConfig = {
   prayerTimes:
     'מנחה ערב שבת: 10 דק׳ אחרי הדלקת נרות\nשחרית שבת קודש: 08:15\nשיעור הדף היומי: 16:00\nמנחה וסעודה שלישית: 16:45',
   logoDataUrl: '',
-  generatedSections: [], // { id, tag, title, content, page, layoutStyle, approved, isManual }
+  generatedSections: [], // Legacy compat
+  blocks: [], // Unified movable A4 blocks (masthead, dedication, heading, article, image, shabbat_times, prayer_times)
 };
 
 const defaultState = {
@@ -127,6 +129,9 @@ export function loadState() {
           : [],
         generatedSections: Array.isArray(parsed.alonConfig.generatedSections)
           ? parsed.alonConfig.generatedSections
+          : [],
+        blocks: Array.isArray(parsed.alonConfig.blocks)
+          ? parsed.alonConfig.blocks
           : [],
       };
     }

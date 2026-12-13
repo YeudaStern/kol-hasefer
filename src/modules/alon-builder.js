@@ -12,6 +12,7 @@
  */
 
 import { callGeminiAPI } from '../services/api.js';
+import { buildBlocksFromSections, makeBlockId } from '../services/alon-blocks.js';
 import {
   ALON_INSPIRATION_PRESETS,
   ALON_TEMPLATES,
@@ -21,6 +22,7 @@ import {
   renderTemplateMiniPreviewHtml,
   resolveAlonPalette,
 } from '../services/alon-pdf-generator.js';
+import { renderLiveA4Canvas } from './alon-canvas-editor.js';
 import { compressImageForOcr } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { renderAlonCitiesPreview } from '../ui/parasha-bar.js';
@@ -208,10 +210,13 @@ export function applyInspirationPreset(presetId, { includeSampleContent = false 
 
   if (includeSampleContent) {
     const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
-    cfg.generatedSections = buildInspirationSampleSections(preset, parasha);
+    const sampleSecs = buildInspirationSampleSections(preset, parasha);
+    cfg.generatedSections = sampleSecs;
+    cfg.pageFrameStyle = preset.pageFrameStyle || 'double-gold';
+    cfg.blocks = buildBlocksFromSections(cfg, sampleSecs);
   } else {
-    (cfg.generatedSections || []).forEach((s) => {
-      if (s.page > cfg.pageCount) s.page = cfg.pageCount;
+    (cfg.blocks || []).forEach((b) => {
+      if (b.page > cfg.pageCount) b.page = cfg.pageCount;
     });
   }
 
@@ -234,26 +239,30 @@ export async function addAlonImageBlock({ file, title, page, imageSize = 'medium
     const pageCount = Math.max(1, Math.min(6, Number(store.alonConfig.pageCount) || 4));
     const targetPage = Math.max(1, Math.min(pageCount, Number(page) || 1));
 
-    store.alonConfig.generatedSections = [
-      ...(store.alonConfig.generatedSections || []),
-      {
-        id: 'img_' + Date.now().toString(36),
-        type: 'image',
-        tag: 'תמונה בעלון',
-        title: stripLongDashes(String(title || '').trim()),
-        content: '',
-        imageDataUrl: compressed.dataUrl,
-        imageSize,
-        imageAlign,
-        page: targetPage,
-        layoutStyle: 'one-col',
-        approved: true,
-        isManual: true,
-      },
-    ];
+    const newImgBlock = {
+      id: makeBlockId('img'),
+      type: 'image',
+      tag: 'תמונה בעלון',
+      title: stripLongDashes(String(title || '').trim()),
+      content: '',
+      imageDataUrl: compressed.dataUrl,
+      imageSize,
+      imageAlign,
+      page: targetPage,
+      layoutStyle: 'one-col',
+      frameStyle: 'thin',
+      approved: true,
+      isManual: true,
+    };
+
+    if (!Array.isArray(store.alonConfig.blocks) || store.alonConfig.blocks.length === 0) {
+      store.alonConfig.blocks = buildBlocksFromSections(store.alonConfig, [newImgBlock]);
+    } else {
+      store.alonConfig.blocks.push(newImgBlock);
+    }
 
     persistState();
-    renderGeneratedAlonSections();
+    renderLiveA4Canvas();
 
     const fileIn = document.getElementById('alon-img-block-file');
     const capIn = document.getElementById('alon-img-block-caption');
@@ -311,22 +320,27 @@ export function addManualReadyArticle({ tag, title, content, page, layoutStyle =
   const pageCount = Math.max(1, Math.min(6, Number(store.alonConfig.pageCount) || 4));
   const targetPage = Math.max(1, Math.min(pageCount, Number(page) || 1));
 
-  store.alonConfig.generatedSections = [
-    ...(store.alonConfig.generatedSections || []),
-    {
-      id: 'manual_' + Date.now().toString(36),
-      tag: String(tag || 'מאמר מוכן').trim() || 'מאמר מוכן',
-      title: stripLongDashes(cleanTitle),
-      content: stripLongDashes(cleanContent),
-      page: targetPage,
-      layoutStyle,
-      approved: true,
-      isManual: true,
-    },
-  ];
+  const newArticleBlock = {
+    id: makeBlockId('manual'),
+    type: 'article',
+    tag: String(tag || 'מאמר מוכן').trim() || 'מאמר מוכן',
+    title: stripLongDashes(cleanTitle),
+    content: stripLongDashes(cleanContent),
+    page: targetPage,
+    layoutStyle,
+    frameStyle: 'thin',
+    approved: true,
+    isManual: true,
+  };
+
+  if (!Array.isArray(store.alonConfig.blocks) || store.alonConfig.blocks.length === 0) {
+    store.alonConfig.blocks = buildBlocksFromSections(store.alonConfig, [newArticleBlock]);
+  } else {
+    store.alonConfig.blocks.push(newArticleBlock);
+  }
 
   persistState();
-  renderGeneratedAlonSections();
+  renderLiveA4Canvas();
 
   const tIn = document.getElementById('manual-art-title');
   const bIn = document.getElementById('manual-art-body');
@@ -463,7 +477,7 @@ export function renderAlonBuilderUI() {
   }
 
   renderAlonCitiesPreview();
-  renderGeneratedAlonSections();
+  renderLiveA4Canvas();
   updateBalanceUI();
 }
 
@@ -764,7 +778,7 @@ export function updateAlonCustomColor(key, value) {
     [key]: value,
   };
   persistState();
-  renderGeneratedAlonSections();
+  renderLiveA4Canvas();
 }
 
 export function resetAlonColorsToTemplate() {
@@ -869,8 +883,7 @@ ${sectionsSpec}
       throw new Error('לא הצלחנו לפענח את מבנה המדורים מה-AI. נסה שוב.');
     }
 
-    // Keep any manual articles the user already added, and append newly generated AI sections
-    const existingManual = (cfg.generatedSections || []).filter((s) => s.isManual);
+    const existingManual = (cfg.blocks || []).filter((b) => b.isManual);
     const totalCount = parsed.length;
     const generated = parsed.map((item, idx) => {
       const meta = chosenCatalog[idx] || chosenCatalog.find((c) => c.id === item.id) || {};
@@ -881,22 +894,25 @@ ${sectionsSpec}
             ? 1
             : Math.min(pageCount, Math.max(2, Math.ceil(((idx + 1) / totalCount) * Math.max(2, pageCount - (pageCount >= 4 ? 1 : 0)))));
       return {
-        id: item.id || meta.id || `sec_${idx}`,
+        id: item.id || meta.id || makeBlockId('sec'),
+        type: 'article',
         tag: stripLongDashes(item.tag || meta.tag || 'מדור שבועי'),
         title: stripLongDashes(item.title || meta.label || parasha),
         content: stripLongDashes(item.content || ''),
         page: autoPage,
-        layoutStyle: (item.id || meta.id) === 'kids_quiz' || (item.id || meta.id) === 'vort_table' ? 'boxed' : 'two-col',
-        approved: false,
+        layoutStyle: (item.id || meta.id) === 'kids_quiz' || (item.id || meta.id) === 'vort_table' ? 'one-col' : 'two-col',
+        frameStyle: (item.id || meta.id) === 'kids_quiz' || (item.id || meta.id) === 'vort_table' ? 'filled' : 'none',
+        approved: true,
         isManual: false,
       };
     });
 
-    cfg.generatedSections = [...generated, ...existingManual];
+    cfg.generatedSections = generated;
+    cfg.blocks = buildBlocksFromSections(cfg, [...generated, ...existingManual]);
     persistState();
-    renderGeneratedAlonSections();
+    renderLiveA4Canvas();
     document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
-    showToast(`טיוטת העלון ל${parasha} מוכנה! כעת ניתן לגרור בין עמודים, לשנות צבעים ולהציג תצוגה מקדימה.`, 'success');
+    showToast(`העלון ל${parasha} נפתח בעורך ה-A4 החי! לחץ על כל טקסט לעריכה או גרור כל אלמנט.`, 'success');
   } catch (err) {
     showToast(`שגיאה ביצירת העלון: ${err.message}`, 'error');
   } finally {
@@ -958,8 +974,9 @@ ${note ? `הוראת שיפור מהעורך: "${note}".` : 'שפר את האי�
 export function openAlonLivePreview() {
   syncAlonFormToStore();
   const cfg = store.alonConfig;
-  if (!cfg.generatedSections || cfg.generatedSections.length === 0) {
-    showToast('צור תחילה טיוטת עלון או הוסף מאמר מוכן', 'error');
+  const hasContent = (cfg.blocks && cfg.blocks.length > 0) || (cfg.generatedSections && cfg.generatedSections.length > 0);
+  if (!hasContent) {
+    showToast('צור תחילה טיוטת עלון או בחר עיצוב השראה', 'error');
     return;
   }
 
@@ -987,7 +1004,8 @@ export function closeAlonLivePreview() {
 export function exportApprovedAlonPdf() {
   syncAlonFormToStore();
   const cfg = store.alonConfig;
-  if (!cfg.generatedSections || cfg.generatedSections.length === 0) {
+  const hasContent = (cfg.blocks && cfg.blocks.length > 0) || (cfg.generatedSections && cfg.generatedSections.length > 0);
+  if (!hasContent) {
     showToast('צור תחילה טיוטת עלון שבת או הוסף מאמר', 'error');
     return;
   }
@@ -1003,8 +1021,9 @@ export function exportApprovedAlonPdf() {
   persistState();
   updateBalanceUI();
 
-  const summaryText = cfg.generatedSections
-    .map((s) => `## [עמוד ${s.page}] ${s.tag}: ${s.title}\n${s.content}`)
+  const summaryText = (cfg.blocks || cfg.generatedSections || [])
+    .filter((b) => b.content || b.title)
+    .map((s) => `## [עמוד ${s.page}] ${s.tag || s.type}: ${s.title || ''}\n${s.content || ''}`)
     .join('\n\n');
   addToHistory(`${cfg.newsletterName} | גיליון ${cfg.issueNumber} (${parasha})`, summaryText, 'עלון שבת PRO');
 
@@ -1024,6 +1043,7 @@ export function advanceAlonToNextWeek() {
   store.alonConfig.weeklyDirection = '';
   store.alonConfig.dedicationText = '';
   store.alonConfig.generatedSections = [];
+  store.alonConfig.blocks = [];
   persistState();
   renderAlonBuilderUI();
   showToast(`מוכן לשבוע הבא! גיליון מס׳ ${store.alonConfig.issueNumber} (כל המיתוג והזמנים נשמרו).`, 'success');

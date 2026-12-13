@@ -61,16 +61,25 @@ import {
   handleAlonLogoUpload,
   openAlonLivePreview,
   openInspirationModal,
-  regenerateSingleAlonSection,
   removeCustomAiSection,
   renderAlonBuilderUI,
-  renderGeneratedAlonSections,
-  reorderAlonSection,
   resetAlonColorsToTemplate,
   stepInspirationModalPage,
   syncAlonFormToStore,
   updateAlonCustomColor,
 } from './modules/alon-builder.js';
+import {
+  addBlockToActivePage,
+  addCanvasPage,
+  addQuickImageToActivePage,
+  handleCanvasBlockAction,
+  handleCanvasInlineEdit,
+  improveCanvasBlockWithAI,
+  removeCanvasLastPage,
+  renderLiveA4Canvas,
+  runAiAlonAdvisor,
+  setCanvasFilterPage,
+} from './modules/alon-canvas-editor.js';
 import {
   closePdfModal,
   confirmGeneratePdf,
@@ -198,8 +207,8 @@ function bindAlonBuilderEvents() {
     btn.addEventListener('click', () => {
       const n = Math.max(1, Math.min(6, Number(btn.getAttribute('data-alon-pages')) || 4));
       store.alonConfig.pageCount = n;
-      (store.alonConfig.generatedSections || []).forEach((s) => {
-        if (s.page > n) s.page = n;
+      (store.alonConfig.blocks || []).forEach((b) => {
+        if (b.page > n) b.page = n;
       });
       persistState();
       renderAlonBuilderUI();
@@ -294,110 +303,70 @@ function bindAlonBuilderEvents() {
   document.getElementById('btn-export-alon-pdf')?.addEventListener('click', exportApprovedAlonPdf);
   document.getElementById('btn-alon-next-week')?.addEventListener('click', advanceAlonToNextWeek);
 
-  // Per-section review/edit/approve/reorder/delete/regenerate (delegated)
+  // Page Frame selector & AI Advisor
+  document.getElementById('alon-page-frame-select')?.addEventListener('change', (e) => {
+    store.alonConfig.pageFrameStyle = e.target.value;
+    persistState();
+    renderLiveA4Canvas();
+  });
+  document.querySelectorAll('[data-ai-advisor]').forEach((btn) => {
+    btn.addEventListener('click', () => runAiAlonAdvisor(btn.getAttribute('data-ai-advisor')));
+  });
+
+  // Live A4 Canvas Toolbar (Pages + Add Blocks + Quick Image)
+  document.getElementById('alon-canvas-page-tabs')?.addEventListener('click', (e) => {
+    const tab = e.target.closest('[data-cv-filter-page]');
+    if (tab) setCanvasFilterPage(tab.getAttribute('data-cv-filter-page'));
+  });
+  document.getElementById('btn-cv-add-page')?.addEventListener('click', addCanvasPage);
+  document.getElementById('btn-cv-remove-page')?.addEventListener('click', removeCanvasLastPage);
+  document.querySelectorAll('[data-cv-add-block]').forEach((btn) => {
+    btn.addEventListener('click', () => addBlockToActivePage(btn.getAttribute('data-cv-add-block')));
+  });
+  document.getElementById('cv-quick-image-input')?.addEventListener('change', (e) => {
+    addQuickImageToActivePage(e.target.files?.[0]);
+    e.target.value = '';
+  });
+
+  // Live A4 Canvas Block Controls & Inline Editing (delegated)
   const reviewContainer = document.getElementById('alon-review-container');
   reviewContainer?.addEventListener('click', (e) => {
-    const approveBtn = e.target.closest('[data-alon-approve]');
-    if (approveBtn) {
-      const idx = Number(approveBtn.getAttribute('data-alon-approve'));
-      const sec = store.alonConfig.generatedSections?.[idx];
-      if (sec) {
-        sec.approved = !sec.approved;
-        persistState();
-        renderGeneratedAlonSections();
-      }
-      return;
+    const delBtn = e.target.closest('[data-cv-delete]');
+    if (delBtn) return handleCanvasBlockAction('delete', delBtn.getAttribute('data-cv-delete'));
+
+    const moveBtn = e.target.closest('[data-cv-move]');
+    if (moveBtn) {
+      const [id, dir] = moveBtn.getAttribute('data-cv-move').split('|');
+      return handleCanvasBlockAction('move', id, dir);
     }
 
-    const delBtn = e.target.closest('[data-alon-delete]');
-    if (delBtn) {
-      const idx = Number(delBtn.getAttribute('data-alon-delete'));
-      store.alonConfig.generatedSections.splice(idx, 1);
-      persistState();
-      renderGeneratedAlonSections();
-      showToast('המדור הוסר מהעלון', 'info');
-      return;
-    }
-
-    const reorderBtn = e.target.closest('[data-alon-reorder]');
-    if (reorderBtn) {
-      const [idxStr, dir] = reorderBtn.getAttribute('data-alon-reorder').split('|');
-      reorderAlonSection(Number(idxStr), dir);
-      return;
-    }
-
-    const regenBtn = e.target.closest('[data-alon-regen]');
-    if (regenBtn) {
-      const idx = Number(regenBtn.getAttribute('data-alon-regen'));
-      regenerateSingleAlonSection(idx);
-    }
+    const aiBtn = e.target.closest('[data-cv-ai-improve]');
+    if (aiBtn) return improveCanvasBlockWithAI(aiBtn.getAttribute('data-cv-ai-improve'));
   });
 
   reviewContainer?.addEventListener('change', (e) => {
-    const pageSel = e.target.closest('[data-alon-move-page]');
-    if (pageSel) {
-      const idx = Number(pageSel.getAttribute('data-alon-move-page'));
-      const newPage = Number(pageSel.value);
-      if (store.alonConfig.generatedSections?.[idx]) {
-        store.alonConfig.generatedSections[idx].page = newPage;
-        persistState();
-        renderGeneratedAlonSections();
-        showToast(`המדור הועבר לעמוד ${newPage}`, 'info');
-      }
-      return;
-    }
+    const pageSel = e.target.closest('[data-cv-page]');
+    if (pageSel) return handleCanvasBlockAction('page', pageSel.getAttribute('data-cv-page'), pageSel.value);
 
-    const layoutSel = e.target.closest('[data-alon-layout-style]');
-    if (layoutSel) {
-      const idx = Number(layoutSel.getAttribute('data-alon-layout-style'));
-      if (store.alonConfig.generatedSections?.[idx]) {
-        store.alonConfig.generatedSections[idx].layoutStyle = layoutSel.value;
-        persistState();
-        renderGeneratedAlonSections();
-      }
-      return;
-    }
+    const frameSel = e.target.closest('[data-cv-frame]');
+    if (frameSel) return handleCanvasBlockAction('frame', frameSel.getAttribute('data-cv-frame'), frameSel.value);
 
-    const imgSizeSel = e.target.closest('[data-alon-img-size]');
-    if (imgSizeSel) {
-      const idx = Number(imgSizeSel.getAttribute('data-alon-img-size'));
-      if (store.alonConfig.generatedSections?.[idx]) {
-        store.alonConfig.generatedSections[idx].imageSize = imgSizeSel.value;
-        persistState();
-        showToast('גודל התמונה עודכן!', 'info');
-      }
-      return;
-    }
+    const layoutSel = e.target.closest('[data-cv-layout]');
+    if (layoutSel) return handleCanvasBlockAction('layout', layoutSel.getAttribute('data-cv-layout'), layoutSel.value);
 
-    const imgAlignSel = e.target.closest('[data-alon-img-align]');
-    if (imgAlignSel) {
-      const idx = Number(imgAlignSel.getAttribute('data-alon-img-align'));
-      if (store.alonConfig.generatedSections?.[idx]) {
-        store.alonConfig.generatedSections[idx].imageAlign = imgAlignSel.value;
-        persistState();
-      }
-    }
+    const sizeSel = e.target.closest('[data-cv-img-size]');
+    if (sizeSel) return handleCanvasBlockAction('img-size', sizeSel.getAttribute('data-cv-img-size'), sizeSel.value);
+
+    const alignSel = e.target.closest('[data-cv-img-align]');
+    if (alignSel) return handleCanvasBlockAction('img-align', alignSel.getAttribute('data-cv-img-align'), alignSel.value);
   });
 
-  reviewContainer?.addEventListener('input', (e) => {
-    const titleEl = e.target.closest('[data-alon-edit-title]');
-    if (titleEl) {
-      const idx = Number(titleEl.getAttribute('data-alon-edit-title'));
-      if (store.alonConfig.generatedSections?.[idx]) {
-        store.alonConfig.generatedSections[idx].title = titleEl.value;
-        persistState();
-      }
-      return;
-    }
-    const bodyEl = e.target.closest('[data-alon-edit-body]');
-    if (bodyEl) {
-      const idx = Number(bodyEl.getAttribute('data-alon-edit-body'));
-      if (store.alonConfig.generatedSections?.[idx]) {
-        store.alonConfig.generatedSections[idx].content = bodyEl.value;
-        persistState();
-      }
-    }
-  });
+  reviewContainer?.addEventListener('blur', (e) => {
+    const editable = e.target.closest('[data-cv-edit]');
+    if (!editable) return;
+    const [id, field] = editable.getAttribute('data-cv-edit').split('|');
+    handleCanvasInlineEdit(id, field, editable.innerText);
+  }, true);
 }
 
 function bindEvents() {
