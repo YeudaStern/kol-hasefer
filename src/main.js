@@ -1,0 +1,318 @@
+/**
+ * Kol HaSefer AI — Modular Application Bootstrap & Event Router.
+ */
+
+import { loadState, persistState, store, updateBalanceUI } from './state/store.js';
+import { renderParashaBar, updateParashaLabel } from './ui/parasha-bar.js';
+import { showToast } from './ui/toast.js';
+import {
+  clearAudioSelection,
+  loadAudioFile,
+  loadSampleAudioTranscript,
+  runRealAudioTranscription,
+  selectPronunciation,
+  toggleAudioRecording,
+} from './modules/audio-studio.js';
+import { clearOcrSelection, loadOcrFile, runRealHandwritingOCR } from './modules/ocr-studio.js';
+import {
+  changeEditorFontSize,
+  clearEditor,
+  extractAndRenderSefariaLinks,
+  runAiTextTransform,
+  saveCurrentToHistory,
+  setEditorContent,
+  updateEditorStats,
+} from './modules/torah-editor.js';
+import {
+  addGlossaryTerm,
+  removeGlossaryTerm,
+  renderProfileGlossaryUI,
+  selectTorahStyle,
+} from './modules/profile-glossary.js';
+import {
+  deleteHistoryRecord,
+  renderHistoryDrawer,
+  toggleHistoryDrawer,
+} from './modules/history-drawer.js';
+import {
+  disconnectKosherPhone,
+  registerKosherPhone,
+  renderKosherUI,
+  simulateIncomingKosherRecording,
+} from './modules/kosher-phone.js';
+import {
+  closeCheckoutModal,
+  completeMockCheckout,
+  openCheckoutModal,
+  switchPaymentTab,
+} from './modules/pricing.js';
+import {
+  closePdfModal,
+  confirmGeneratePdf,
+  copyEditorText,
+  exportToTxt,
+  exportToWord,
+  openPdfModal,
+  sendViaEmail,
+  sendViaWhatsApp,
+} from './services/delivery.js';
+
+function switchView(viewName) {
+  store.activeView = viewName;
+  ['home', 'studio', 'kosher-phone', 'pricing'].forEach((v) => {
+    document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== viewName);
+  });
+
+  document.querySelectorAll('.nav-pill').forEach((btn) => {
+    const active = btn.getAttribute('data-nav') === viewName;
+    btn.className = active
+      ? 'nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-white text-midnight shadow-sm'
+      : 'nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-midnight';
+  });
+
+  document.getElementById('mobile-menu')?.classList.add('hidden');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function switchStudioTab(tab) {
+  store.studioTab = tab;
+  ['audio', 'ocr', 'profile'].forEach((t) => {
+    document.getElementById(`panel-${t}`)?.classList.toggle('hidden', t !== tab);
+  });
+
+  document.querySelectorAll('.studio-tab').forEach((btn) => {
+    const active = btn.getAttribute('data-studio-tab') === tab;
+    btn.className = active
+      ? 'studio-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold bg-white text-midnight shadow-sm flex items-center justify-center gap-1.5 transition'
+      : 'studio-tab py-2.5 px-2 rounded-xl text-xs sm:text-sm font-semibold text-slate-600 flex items-center justify-center gap-1.5 transition';
+  });
+}
+
+function setQualityMode(mode) {
+  store.qualityMode = mode;
+  persistState();
+  document.querySelectorAll('[data-quality]').forEach((btn) => {
+    const active = btn.getAttribute('data-quality') === mode;
+    btn.className = active
+      ? 'px-2.5 py-1 rounded-lg text-xs font-bold bg-midnight text-gold-light transition'
+      : 'px-2.5 py-1 rounded-lg text-xs font-semibold text-slate-600 hover:bg-slate-100 transition';
+  });
+  showToast(
+    mode === 'high' ? 'מצב דיוק Pro הופעל (איכות מירבית לכתבי יד ומקורות)' : 'מצב חכם ומהיר הופעל',
+    'info',
+  );
+}
+
+function applyAccessibility() {
+  document.body.classList.toggle('a11y-large-text', Boolean(store.largeText));
+  document.body.classList.toggle('a11y-high-contrast', Boolean(store.highContrast));
+}
+
+function setupDropzone(el, onFile) {
+  if (!el) return;
+  ['dragenter', 'dragover'].forEach((ev) => {
+    el.addEventListener(ev, (e) => {
+      e.preventDefault();
+      el.classList.add('dropzone-active');
+    });
+  });
+  ['dragleave', 'drop'].forEach((ev) => {
+    el.addEventListener(ev, (e) => {
+      e.preventDefault();
+      el.classList.remove('dropzone-active');
+    });
+  });
+  el.addEventListener('drop', (e) => {
+    const file = e.dataTransfer?.files?.[0];
+    if (file) onFile(file);
+  });
+}
+
+function bindEvents() {
+  // Navigation
+  document.querySelectorAll('[data-nav-target]').forEach((el) => {
+    el.addEventListener('click', () => switchView(el.getAttribute('data-nav-target')));
+  });
+
+  document.querySelectorAll('[data-open-studio-tab]').forEach((el) => {
+    el.addEventListener('click', () => {
+      switchView('studio');
+      switchStudioTab(el.getAttribute('data-open-studio-tab'));
+    });
+  });
+
+  document.querySelectorAll('[data-studio-tab]').forEach((el) => {
+    el.addEventListener('click', () => switchStudioTab(el.getAttribute('data-studio-tab')));
+  });
+
+  document.getElementById('btn-mobile-menu')?.addEventListener('click', () => {
+    document.getElementById('mobile-menu')?.classList.toggle('hidden');
+  });
+
+  // Home Quick Sample
+  document.getElementById('btn-home-try-sample')?.addEventListener('click', () => {
+    switchView('studio');
+    switchStudioTab('audio');
+    loadSampleAudioTranscript('gemara');
+  });
+
+  // Parasha Bar & Accessibility
+  document.getElementById('parasha-quick-input')?.addEventListener('change', (e) => {
+    updateParashaLabel(e.target.value);
+  });
+
+  document.getElementById('btn-a11y-text')?.addEventListener('click', () => {
+    store.largeText = !store.largeText;
+    persistState();
+    applyAccessibility();
+    showToast(store.largeText ? 'טקסט מוגדל הופעל' : 'גודל טקסט רגיל', 'info');
+  });
+
+  document.getElementById('btn-a11y-contrast')?.addEventListener('click', () => {
+    store.highContrast = !store.highContrast;
+    persistState();
+    applyAccessibility();
+    showToast(store.highContrast ? 'מצב ניגודיות גבוהה הופעל' : 'ניגודיות רגילה', 'info');
+  });
+
+  // Quality mode
+  document.querySelectorAll('[data-quality]').forEach((btn) => {
+    btn.addEventListener('click', () => setQualityMode(btn.getAttribute('data-quality')));
+  });
+
+  // Audio Studio
+  document.getElementById('btn-mic-record')?.addEventListener('click', toggleAudioRecording);
+  document.getElementById('audio-file-input')?.addEventListener('change', (e) => {
+    loadAudioFile(e.target.files?.[0]);
+  });
+  setupDropzone(document.getElementById('audio-dropzone'), loadAudioFile);
+  document.getElementById('btn-clear-audio')?.addEventListener('click', clearAudioSelection);
+  document.getElementById('btn-run-audio-ai')?.addEventListener('click', runRealAudioTranscription);
+
+  document.querySelectorAll('[data-pronunciation]').forEach((btn) => {
+    btn.addEventListener('click', () => selectPronunciation(btn.getAttribute('data-pronunciation')));
+  });
+
+  document.querySelectorAll('[data-sample]').forEach((btn) => {
+    btn.addEventListener('click', () => loadSampleAudioTranscript(btn.getAttribute('data-sample')));
+  });
+
+  // OCR Studio
+  document.getElementById('ocr-file-input')?.addEventListener('change', (e) => {
+    loadOcrFile(e.target.files?.[0]);
+  });
+  setupDropzone(document.getElementById('ocr-dropzone'), loadOcrFile);
+  document.getElementById('btn-clear-ocr')?.addEventListener('click', clearOcrSelection);
+  document.getElementById('btn-run-ocr-ai')?.addEventListener('click', runRealHandwritingOCR);
+
+  // Profile & Glossary
+  document.querySelectorAll('[data-torah-style]').forEach((btn) => {
+    btn.addEventListener('click', () => selectTorahStyle(btn.getAttribute('data-torah-style')));
+  });
+  document.getElementById('glossary-form')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    addGlossaryTerm(document.getElementById('glossary-term-input')?.value);
+  });
+  document.getElementById('glossary-chips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-remove-glossary]');
+    if (btn) removeGlossaryTerm(btn.getAttribute('data-remove-glossary'));
+  });
+
+  // Torah Editor & AI Transforms
+  document.querySelectorAll('[data-ai-transform]').forEach((btn) => {
+    btn.addEventListener('click', () => runAiTextTransform(btn.getAttribute('data-ai-transform')));
+  });
+
+  const editor = document.getElementById('torah-editor');
+  editor?.addEventListener('input', () => {
+    updateEditorStats();
+    extractAndRenderSefariaLinks(editor.innerText);
+  });
+  document.getElementById('btn-font-up')?.addEventListener('click', () => changeEditorFontSize(2));
+  document.getElementById('btn-font-down')?.addEventListener('click', () => changeEditorFontSize(-2));
+  document.getElementById('btn-save-history')?.addEventListener('click', saveCurrentToHistory);
+  document.getElementById('btn-clear-editor')?.addEventListener('click', clearEditor);
+
+  // Frictionless Delivery (PDF / Word / TXT / Copy / WhatsApp / Email)
+  document.getElementById('btn-export-pdf')?.addEventListener('click', openPdfModal);
+  document.getElementById('btn-close-pdf-modal')?.addEventListener('click', closePdfModal);
+  document.querySelectorAll('[data-pdf-layout]').forEach((btn) => {
+    btn.addEventListener('click', () => confirmGeneratePdf(btn.getAttribute('data-pdf-layout')));
+  });
+  document.getElementById('btn-export-word')?.addEventListener('click', exportToWord);
+  document.getElementById('btn-export-txt')?.addEventListener('click', exportToTxt);
+  document.getElementById('btn-copy-text')?.addEventListener('click', copyEditorText);
+  document.getElementById('btn-send-whatsapp')?.addEventListener('click', () => sendViaWhatsApp());
+  document.getElementById('btn-send-email')?.addEventListener('click', () => sendViaEmail());
+
+  // History Drawer
+  document.getElementById('btn-open-history')?.addEventListener('click', toggleHistoryDrawer);
+  document.getElementById('btn-close-history')?.addEventListener('click', toggleHistoryDrawer);
+  document.getElementById('history-search-input')?.addEventListener('input', (e) => {
+    renderHistoryDrawer(e.target.value);
+  });
+  document.getElementById('history-list')?.addEventListener('click', (e) => {
+    const delBtn = e.target.closest('[data-delete-history]');
+    if (delBtn) {
+      e.stopPropagation();
+      deleteHistoryRecord(delBtn.getAttribute('data-delete-history'));
+      return;
+    }
+    const card = e.target.closest('[data-load-history]');
+    if (card) {
+      const id = card.getAttribute('data-load-history');
+      const rec = store.history.find((h) => h.id === id);
+      if (rec) {
+        setEditorContent(rec.title, rec.text);
+        toggleHistoryDrawer();
+        switchView('studio');
+        showToast('המסמך נטען לעורך', 'info');
+      }
+    }
+  });
+
+  // Kosher Phone
+  document.getElementById('kosher-form')?.addEventListener('submit', registerKosherPhone);
+  document.getElementById('btn-disconnect-kosher')?.addEventListener('click', disconnectKosherPhone);
+  document.getElementById('btn-sim-kosher')?.addEventListener('click', () => {
+    simulateIncomingKosherRecording(() => switchView('studio'));
+  });
+
+  // Pricing & Checkout
+  document.querySelectorAll('[data-checkout]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [name, mins, pages, price] = btn.getAttribute('data-checkout').split('|');
+      openCheckoutModal(name, Number(mins), Number(pages), Number(price));
+    });
+  });
+  document.getElementById('btn-close-checkout')?.addEventListener('click', closeCheckoutModal);
+  document.querySelectorAll('[data-pay-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchPaymentTab(btn.getAttribute('data-pay-tab')));
+  });
+  document.getElementById('btn-complete-checkout')?.addEventListener('click', completeMockCheckout);
+}
+
+function init() {
+  loadState();
+  applyAccessibility();
+  updateBalanceUI();
+  renderParashaBar();
+  renderProfileGlossaryUI();
+  renderKosherUI();
+  renderHistoryDrawer();
+  selectPronunciation(store.pronunciation);
+
+  // Restore saved delivery contacts
+  const emailInput = document.getElementById('delivery-email-input');
+  const phoneInput = document.getElementById('delivery-phone-input');
+  if (emailInput && store.deliveryEmail) emailInput.value = store.deliveryEmail;
+  if (phoneInput && store.deliveryPhone) phoneInput.value = store.deliveryPhone;
+
+  const editor = document.getElementById('torah-editor');
+  if (editor) editor.style.fontSize = `${store.editorFontSize}px`;
+
+  bindEvents();
+  if (window.lucide) window.lucide.createIcons();
+}
+
+document.addEventListener('DOMContentLoaded', init);

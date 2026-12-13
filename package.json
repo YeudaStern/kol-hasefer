@@ -1,0 +1,10 @@
+{
+  "name": "kol-hasefer-ai",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "קול הספר AI — תמלול תורני, פענוח כתבי יד ועימוד PDF",
+  "scripts": {
+    "dev": "npx vercel dev"
+  }
+}

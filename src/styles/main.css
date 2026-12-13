@@ -1,0 +1,163 @@
+/* Kol HaSefer AI — Core Styles, Torah Typography & Accessibility */
+
+:root {
+  --midnight: #0b132b;
+  --midnight-700: #1c2541;
+  --gold: #c6922e;
+  --gold-light: #e3b85b;
+  --gold-soft: #fdf8ee;
+  --gold-border: #eed9a9;
+  --alabaster: #fcfbf9;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: #f8fafc;
+  color: #0f172a;
+  font-family: "Heebo", system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Accessibility: High Contrast & Large UI modes */
+body.a11y-high-contrast {
+  background-color: #ffffff;
+  color: #000000;
+}
+body.a11y-high-contrast .text-slate-500,
+body.a11y-high-contrast .text-slate-600 {
+  color: #1e293b !important;
+}
+body.a11y-large-text {
+  font-size: 112%;
+}
+
+/* Keyboard focus ring */
+:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.font-torah {
+  font-family: "Frank Ruhl Libre", "David", serif;
+}
+
+/* Subtle SaaS warm Torah mesh */
+.hero-mesh {
+  background-color: #fcfbf9;
+  background-image:
+    radial-gradient(at 85% 0%, rgba(198, 146, 46, 0.14) 0px, transparent 52%),
+    radial-gradient(at 12% 22%, rgba(11, 19, 43, 0.06) 0px, transparent 48%),
+    linear-gradient(to bottom, rgba(252, 251, 249, 0.35), #f8fafc);
+}
+
+.dark-card-mesh {
+  background-color: #0b132b;
+  background-image:
+    radial-gradient(at 90% 10%, rgba(198, 146, 46, 0.22) 0px, transparent 55%),
+    radial-gradient(at 10% 90%, rgba(56, 189, 248, 0.1) 0px, transparent 50%);
+}
+
+.glass-nav {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+.dot-grid {
+  background-image: radial-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* View transition */
+.view-section {
+  animation: fadeSlide 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+@keyframes fadeSlide {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Recording pulse */
+@keyframes rec-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 14px rgba(239, 68, 68, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(239, 68, 68, 0);
+  }
+}
+.rec-active {
+  animation: rec-pulse 1.4s infinite;
+}
+
+/* Live equalizer bars */
+.eq-bar {
+  width: 3px;
+  border-radius: 999px;
+  background: var(--gold);
+  animation: eq-bounce 0.9s ease-in-out infinite alternate;
+}
+@keyframes eq-bounce {
+  0% {
+    height: 6px;
+    opacity: 0.5;
+  }
+  100% {
+    height: 22px;
+    opacity: 1;
+  }
+}
+
+/* Torah Editor */
+#torah-editor {
+  font-family: "Frank Ruhl Libre", "David", serif;
+  line-height: 1.95;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#torah-editor:focus {
+  outline: none;
+}
+#torah-editor:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  font-family: "Heebo", sans-serif;
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+
+/* Subtle scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Dropzone active state */
+.dropzone-active {
+  border-color: var(--gold) !important;
+  background-color: var(--gold-soft) !important;
+}
