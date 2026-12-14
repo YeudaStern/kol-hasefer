@@ -10,6 +10,7 @@ import { callGeminiAPI } from '../services/api.js';
 import { persistState, store } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 import { ensureCanGenerate } from './auth-billing.js';
+import { showPostGenerationAssistBar } from './community-features.js';
 import { addToHistory } from './history-drawer.js';
 import { detectMasechetOrTopic, openPreGenerationModal } from './pre-gen-modal.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
@@ -17,9 +18,38 @@ import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 const AI_MODES = {
   chiddushim: {
     taskType: 'sefer',
-    label: 'מעבד למאמר חידושי תורה (קושיה ← תירוץ ← נפקא מינה)...',
+    allowEmpty: true,
+    label: 'יוצר מאמר חידושי תורה (קושיה ← תירוץ ← נפקא מינה)...',
     instruction:
-      'הפוך את התמלול או הרשימה הבאה למאמר חידושי תורה מסודר, מלוטש ומוכן להדפסה בקונטרס או ספר תורני. נקה לחלוטין חזרות, גמגומי דיבור ומילות קישור מדוברות. בנה את המאמר במבנה למדני קלאסי עם הכותרות הבאות:\n## פתיחת הסוגיה והמקור\n## הקושיה המרכזית\n## יסוד החידוש והתירוץ\n## נפקא מינה להלכה ולמעשה\nשלב מראי מקומות מדויקים בסוגריים, שמור על לשון הקודש בהירה וללא מקפים ארוכים. החזר אך ורק את המאמר הערוך.',
+      'הפוך את התמלול או צור מאמר חידושי תורה מסודר, מלוטש ומוכן להדפסה בקונטרס או ספר תורני. נקה לחלוטין חזרות וגמגומי דיבור. בנה במבנה למדני קלאסי עם הכותרות:\n## פתיחת הסוגיה והמקור\n## הקושיה המרכזית\n## יסוד החידוש והתירוץ\n## נפקא מינה להלכה ולמעשה\nשלב מראי מקומות מדויקים בסוגריים, ללא מקפים ארוכים. החזר אך ורק את המאמר הערוך.',
+  },
+  chabura: {
+    taskType: 'sefer',
+    allowEmpty: true,
+    label: 'כותב חבורה ישיבתית מעמיקה בנושא שנבחר...',
+    instruction:
+      'כתוב "חבורה" ישיבתית מובנית ובהירה בנושא המבוקש, הכוללת:\n## הצגת הסוגיה והשאלה היסודית\n## שיטות הראשונים ומחלוקתם\n## חקירת האחרונים ובירור היסוד\n## יישוב הקושיות ונפקא מינות\nשלב מראי מקומות מדויקים, ללא מקפים ארוכים. החזר רק את החבורה.',
+  },
+  sugya_summary: {
+    taskType: 'kashiyot',
+    allowEmpty: true,
+    label: 'מסכם סוגיה באופן בהיר ומסודר...',
+    instruction:
+      'בנה סיכום סוגיה מקיף וברור הכולל:\n## מהלך הגמרא (שקלא וטריא)\n## עיקרי רש"י ותוספות\n## הכרעת הרמב"ם והשולחן ערוך\n## נקודות מפתח לחזרה\nללא מקפים ארוכים. החזר רק את סיכום הסוגיה.',
+  },
+  psak_halacha: {
+    taskType: 'citations',
+    allowEmpty: true,
+    label: 'כותב בירור ופסיקת הלכה למעשה...',
+    instruction:
+      'ערוך בירור הלכתי מסודר עד להלכה למעשה בנושא המבוקש:\n## מקור הדין בש"ס ובראשונים\n## דעת השולחן ערוך והרמ"א\n## דעות האחרונים ופוסקי זמננו\n## מסקנה ברורה להלכה למעשה (ספרדים ואשכנזים)\nללא מקפים ארוכים. החזר רק את הבירור ההלכתי.',
+  },
+  drasha: {
+    taskType: 'vort',
+    allowEmpty: true,
+    label: 'כותב דרשה / שיחת מוסר וחיזוק...',
+    instruction:
+      'כתוב דרשה מרתקת, מחזקת ומעוררת לב בנושא המבוקש (לשבת, אירוע, או שיעור בבית המדרש) עם פסוק פתיחה, שאלה מסקרנת, משל או סיפור צדיקים, ביאור עמוק ומסר מעשי לחיים. ללא מקפים ארוכים.',
   },
   sefer: {
     taskType: 'sefer',
@@ -299,18 +329,18 @@ export async function runAiTextTransform(mode, preGenOptions = null) {
 
     if (mode === 'vort' || mode === 'alon') {
       const topicLine = customTopic
-        ? `\nכיוון, רעיון או נושא שביקש המשתמש לשלב: "${customTopic}".`
+        ? `\nנושא או כיוון שביקש המשתמש: "${customTopic}".`
         : '';
       const sourceBlock = currentText
-        ? `\n\nהטקסט / השיעור הקיים בעורך שעליו יש להתבסס ולחבר לפרשה:\n${currentText}`
-        : `\n\nאין טקסט קיים בעורך. צור תוכן מקורי, עמוק ומדויק ישירות על ${parasha}${customTopic ? ` סביב הכיוון שביקש המשתמש` : ''}.`;
+        ? `\n\nהטקסט הקיים בעורך שעליו יש להתבסס:\n${currentText}`
+        : `\n\nאין טקסט קיים בעורך. צור תוכן מקורי, עמוק ומדויק בנושא ${customTopic || parasha}.`;
 
-      userText = `${cfg.instruction}\nפרשת השבוע הנוכחית: ${parasha}.${topicLine}${sourceBlock}`;
-    } else if (mode === 'source_sheet') {
-      const topicLine = customTopic ? `\nנושא השיעור שביקש המשתמש: "${customTopic}".` : '';
+      userText = `${cfg.instruction}${topicLine}${sourceBlock}`;
+    } else if (['chiddushim', 'chabura', 'sugya_summary', 'psak_halacha', 'drasha', 'source_sheet'].includes(mode)) {
+      const topicLine = customTopic ? `\nנושא מרכזי שביקש המשתמש: "${customTopic}".` : '';
       const sourceBlock = currentText
-        ? `\n\nהתבסס על הטקסט הבא בעורך ובנה ממנו דף מקורות שלם ומסודר:\n${currentText}`
-        : `\n\nאין טקסט קיים בעורך. בנה דף מקורות עשיר ומדויק בנושא ${customTopic || parasha}.`;
+        ? `\n\nהתבסס על הטקסט הבא בעורך:\n${currentText}`
+        : `\n\nאין טקסט קיים בעורך. צור תוכן תורני מלא, מדויק ועשיר בנושא: ${customTopic || parasha}.`;
       userText = `${cfg.instruction}${topicLine}${sourceBlock}`;
     } else {
       userText = `${cfg.instruction}\n\nהטקסט לעיבוד:\n${currentText}`;
@@ -364,7 +394,8 @@ export async function runAiTextTransform(mode, preGenOptions = null) {
       modelBadge.classList.remove('hidden');
     }
 
-    showToast('הטקסט נוצר ועובד בהצלחה!', 'success');
+    showPostGenerationAssistBar();
+    showToast('הטקסט נוצר ועובד בהצלחה! תוכל לשמור אותו מיד באוצר או לתת משוב ל-AI למטה.', 'success');
   } catch (err) {
     showToast(`שגיאה בעיבוד הטקסט: ${err.message}`, 'error');
   } finally {

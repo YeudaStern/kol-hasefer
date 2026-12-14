@@ -64,8 +64,21 @@ import {
   openAuthGateModal,
   openPersonalInboxModal,
   renderAuthNavbarUI,
+  savePersonalProfileEdit,
   submitAuthAndMockBilling,
+  switchPersonalAreaTab,
 } from './modules/auth-billing.js';
+import {
+  claimFloatingDonation,
+  claimHolidayGift,
+  loadAndRenderFloatingDonation,
+  renderDedicationMarquee,
+  renderHolidayOfferBanner,
+  saveDailyDedication,
+  submitAiImprovementFeedback,
+  submitSponsoredDonation,
+  updateDonationCostPreview,
+} from './modules/community-features.js';
 import { applyLanguage, toggleSiteLanguage } from './modules/i18n.js';
 import { bindPreGenModalEvents } from './modules/pre-gen-modal.js';
 import {
@@ -955,13 +968,59 @@ function bindEvents() {
     submitLibraryNote(id, sender, msg);
   });
 
-  // Auth Gate, Personal Inbox, Language Toggle, Pre-Gen Modal
+  // Auth Gate, Full Personal Area, Language Toggle, Pre-Gen Modal
   document.getElementById('btn-open-auth-gate')?.addEventListener('click', () => openAuthGateModal());
   document.getElementById('btn-close-auth-gate')?.addEventListener('click', closeAuthGateModal);
   document.getElementById('auth-gate-form')?.addEventListener('submit', submitAuthAndMockBilling);
   document.getElementById('btn-auth-logout')?.addEventListener('click', logoutUserAccount);
-  document.getElementById('btn-open-personal-inbox')?.addEventListener('click', openPersonalInboxModal);
+  document.getElementById('btn-open-personal-inbox')?.addEventListener('click', () => openPersonalInboxModal('inbox'));
+  document.getElementById('btn-open-pa-from-name')?.addEventListener('click', () => openPersonalInboxModal('profile'));
+  document.getElementById('auth-billing-badge')?.addEventListener('click', () => openPersonalInboxModal('billing'));
   document.getElementById('btn-close-personal-inbox')?.addEventListener('click', closePersonalInboxModal);
+  document.querySelectorAll('[data-pa-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchPersonalAreaTab(btn.getAttribute('data-pa-tab')));
+  });
+  document.getElementById('pa-profile-form')?.addEventListener('submit', savePersonalProfileEdit);
+  document.getElementById('pa-dedication-form')?.addEventListener('submit', saveDailyDedication);
+  document.getElementById('btn-pa-open-pricing')?.addEventListener('click', () => {
+    closePersonalInboxModal();
+    switchView('pricing');
+  });
+  document.getElementById('btn-pa-update-card')?.addEventListener('click', () => {
+    closePersonalInboxModal();
+    openAuthGateModal({ reason: 'עדכן כאן את פרטי אמצעי התשלום (דמו).' });
+  });
+  document.getElementById('btn-open-donate-modal')?.addEventListener('click', () => openPersonalInboxModal('donate'));
+  document.getElementById('donate-resource-type')?.addEventListener('change', updateDonationCostPreview);
+  document.getElementById('donate-amount-input')?.addEventListener('input', updateDonationCostPreview);
+  document.getElementById('donate-pool-form')?.addEventListener('submit', submitSponsoredDonation);
+
+  // Floating Donation Claim + Holiday Gift
+  document.getElementById('btn-dismiss-floating-donation')?.addEventListener('click', () => {
+    document.getElementById('floating-donation-banner')?.classList.add('hidden');
+  });
+  document.getElementById('btn-claim-floating-donation')?.addEventListener('click', () => {
+    claimFloatingDonation((target) => {
+      if (target === 'alon-pro') {
+        switchView('alon-pro');
+      } else {
+        switchView('studio');
+        if (target === 'audio' || target === 'ocr') switchStudioTab(target);
+      }
+    });
+  });
+  document.getElementById('btn-claim-holiday-gift')?.addEventListener('click', claimHolidayGift);
+
+  // Free-Topic Studio Generator + Post-Gen Assist (Upload to Library & AI Feedback)
+  document.getElementById('btn-run-free-gen')?.addEventListener('click', () => {
+    const mode = document.getElementById('free-gen-mode-select')?.value || 'chiddushim';
+    runAiTextTransform(mode);
+  });
+  document.getElementById('btn-postgen-upload-lib')?.addEventListener('click', () => {
+    openPublishToLibraryModal({ prefillFromEditor: true });
+  });
+  document.getElementById('ai-feedback-form')?.addEventListener('submit', submitAiImprovementFeedback);
+
   document.getElementById('btn-lang-toggle')?.addEventListener('click', toggleSiteLanguage);
   bindPreGenModalEvents();
 
@@ -994,6 +1053,10 @@ function init() {
   renderKosherUI();
   renderVoiceAuthBadge();
   renderAuthNavbarUI();
+  renderDedicationMarquee();
+  renderHolidayOfferBanner();
+  updateDonationCostPreview();
+  loadAndRenderFloatingDonation();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);
   updateSavingsCalculator(document.getElementById('calc-hours-slider')?.value || 8);

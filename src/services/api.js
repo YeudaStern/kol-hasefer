@@ -2,7 +2,7 @@
  * Clean, resilient API service for communicating with secured serverless routes.
  */
 
-import { store } from '../state/store.js';
+import { persistState, store } from '../state/store.js';
 
 export async function callGeminiAPI(payload, { taskType = 'transcribe', qualityMode } = {}) {
   // Hard safety gate: never allow AI generation without logged-in user + active payment
@@ -43,6 +43,10 @@ export async function callGeminiAPI(payload, { taskType = 'transcribe', qualityM
   if (!text) {
     throw new Error('לא התקבל טקסט ממנוע ה-AI. נסה שוב.');
   }
+
+  store.totalGenerations = (Number(store.totalGenerations) || 0) + 1;
+  store.estimatedSavedIls = (Number(store.estimatedSavedIls) || 0) + (taskType === 'transcribe' ? 45 : 22);
+  persistState();
 
   return {
     text,

@@ -29,6 +29,15 @@
     },
     "api/admin.js": {
       "maxDuration": 15
+    },
+    "api/donations.js": {
+      "maxDuration": 15
+    },
+    "api/ai-feedback.js": {
+      "maxDuration": 15
+    },
+    "api/ivr-hub.js": {
+      "maxDuration": 40
     }
   },
   "headers": [

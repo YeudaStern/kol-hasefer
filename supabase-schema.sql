@@ -119,3 +119,30 @@ CREATE TABLE IF NOT EXISTS public.kosher_recordings (
   audio_url TEXT DEFAULT '',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 7. Sponsored Minutes / Pages Donation Pools (תרומת דקות לעילוי נשמת / זיווג)
+CREATE TABLE IF NOT EXISTS public.sponsored_pools (
+  id TEXT PRIMARY KEY,
+  donor_name TEXT NOT NULL DEFAULT 'נדבן',
+  dedication_type TEXT NOT NULL DEFAULT 'לעילוי נשמת',
+  dedication_text TEXT DEFAULT '',
+  resource_type TEXT NOT NULL DEFAULT 'minutes' CHECK (resource_type IN ('minutes', 'pages')),
+  topic TEXT NOT NULL DEFAULT 'תמלול שיעורי תורה',
+  target_tab TEXT NOT NULL DEFAULT 'audio',
+  total_amount INTEGER NOT NULL,
+  remaining_amount INTEGER NOT NULL,
+  max_per_user INTEGER NOT NULL DEFAULT 20,
+  cost_ils INTEGER NOT NULL DEFAULT 0,
+  claimed_by JSONB NOT NULL DEFAULT '[]'::jsonb,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 8. AI Improvement Feedback Log (משוב לשיפור המודל)
+CREATE TABLE IF NOT EXISTS public.ai_feedback (
+  id TEXT PRIMARY KEY,
+  user_name TEXT DEFAULT 'משתמש',
+  task_type TEXT DEFAULT 'editor',
+  note TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+

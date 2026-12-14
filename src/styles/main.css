@@ -161,3 +161,17 @@ body.a11y-large-text {
   border-color: var(--gold) !important;
   background-color: var(--gold-soft) !important;
 }
+
+/* Golden Running Dedication Marquee */
+@keyframes kh-marquee-rtl {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+.kh-marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  animation: kh-marquee-rtl 26s linear infinite;
+}
+.kh-marquee-track:hover {
+  animation-play-state: paused;
+}

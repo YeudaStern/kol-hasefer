@@ -182,15 +182,107 @@ export async function refreshPersonalInboxBadge() {
   }
 }
 
-export async function openPersonalInboxModal() {
+export function switchPersonalAreaTab(tabName) {
+  ['profile', 'billing', 'inbox', 'donate', 'phone-docs'].forEach((t) => {
+    document.getElementById(`pa-panel-${t}`)?.classList.toggle('hidden', t !== tabName);
+  });
+  document.querySelectorAll('[data-pa-tab]').forEach((btn) => {
+    const active = btn.getAttribute('data-pa-tab') === tabName;
+    btn.className = active
+      ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-midnight text-gold-light transition'
+      : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+  });
+  if (tabName === 'phone-docs') loadPhoneGeneratedDocs();
+}
+
+export function renderPersonalAreaStats() {
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = String(v);
+  };
+  const setVal = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.value = v || '';
+  };
+
+  setVal('pa-edit-name', store.authUser?.name || '');
+  setVal('pa-edit-email', store.authUser?.email || store.deliveryEmail || '');
+  setVal('pa-edit-phone', store.authUser?.phone || store.deliveryPhone || '');
+  setVal('pa-dedication-type', store.dailyDedication?.type || 'לעילוי נשמת');
+  setVal('pa-dedication-text', store.dailyDedication?.text || '');
+
+  setTxt('pa-stat-minutes', (store.minutes || 0).toLocaleString('he-IL'));
+  setTxt('pa-stat-pages', store.pages >= 9000 ? 'ללא הגבלה' : (store.pages || 0).toLocaleString('he-IL'));
+  setTxt('pa-stat-paid', `₪${(Number(store.totalPaidIls) || 0).toLocaleString('he-IL')}`);
+  setTxt('pa-stat-gens', (Number(store.totalGenerations) || 0).toLocaleString('he-IL'));
+  setTxt('pa-stat-saved', `₪${(Number(store.estimatedSavedIls) || 0).toLocaleString('he-IL')}`);
+  setTxt(
+    'pa-billing-card-label',
+    store.paymentMethodConnected
+      ? `פעיל • כרטיס דמו ****${store.authUser?.cardLast4 || '4242'}`
+      : 'לא מוגדר אמצעי תשלום',
+  );
+}
+
+export function savePersonalProfileEdit(ev) {
+  ev?.preventDefault();
+  const name = document.getElementById('pa-edit-name')?.value?.trim();
+  const email = document.getElementById('pa-edit-email')?.value?.trim() || '';
+  const phone = document.getElementById('pa-edit-phone')?.value?.trim() || '';
+  if (!name) return showToast('יש להזין שם מלא', 'error');
+
+  store.authUser = {
+    ...(store.authUser || {}),
+    name,
+    email,
+    phone,
+  };
+  if (email) store.deliveryEmail = email;
+  if (phone) store.deliveryPhone = phone;
+  persistState();
+  renderAuthNavbarUI();
+  renderPersonalAreaStats();
+  showToast('פרטי הפרופיל האישי עודכנו בהצלחה!', 'success');
+}
+
+export async function loadPhoneGeneratedDocs() {
+  const listEl = document.getElementById('pa-phone-docs-list');
+  if (!listEl) return;
+  const phone = (store.authUser?.phone || store.kosherAuthPhone || '').replace(/\D/g, '');
+  try {
+    const res = await fetch(`/api/ivr-hub?action=my_docs&phone=${encodeURIComponent(phone)}`);
+    const data = await res.json().catch(() => ({}));
+    const docs = Array.isArray(data.docs) ? data.docs : [];
+    if (docs.length === 0) {
+      listEl.innerHTML =
+        '<div class="text-xs text-slate-500 text-center py-6 bg-alabaster rounded-2xl border border-slate-200">עדיין לא נוצרו חידושים דרך שיחת טלפון. חייג למערכת (שלוחה 1) וכל מה שתגנרט בטלפון יישמר כאן בכתב אוטומטית!</div>';
+      return;
+    }
+    listEl.innerHTML = docs
+      .map(
+        (d) => `<div class="p-3.5 rounded-2xl bg-white border border-slate-200 space-y-1 text-xs">
+          <div class="font-bold text-midnight">${(d.title || 'חידוש מהטלפון').replace(/</g, '&lt;')}</div>
+          <p class="text-slate-600 whitespace-pre-wrap">${(d.content || '').replace(/</g, '&lt;')}</p>
+        </div>`,
+      )
+      .join('');
+  } catch {
+    listEl.innerHTML = '<div class="text-xs text-slate-400 text-center py-4">לא ניתן לטעון מסמכי טלפון כרגע.</div>';
+  }
+}
+
+export async function openPersonalInboxModal(initialTab = 'profile') {
   if (!isUserLoggedIn()) {
-    openAuthGateModal({ reason: 'התחבר כדי לצפות באזור האישי ובתיבת ההודעות שלך מהמערכת.' });
+    openAuthGateModal({ reason: 'התחבר כדי להיכנס לאזור האישי שלך (פרופיל, תשלום, חיסכון, הקדשה ותיבת הודעות).' });
     return;
   }
   const modal = document.getElementById('personal-inbox-modal');
   const list = document.getElementById('personal-inbox-list');
   const titleEl = document.getElementById('personal-inbox-user-label');
   if (titleEl) titleEl.textContent = `${store.authUser.name} (${store.authUser.email || store.authUser.phone})`;
+
+  renderPersonalAreaStats();
+  switchPersonalAreaTab(initialTab);
 
   modal?.classList.remove('hidden');
   modal?.classList.add('flex');

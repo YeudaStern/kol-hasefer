@@ -20,7 +20,11 @@ export function getStyleAndGlossaryPromptContext() {
     store.glossary && store.glossary.length > 0
       ? `\nמילון מונחים ושמות אישי של המשתמש (הקפד לאיית אותם במדויק אם מופיעים): ${store.glossary.join(', ')}.`
       : '';
-  return `\nסגנון תורני מועדף של המשתמש (${profile.label}): ${profile.promptHint}${glossaryLine}`;
+  const feedbackRules =
+    store.aiLearningRules && store.aiLearningRules.length > 0
+      ? `\nהנחיות תיקון ושיפור שלמד המודל ממשוב המשתמש (הקפד לא לחזור על טעויות אלו): ${store.aiLearningRules.slice(0, 8).join(' | ')}.`
+      : '';
+  return `\nסגנון תורני מועדף של המשתמש (${profile.label}): ${profile.promptHint}${glossaryLine}${feedbackRules}`;
 }
 
 export function selectTorahStyle(styleId) {

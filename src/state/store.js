@@ -66,6 +66,12 @@ const defaultState = {
   kosherAuthPhone: '',
   authUser: null,
   lang: 'he',
+  dailyDedication: null, // { type, text }
+  aiLearningRules: [], // User post-gen corrections injected into AI prompts
+  totalPaidIls: 0,
+  totalGenerations: 0,
+  estimatedSavedIls: 0,
+  claimedHolidayGift: '',
   alonConfig: { ...defaultAlonConfig },
 
   // Transient runtime state (not persisted)
@@ -125,6 +131,12 @@ export function loadState() {
       'kosherAuthPhone',
       'authUser',
       'lang',
+      'dailyDedication',
+      'aiLearningRules',
+      'totalPaidIls',
+      'totalGenerations',
+      'estimatedSavedIls',
+      'claimedHolidayGift',
     ];
     for (const k of persistKeys) {
       if (parsed[k] !== undefined) {
@@ -187,6 +199,12 @@ export function persistState() {
       kosherAuthPhone: store.kosherAuthPhone || '',
       authUser: store.authUser || null,
       lang: store.lang || 'he',
+      dailyDedication: store.dailyDedication || null,
+      aiLearningRules: (store.aiLearningRules || []).slice(0, 15),
+      totalPaidIls: Number(store.totalPaidIls) || 0,
+      totalGenerations: Number(store.totalGenerations) || 0,
+      estimatedSavedIls: Number(store.estimatedSavedIls) || 0,
+      claimedHolidayGift: store.claimedHolidayGift || '',
       alonConfig: store.alonConfig?.ownerContact?.trim()
         ? {
             ...store.alonConfig,

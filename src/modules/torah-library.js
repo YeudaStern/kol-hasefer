@@ -126,7 +126,8 @@ export function renderLibraryGrid() {
     if (activeScope === 'public' && item.visibility === 'private') return false;
     if (activeScope === 'public' && activeCategory !== 'הכל' && item.category !== activeCategory) return false;
     if (!q) return true;
-    const hay = `${item.title} ${item.topic} ${item.summary} ${item.authorName} ${item.category} ${item.shortCode || ''}`.toLowerCase();
+    const codeStr = `ks-${item.shortCode || 1001} #${item.shortCode || 1001} ${item.shortCode || 1001}`;
+    const hay = `${item.title} ${item.topic} ${item.summary} ${item.authorName} ${item.category} ${codeStr}`.toLowerCase();
     return hay.includes(q);
   });
 
@@ -171,7 +172,7 @@ export function renderLibraryGrid() {
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gold-soft text-gold-amber border border-gold-border">${escapeHtml(item.category)}</span>
-              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-600" title="מספר לתגובה קולית מטלפון">קוד טלפון #${item.shortCode || 1001}</span>`}
+              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-midnight text-gold-light border border-gold/50" title="סימן מזהה לחיפוש באתר ולתגובה בטלפון">מזהה: KS-${item.shortCode || 1001}</span>`}
             </div>
             <div class="flex items-center gap-1.5">
               <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-midnight text-gold-light">
