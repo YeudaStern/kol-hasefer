@@ -16,7 +16,7 @@ export function openCheckoutModal(name, minutes, pages, price, alonIssues = 0) {
 
   document.getElementById('checkout-form-view')?.classList.remove('hidden');
   document.getElementById('checkout-receipt-view')?.classList.add('hidden');
-  switchPaymentTab('nedarim');
+  switchPaymentTab('credit');
 
   const modal = document.getElementById('checkout-modal');
   modal?.classList.remove('hidden');
@@ -37,7 +37,7 @@ export function switchPaymentTab(tab) {
       ? 'pay-tab py-2 rounded-lg text-xs font-bold bg-white text-midnight shadow-sm transition'
       : 'pay-tab py-2 rounded-lg text-xs font-bold text-slate-600 hover:text-midnight transition';
   });
-  ['nedarim', 'credit', 'bank'].forEach((p) => {
+  ['credit', 'bank'].forEach((p) => {
     document.getElementById(`pay-panel-${p}`)?.classList.toggle('hidden', p !== tab);
   });
 }

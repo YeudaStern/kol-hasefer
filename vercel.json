@@ -6,7 +6,28 @@
     "api/kosher-webhook.js": {
       "maxDuration": 60
     },
+    "api/inbound-email.js": {
+      "maxDuration": 60
+    },
     "api/send-email.js": {
+      "maxDuration": 15
+    },
+    "api/voice-auth.js": {
+      "maxDuration": 15
+    },
+    "api/jobs.js": {
+      "maxDuration": 15
+    },
+    "api/library.js": {
+      "maxDuration": 15
+    },
+    "api/voice-comments.js": {
+      "maxDuration": 30
+    },
+    "api/contact.js": {
+      "maxDuration": 15
+    },
+    "api/admin.js": {
       "maxDuration": 15
     }
   },

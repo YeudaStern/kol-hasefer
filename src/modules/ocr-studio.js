@@ -11,6 +11,7 @@ import { parseOcrFile } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { showProgress, showToast } from '../ui/toast.js';
 import { addToHistory } from './history-drawer.js';
+import { openPreGenerationModal } from './pre-gen-modal.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 import { setEditorContent } from './torah-editor.js';
 
@@ -38,22 +39,34 @@ export async function loadOcrFiles(fileList) {
   }
 
   try {
+    const autoDeskew = document.getElementById('opt-ocr-deskew')?.checked ?? true;
+    const splitSpread = document.getElementById('opt-ocr-split-spread')?.checked ?? true;
+    const enhanceContrast = document.getElementById('opt-ocr-hard')?.checked ?? false;
+
     const queue = [];
     const proofImages = [];
+    let splitCount = 0;
+    let deskewedCount = 0;
 
     for (let i = 0; i < limited.length; i++) {
       const f = limited[i];
       const pct = Math.round(((i + 0.5) / limited.length) * 90);
       showProgress(
         true,
-        limited.length > 1 ? `טוען דף ${i + 1} מתוך ${limited.length}...` : 'טוען ומכין את הקובץ...',
+        limited.length > 1 ? `מעבד ומתקן דף ${i + 1} מתוך ${limited.length}...` : 'מתקן סריקה ומכין את הקובץ...',
         f.name,
         pct,
       );
-      const parsed = await parseOcrFile(f);
-      queue.push(parsed);
-      if (parsed.kind === 'image' && parsed.previewUrl) {
-        proofImages.push({ name: parsed.fileName, previewUrl: parsed.previewUrl });
+      const parsed = await parseOcrFile(f, { autoDeskew, splitSpread, enhanceContrast });
+      const items = parsed.multi ? parsed.items : [parsed];
+      if (parsed.wasSplit) splitCount++;
+      if (parsed.deskewDeg) deskewedCount++;
+
+      for (const item of items) {
+        queue.push(item);
+        if (item.kind === 'image' && item.previewUrl) {
+          proofImages.push({ name: item.fileName, previewUrl: item.previewUrl });
+        }
       }
     }
 
@@ -119,10 +132,15 @@ export async function loadOcrFiles(fileList) {
 
     previewBox?.classList.remove('hidden');
     renderOcrProofPanel();
+    const repairNotes = [];
+    if (splitCount > 0) repairNotes.push(`פוצלו ${splitCount} כפולות עמודים אוטומטית (ימין ← שמאל)`);
+    if (deskewedCount > 0) repairNotes.push(`יושרו ${deskewedCount} סריקות עקומות`);
     showToast(
-      queue.length > 1
-        ? `${queue.length} דפים נטענו בהצלחה ומוכנים לפענוח רצוף!`
-        : 'הקובץ נטען ומוכן לפענוח AI!',
+      repairNotes.length > 0
+        ? `${queue.length} עמודים מוכנים! ${repairNotes.join(' • ')}`
+        : queue.length > 1
+          ? `${queue.length} דפים נטענו בהצלחה ומוכנים לפענוח רצוף!`
+          : 'הקובץ נטען ומוכן לפענוח AI!',
       'success',
     );
   } catch (err) {
@@ -217,7 +235,7 @@ export function zoomOcrProofImage(delta) {
   renderOcrProofPanel();
 }
 
-export async function runRealHandwritingOCR() {
+export async function runRealHandwritingOCR(confirmed = false) {
   const queue =
     store.ocrQueue && store.ocrQueue.length > 0
       ? store.ocrQueue
@@ -237,6 +255,16 @@ export async function runRealHandwritingOCR() {
     showToast('אנא העלה תמונת כתב יד, PDF, Word או Excel תחילה', 'error');
     return;
   }
+  if (!confirmed) {
+    openPreGenerationModal({
+      actionLabel: `פענוח כתב יד / OCR (${queue.length} ${queue.length > 1 ? 'דפים' : 'דף'})`,
+      detectedTopic: store.ocrFileName || 'סריקת כתב יד',
+      simpleMode: true,
+      baseMultiplier: Math.max(1, queue.length * 0.9),
+      onConfirm: () => runRealHandwritingOCR(true),
+    });
+    return;
+  }
   if (store.pages < 1) {
     showToast('יתרת דפי הפענוח הסתיימה. ניתן להוסיף דפים במחירון.', 'error');
     return;
@@ -244,6 +272,9 @@ export async function runRealHandwritingOCR() {
 
   const hardMode = document.getElementById('opt-ocr-hard')?.checked ?? false;
   const rashiScript = document.getElementById('opt-ocr-rashi')?.checked ?? false;
+  const marginNotes = document.getElementById('opt-ocr-margins')?.checked ?? true;
+  const autoCitations = document.getElementById('opt-ocr-auto-citations')?.checked ?? false;
+  const abbrMode = document.getElementById('opt-ocr-abbr-mode')?.value || 'keep';
   const btn = document.getElementById('btn-run-ocr-ai');
   if (btn) {
     btn.disabled = true;
@@ -252,10 +283,18 @@ export async function runRealHandwritingOCR() {
 
   try {
     const profileCtx = getStyleAndGlossaryPromptContext();
-    const systemPrompt = `אתה מומחה עולמי לפענוח כתבי יד תורניים בעברית, ארמית, יידיש וכתב רש"י, וכן לניקוי ועיבוד מסמכים סרוקים.
+    const abbrRule =
+      abbrMode === 'expand'
+        ? 'פתח אוטומטית ראשי תיבות תורניים למילים מלאות וברורות (כגון קמ"ל -> קא משמע לן, איכ"ל -> איכא למימר, רשב"א -> רבי שלמה בן אדרת).'
+        : 'שמור על ראשי תיבות תורניים בצורתם המדויקת (כמו קמ"ל, רשב"א, איכ"ל, שו"ע, ודו"ק).';
+
+    const systemPrompt = `אתה מומחה עולמי לפענוח כתבי יד תורניים בעברית, ארמית, יידיש וכתב רש"י, מחברות ישנות של רבנים, הערות צפופות בשולי הדף וניקוי מסמכים סרוקים.
 הנחיות:
-- העתק ופענח את כל הטקסט בדיוק מרבי, מבלי להשמיט שורות או הערות שוליים.
-- ${rashiScript ? 'שים דגש מיוחד על פענוח מדויק של כתב רש"י / דפוסים ישנים.' : ''}
+- העתק ופענח את כל הטקסט בדיוק מרבי, מבלי להשמיט שורות או הגהות.
+- ${rashiScript ? 'שים דגש מיוחד על פענוח מדויק של כתב רש"י ודפוסים ישנים.' : ''}
+- ${marginNotes ? 'זהה הערות צפופות בשולי הדף, תוספות בין השורות והגהות במחברות ישנות. שלב אותן בצורה מסודרת בסימון [הערת שוליים: ...] בסוף הפסקה הרלוונטית כדי שלא יתערבבו עם השורה הראשית.' : ''}
+- ${abbrRule}
+- ${autoCitations ? 'זהה ציטוטים מהתנ"ך, הש"ס והשולחן ערוך והוסף את מראה המקום המדויק בסוגריים (למשל: ברכות דף ב ע"א).' : ''}
 - פסק וחלק לפסקאות ברורות ושמור על מבנה הכותרות.
 - אם מילה מסוימת אינה קריאה כלל, סמן [לא ברור] במקום לנחש.
 - אל תשתמש במקפים ארוכים. החזר אך ורק את הטקסט המפוענח ללא הקדמות.${profileCtx}`;

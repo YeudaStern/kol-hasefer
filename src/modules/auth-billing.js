@@ -1,0 +1,254 @@
+/**
+ * User Authentication, Mock Payment Gate (required ONLY for AI generation),
+ * and Personal Area / Admin Replies Inbox.
+ */
+
+import { persistState, store, updateBalanceUI } from '../state/store.js';
+import { showToast } from '../ui/toast.js';
+
+let pendingGenerationCallback = null;
+
+export function isUserLoggedIn() {
+  return Boolean(store.authUser && store.authUser.name);
+}
+
+export function isBillingActive() {
+  return Boolean(store.paymentMethodConnected);
+}
+
+export function getActiveOwnerId() {
+  if (store.authUser?.email) return `u:${store.authUser.email.toLowerCase()}`;
+  if (store.authUser?.phone) return `p:${store.authUser.phone.replace(/\D/g, '')}`;
+  if (store.kosherAuthPhone) return `p:${store.kosherAuthPhone.replace(/\D/g, '')}`;
+  return store.clientId;
+}
+
+export function renderAuthNavbarUI() {
+  const loginBtn = document.getElementById('btn-open-auth-gate');
+  const userPill = document.getElementById('auth-user-pill');
+  const userNameEl = document.getElementById('auth-user-name');
+  const billingBadge = document.getElementById('auth-billing-badge');
+
+  if (isUserLoggedIn()) {
+    loginBtn?.classList.add('hidden');
+    userPill?.classList.remove('hidden');
+    userPill?.classList.add('flex');
+    if (userNameEl) userNameEl.textContent = store.authUser.name;
+    if (billingBadge) {
+      billingBadge.textContent = isBillingActive() ? 'תשלום פעיל' : 'ללא תשלום';
+      billingBadge.className = isBillingActive()
+        ? 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
+        : 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30';
+    }
+    refreshPersonalInboxBadge();
+  } else {
+    loginBtn?.classList.remove('hidden');
+    userPill?.classList.add('hidden');
+    userPill?.classList.remove('flex');
+  }
+}
+
+export function openAuthGateModal({ reason = '', onReady = null } = {}) {
+  pendingGenerationCallback = typeof onReady === 'function' ? onReady : null;
+  const modal = document.getElementById('auth-gate-modal');
+  const reasonEl = document.getElementById('auth-gate-reason');
+  if (reasonEl) {
+    if (reason) {
+      reasonEl.textContent = reason;
+      reasonEl.classList.remove('hidden');
+    } else {
+      reasonEl.classList.add('hidden');
+    }
+  }
+
+  const nameIn = document.getElementById('auth-name-input');
+  const emailIn = document.getElementById('auth-email-input');
+  const phoneIn = document.getElementById('auth-phone-input');
+  if (nameIn && store.authUser?.name) nameIn.value = store.authUser.name;
+  if (emailIn && (store.authUser?.email || store.deliveryEmail)) {
+    emailIn.value = store.authUser?.email || store.deliveryEmail;
+  }
+  if (phoneIn && (store.authUser?.phone || store.kosherAuthPhone || store.deliveryPhone)) {
+    phoneIn.value = store.authUser?.phone || store.kosherAuthPhone || store.deliveryPhone;
+  }
+
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+}
+
+export function closeAuthGateModal() {
+  const modal = document.getElementById('auth-gate-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
+export function submitAuthAndMockBilling(ev) {
+  ev?.preventDefault();
+  const name = document.getElementById('auth-name-input')?.value?.trim();
+  const email = document.getElementById('auth-email-input')?.value?.trim();
+  const phone = document.getElementById('auth-phone-input')?.value?.trim();
+  const activatePayment = document.getElementById('auth-mock-payment-check')?.checked ?? true;
+  const cardLast4 = (document.getElementById('auth-mock-card-input')?.value || '4242').replace(/\D/g, '').slice(-4) || '4242';
+
+  if (!name) {
+    showToast('אנא הזן שם מלא להתחברות למערכת', 'error');
+    return;
+  }
+  if (!email && !phone) {
+    showToast('אנא הזן כתובת מייל או מספר טלפון', 'error');
+    return;
+  }
+
+  store.authUser = {
+    name,
+    email: email || '',
+    phone: phone || '',
+    cardLast4,
+    connectedAt: new Date().toISOString(),
+  };
+  if (email) store.deliveryEmail = email;
+  if (phone) store.deliveryPhone = phone;
+
+  if (activatePayment) {
+    store.paymentMethodConnected = true;
+    if (store.minutes < 60) store.minutes = 60;
+    if (store.pages < 15) store.pages = 15;
+    if (store.alonCredits < 2) store.alonCredits = 2;
+  }
+
+  persistState();
+  updateBalanceUI();
+  renderAuthNavbarUI();
+  closeAuthGateModal();
+
+  showToast(
+    activatePayment
+      ? `שלום ${name}! התחברת בהצלחה ואמצעי התשלום (דמו ****${cardLast4}) הופעל. כעת ניתן לגנרט!`
+      : `שלום ${name}! התחברת למערכת.`,
+    'success',
+  );
+
+  if (pendingGenerationCallback && isUserLoggedIn() && isBillingActive()) {
+    const cb = pendingGenerationCallback;
+    pendingGenerationCallback = null;
+    cb();
+  }
+}
+
+export function logoutUserAccount() {
+  store.authUser = null;
+  store.paymentMethodConnected = false;
+  store.kosherAuthPhone = '';
+  persistState();
+  renderAuthNavbarUI();
+  closePersonalInboxModal();
+  showToast('התנתקת מהמערכת בהצלחה.', 'info');
+}
+
+/**
+ * Enforces Login + Mock Payment ONLY when triggering an AI generation.
+ * Returns true if allowed immediately, or opens the Auth+Payment modal and returns false.
+ */
+export function ensureCanGenerate(actionLabel, onContinue) {
+  if (isUserLoggedIn() && isBillingActive()) {
+    return true;
+  }
+  const reason = !isUserLoggedIn()
+    ? `כדי לבצע "${actionLabel || 'גינרוט AI'}" נדרשת התחברות קצרה למערכת והפעלת תשלום (מצב דמו פיקטיבי).`
+    : `כדי לבצע "${actionLabel || 'גינרוט AI'}" יש להפעיל אמצעי תשלום (מצב דמו פיקטיבי).`;
+  openAuthGateModal({ reason, onReady: onContinue });
+  return false;
+}
+
+/* ==================== PERSONAL INBOX (ADMIN REPLIES) ==================== */
+
+export async function refreshPersonalInboxBadge() {
+  const badge = document.getElementById('inbox-unread-badge');
+  if (!badge || !isUserLoggedIn()) return;
+
+  try {
+    const userId = getActiveOwnerId();
+    const userEmail = store.authUser?.email || '';
+    const res = await fetch(
+      `/api/contact?userId=${encodeURIComponent(userId)}&userEmail=${encodeURIComponent(userEmail)}`,
+    );
+    const data = await res.json().catch(() => ({}));
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const unread = msgs.filter((m) => m.admin_reply && !m.reply_read_by_user).length;
+    badge.textContent = String(unread);
+    badge.classList.toggle('hidden', unread === 0);
+  } catch {
+    // ignore
+  }
+}
+
+export async function openPersonalInboxModal() {
+  if (!isUserLoggedIn()) {
+    openAuthGateModal({ reason: 'התחבר כדי לצפות באזור האישי ובתיבת ההודעות שלך מהמערכת.' });
+    return;
+  }
+  const modal = document.getElementById('personal-inbox-modal');
+  const list = document.getElementById('personal-inbox-list');
+  const titleEl = document.getElementById('personal-inbox-user-label');
+  if (titleEl) titleEl.textContent = `${store.authUser.name} (${store.authUser.email || store.authUser.phone})`;
+
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+
+  if (list) list.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">טוען הודעות...</div>';
+
+  try {
+    const userId = getActiveOwnerId();
+    const userEmail = store.authUser?.email || '';
+    const res = await fetch(
+      `/api/contact?userId=${encodeURIComponent(userId)}&userEmail=${encodeURIComponent(userEmail)}`,
+    );
+    const data = await res.json().catch(() => ({}));
+    const msgs = Array.isArray(data.messages) ? data.messages : [];
+
+    if (!list) return;
+    if (msgs.length === 0) {
+      list.innerHTML = '<div class="text-xs text-slate-500 text-center py-8 bg-alabaster rounded-2xl border border-slate-200">עדיין לא שלחת פניות למערכת. ניתן לפנות אלינו דרך "צור קשר" והתגובה תופיע כאן ובמייל!</div>';
+      return;
+    }
+
+    list.innerHTML = msgs
+      .map((m) => {
+        const hasReply = Boolean(m.admin_reply);
+        if (hasReply && !m.reply_read_by_user) {
+          fetch('/api/contact', {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: m.id }),
+          }).catch(() => {});
+        }
+        return `<div class="rounded-2xl border ${hasReply ? 'border-emerald-200 bg-emerald-50/40' : 'border-slate-200 bg-white'} p-4 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <strong class="text-midnight">${(m.subject || 'פנייה').replace(/</g, '&lt;')}</strong>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${hasReply ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}">${hasReply ? 'נענתה' : 'בטיפול'}</span>
+          </div>
+          <p class="text-slate-600 whitespace-pre-wrap">${(m.message || '').replace(/</g, '&lt;')}</p>
+          ${
+            hasReply
+              ? `<div class="mt-2 p-3 rounded-xl bg-white border-r-4 border-gold text-midnight space-y-1">
+                  <div class="text-[11px] font-extrabold text-gold-amber">תגובת הנהלת המערכת:</div>
+                  <div class="whitespace-pre-wrap">${m.admin_reply.replace(/</g, '&lt;')}</div>
+                </div>`
+              : ''
+          }
+        </div>`;
+      })
+      .join('');
+
+    const badge = document.getElementById('inbox-unread-badge');
+    if (badge) badge.classList.add('hidden');
+  } catch {
+    if (list) list.innerHTML = '<div class="text-xs text-red-600 text-center py-6">שגיאה בטעינת תיבת ההודעות.</div>';
+  }
+}
+
+export function closePersonalInboxModal() {
+  const modal = document.getElementById('personal-inbox-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}

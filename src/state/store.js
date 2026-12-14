@@ -63,12 +63,16 @@ const defaultState = {
   largeText: false,
   history: [],
   kosherPhone: null,
+  kosherAuthPhone: '',
+  authUser: null,
+  lang: 'he',
   alonConfig: { ...defaultAlonConfig },
 
   // Transient runtime state (not persisted)
   mediaRecorder: null,
   audioChunks: [],
   audioBlob: null,
+  audioQueue: [],
   audioMimeType: 'audio/webm',
   audioFileName: '',
   isRecording: false,
@@ -118,6 +122,9 @@ export function loadState() {
       'largeText',
       'history',
       'kosherPhone',
+      'kosherAuthPhone',
+      'authUser',
+      'lang',
     ];
     for (const k of persistKeys) {
       if (parsed[k] !== undefined) {
@@ -177,6 +184,9 @@ export function persistState() {
       largeText: store.largeText,
       history: store.history.slice(0, 40),
       kosherPhone: store.kosherPhone,
+      kosherAuthPhone: store.kosherAuthPhone || '',
+      authUser: store.authUser || null,
+      lang: store.lang || 'he',
       alonConfig: store.alonConfig?.ownerContact?.trim()
         ? {
             ...store.alonConfig,

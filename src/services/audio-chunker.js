@@ -1,14 +1,109 @@
 /**
- * Client-side Audio Chunker for long recordings (10-60+ minutes).
- * Decodes audio via Web Audio API, downsamples to 16kHz Mono PCM WAV,
- * and splits into ~75-second chunks (~2.4MB each) so every chunk fits safely
- * under serverless payload limits and transcribes reliably with live progress.
+ * Client-side Audio Chunker & Beit Midrash Noise Reduction DSP for recordings.
+ * - Optional Beit Midrash noise filter (Web Audio OfflineAudioContext:
+ *   High-pass 95Hz for AC hum/rumble, Low-pass 7.2kHz for hiss,
+ *   Speech presence EQ ~2.5kHz, DynamicsCompressor + gentle noise gate).
+ * - Decodes audio via Web Audio API, downsamples to 16kHz Mono PCM WAV,
+ *   and splits into ~75-second chunks (~2.4MB each) so every chunk fits safely
+ *   under serverless payload limits and transcribes reliably with live progress.
  */
 
 import { MAX_DIRECT_AUDIO_BYTES } from '../config/constants.js';
 
 const TARGET_SAMPLE_RATE = 16000;
 const CHUNK_DURATION_SEC = 75; // 75s * 16000 * 2 bytes ≈ 2.4MB WAV
+
+/**
+ * Applies a Beit Midrash speech-enhancement & reverb/hum-reduction filter chain
+ * using OfflineAudioContext (100% client-side, zero external dependencies).
+ */
+async function applyBeitMidrashNoiseFilter(audioBuffer) {
+  const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OfflineCtx) return audioBuffer;
+
+  try {
+    const offline = new OfflineCtx(1, audioBuffer.length, audioBuffer.sampleRate);
+    const src = offline.createBufferSource();
+    src.buffer = audioBuffer;
+
+    // 1. High-pass filter: cuts low-frequency air conditioner hum & table thumps (<95Hz)
+    const highpass = offline.createBiquadFilter();
+    highpass.type = 'highpass';
+    highpass.frequency.value = 95;
+    highpass.Q.value = 0.7;
+
+    // 2. Low-pass filter: cuts high-frequency static/hiss (>7200Hz)
+    const lowpass = offline.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 7200;
+    lowpass.Q.value = 0.7;
+
+    // 3. Muddy room-reverb attenuation (~320Hz notch)
+    const reverbCut = offline.createBiquadFilter();
+    reverbCut.type = 'peaking';
+    reverbCut.frequency.value = 320;
+    reverbCut.Q.value = 1.2;
+    reverbCut.gain.value = -3.5;
+
+    // 4. Speech clarity boost (~2600Hz presence)
+    const speechBoost = offline.createBiquadFilter();
+    speechBoost.type = 'peaking';
+    speechBoost.frequency.value = 2600;
+    speechBoost.Q.value = 1.0;
+    speechBoost.gain.value = 4.0;
+
+    // 5. Dynamics compressor to level quiet speakers & loud room echoes
+    const compressor = offline.createDynamicsCompressor();
+    compressor.threshold.value = -26;
+    compressor.knee.value = 20;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.005;
+    compressor.release.value = 0.18;
+
+    src.connect(highpass);
+    highpass.connect(lowpass);
+    lowpass.connect(reverbCut);
+    reverbCut.connect(speechBoost);
+    speechBoost.connect(compressor);
+    compressor.connect(offline.destination);
+
+    src.start(0);
+    return await offline.startRendering();
+  } catch {
+    return audioBuffer;
+  }
+}
+
+/**
+ * Simple RMS noise gate on 16kHz mono samples to suppress quiet background chatter
+ * between spoken phrases in a Beit Midrash.
+ */
+function applyGentleNoiseGate(samples, sampleRate) {
+  const frameSize = Math.floor(sampleRate * 0.02); // 20ms frames
+  const out = new Float32Array(samples.length);
+  // Estimate noise floor from 15th percentile of frame RMS
+  const rmsList = [];
+  for (let i = 0; i < samples.length; i += frameSize) {
+    let sumSq = 0;
+    const end = Math.min(samples.length, i + frameSize);
+    for (let j = i; j < end; j++) sumSq += samples[j] * samples[j];
+    rmsList.push(Math.sqrt(sumSq / Math.max(1, end - i)));
+  }
+  const sorted = [...rmsList].sort((a, b) => a - b);
+  const floor = sorted[Math.floor(sorted.length * 0.15)] || 0.005;
+  const threshold = Math.min(0.035, Math.max(0.008, floor * 1.9));
+
+  let frameIdx = 0;
+  for (let i = 0; i < samples.length; i += frameSize) {
+    const rms = rmsList[frameIdx++] || 0;
+    const gain = rms < threshold ? 0.25 : 1.0;
+    const end = Math.min(samples.length, i + frameSize);
+    for (let j = i; j < end; j++) {
+      out[j] = samples[j] * gain;
+    }
+  }
+  return out;
+}
 
 function writeString(view, offset, str) {
   for (let i = 0; i < str.length; i++) {
@@ -80,21 +175,31 @@ function downsampleToMono(audioBuffer, targetRate) {
 
 /**
  * Prepares audio for transcription.
- * Small files (<= 2.8MB) are sent directly as 1 chunk.
- * Larger/long recordings are decoded and split into clean 16kHz mono WAV chunks.
- * Returns { chunks: [{ blob, mimeType, index, total }], durationSec }.
+ * Small files (<= 2.8MB) without noise reduction are sent directly as 1 chunk.
+ * Larger recordings or files with Beit Midrash noise reduction enabled are decoded,
+ * optionally filtered, and split into clean 16kHz mono WAV chunks.
+ * Returns { chunks: [{ blob, mimeType, index, total, offsetSec }], durationSec, chunked, noiseFiltered }.
  */
-export async function prepareAudioChunks(blob, originalMimeType) {
-  if (blob.size <= MAX_DIRECT_AUDIO_BYTES) {
+export async function prepareAudioChunks(blob, originalMimeType, { noiseReduction = false } = {}) {
+  if (!noiseReduction && blob.size <= MAX_DIRECT_AUDIO_BYTES) {
     return {
       chunks: [{ blob, mimeType: originalMimeType || 'audio/webm', index: 0, total: 1, offsetSec: 0 }],
       durationSec: null,
       chunked: false,
+      noiseFiltered: false,
     };
   }
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   if (!AudioCtx) {
+    if (blob.size <= MAX_DIRECT_AUDIO_BYTES) {
+      return {
+        chunks: [{ blob, mimeType: originalMimeType || 'audio/webm', index: 0, total: 1, offsetSec: 0 }],
+        durationSec: null,
+        chunked: false,
+        noiseFiltered: false,
+      };
+    }
     throw new Error('הדפדפן אינו תומך בפיצול קבצי שמע ארוכים. נסה דפדפן Chrome / Edge עדכני.');
   }
 
@@ -107,7 +212,16 @@ export async function prepareAudioChunks(blob, originalMimeType) {
     await ctx.close().catch(() => {});
   }
 
-  const monoSamples = downsampleToMono(decoded, TARGET_SAMPLE_RATE);
+  let processedBuffer = decoded;
+  if (noiseReduction) {
+    processedBuffer = await applyBeitMidrashNoiseFilter(decoded);
+  }
+
+  let monoSamples = downsampleToMono(processedBuffer, TARGET_SAMPLE_RATE);
+  if (noiseReduction) {
+    monoSamples = applyGentleNoiseGate(monoSamples, TARGET_SAMPLE_RATE);
+  }
+
   const samplesPerChunk = TARGET_SAMPLE_RATE * CHUNK_DURATION_SEC;
   const totalChunks = Math.ceil(monoSamples.length / samplesPerChunk);
   const chunks = [];
@@ -129,6 +243,7 @@ export async function prepareAudioChunks(blob, originalMimeType) {
   return {
     chunks,
     durationSec: Math.round(decoded.duration),
-    chunked: true,
+    chunked: totalChunks > 1,
+    noiseFiltered: Boolean(noiseReduction),
   };
 }

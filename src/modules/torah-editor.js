@@ -9,10 +9,18 @@
 import { callGeminiAPI } from '../services/api.js';
 import { persistState, store } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
+import { ensureCanGenerate } from './auth-billing.js';
 import { addToHistory } from './history-drawer.js';
+import { detectMasechetOrTopic, openPreGenerationModal } from './pre-gen-modal.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 
 const AI_MODES = {
+  chiddushim: {
+    taskType: 'sefer',
+    label: 'מעבד למאמר חידושי תורה (קושיה ← תירוץ ← נפקא מינה)...',
+    instruction:
+      'הפוך את התמלול או הרשימה הבאה למאמר חידושי תורה מסודר, מלוטש ומוכן להדפסה בקונטרס או ספר תורני. נקה לחלוטין חזרות, גמגומי דיבור ומילות קישור מדוברות. בנה את המאמר במבנה למדני קלאסי עם הכותרות הבאות:\n## פתיחת הסוגיה והמקור\n## הקושיה המרכזית\n## יסוד החידוש והתירוץ\n## נפקא מינה להלכה ולמעשה\nשלב מראי מקומות מדויקים בסוגריים, שמור על לשון הקודש בהירה וללא מקפים ארוכים. החזר אך ורק את המאמר הערוך.',
+  },
   sefer: {
     taskType: 'sefer',
     label: 'מעבד לספר תורני מלוטש בלשון הקודש...',
@@ -238,19 +246,42 @@ export function extractAndRenderSefariaLinks(text) {
   if (window.lucide) window.lucide.createIcons();
 }
 
-export async function runAiTextTransform(mode) {
+export async function runAiTextTransform(mode, preGenOptions = null) {
   const editor = document.getElementById('torah-editor');
   const currentText = editor?.innerText?.trim() || '';
   const cfg = AI_MODES[mode];
   if (!cfg) return;
 
-  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
-  const customTopic = document.getElementById('shabbat-topic-input')?.value?.trim() || '';
-
   if (!currentText && !cfg.allowEmpty) {
     showToast('העורך ריק! תמלל שמע, פענח כתב יד או טען דוגמה תחילה.', 'error');
     return;
   }
+
+  // Open smart Pre-Generation confirmation modal (Masechet verification + Style + 2,000+ Rabbis + Length + Cost)
+  if (!preGenOptions) {
+    const docTitle = document.getElementById('editor-doc-title')?.value?.trim() || '';
+    const detectedTopic = detectMasechetOrTopic(docTitle, currentText);
+    openPreGenerationModal({
+      actionLabel: cfg.label.replace(/\.\.\.$/, ''),
+      detectedTopic,
+      simpleMode: false,
+      baseMultiplier: 1,
+      onConfirm: (opts) => runAiTextTransform(mode, opts),
+    });
+    return;
+  }
+
+  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+  const customTopic =
+    preGenOptions.confirmedTopic || document.getElementById('shabbat-topic-input')?.value?.trim() || '';
+  const extraStyleHint = preGenOptions.styleObj?.hint ? `\nהנחיית סגנון נבחרת: ${preGenOptions.styleObj.hint}` : '';
+  const rabbiHint = preGenOptions.rabbi
+    ? `\nהשראה סגנונית ודרך לימוד בסגנון: ${preGenOptions.rabbi.name} (${preGenOptions.rabbi.desc}).`
+    : '';
+  const lengthHint = preGenOptions.lengthCfg?.prompt ? `\nאורך מבוקש: ${preGenOptions.lengthCfg.prompt}` : '';
+  const topicConfirmHint = preGenOptions.confirmedTopic
+    ? `\nמסכת / נושא מאומת ע"י המשתמש: ${preGenOptions.confirmedTopic}.`
+    : '';
 
   const overlay = document.getElementById('editor-loading-overlay');
   const msgEl = document.getElementById('editor-loading-msg');
@@ -289,7 +320,7 @@ export async function runAiTextTransform(mode) {
       systemInstruction: {
         parts: [
           {
-            text: `אתה עורך תורני בכיר ומומחה לספרות הש"ס, הפוסקים, החסידות והעלונים. הקפד על עברית תקינה וללא שימוש במקפים ארוכים (ללא מקף ארוך).${profileCtx}`,
+            text: `אתה עורך תורני בכיר ומומחה לספרות הש"ס, הפוסקים, החסידות והעלונים. הקפד על עברית תקינה וללא שימוש במקפים ארוכים (ללא מקף ארוך).${profileCtx}${topicConfirmHint}${extraStyleHint}${rabbiHint}${lengthHint}`,
           },
         ],
       },
@@ -360,6 +391,7 @@ export async function askTheShiur() {
     inputEl?.focus();
     return;
   }
+  if (!ensureCanGenerate('שאל את השיעור', () => askTheShiur())) return;
 
   const btn = document.getElementById('btn-ask-shiur');
   const resultBox = document.getElementById('shiur-qa-result');

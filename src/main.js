@@ -17,6 +17,7 @@ import {
   applySpeakerRename,
   clearAudioSelection,
   loadAudioFile,
+  loadAudioFiles,
   loadSampleAudioTranscript,
   renderSpeakerRenameBar,
   renderTimestampJumpBar,
@@ -25,6 +26,59 @@ import {
   selectPronunciation,
   toggleAudioRecording,
 } from './modules/audio-studio.js';
+import {
+  closeVoiceAuthModal,
+  createDelayedPickupCode,
+  downloadToUsbAndWipe,
+  logoutVoiceAuth,
+  openVoiceAuthModal,
+  renderVoiceAuthBadge,
+  requestVoiceOtpCall,
+  retrieveDelayedPickupJob,
+  toggleKioskMode,
+  verifyVoiceOtpCode,
+} from './modules/kiosk-and-auth.js';
+import {
+  closePublishToLibraryModal,
+  deleteLibraryComment,
+  deleteLibraryItemWithConfirm,
+  downloadLibraryItemPdf,
+  downloadLibraryItemWord,
+  getLibraryItemById,
+  handleLibraryFileImport,
+  loadLibraryItems,
+  loadMoreComments,
+  openPublishToLibraryModal,
+  publishToCommunityLibrary,
+  renderLibraryGrid,
+  reportLibraryItem,
+  setLibraryCategory,
+  submitLibraryNote,
+  toggleLibraryItemVisibility,
+  toggleVoiceCommentRecording,
+} from './modules/torah-library.js';
+import {
+  closeAuthGateModal,
+  closePersonalInboxModal,
+  logoutUserAccount,
+  openAuthGateModal,
+  openPersonalInboxModal,
+  renderAuthNavbarUI,
+  submitAuthAndMockBilling,
+} from './modules/auth-billing.js';
+import { applyLanguage, toggleSiteLanguage } from './modules/i18n.js';
+import { bindPreGenModalEvents } from './modules/pre-gen-modal.js';
+import {
+  closeAdminModal,
+  loadAdminDashboardData,
+  loginAdminDashboard,
+  logoutAdminDashboard,
+  openAdminModal,
+  prefillContactFormFromAuth,
+  renderAdminInquiriesTable,
+  sendAdminReply,
+  submitContactInquiry,
+} from './modules/contact-admin.js';
 import {
   clearOcrSelection,
   loadOcrFiles,
@@ -135,19 +189,25 @@ import {
 
 function switchView(viewName) {
   store.activeView = viewName;
-  ['home', 'studio', 'alon-pro', 'kosher-phone', 'pricing'].forEach((v) => {
+  ['home', 'studio', 'alon-pro', 'kosher-phone', 'library', 'contact', 'pricing'].forEach((v) => {
     document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== viewName);
   });
 
   document.querySelectorAll('.nav-pill').forEach((btn) => {
     const active = btn.getAttribute('data-nav') === viewName;
     btn.className = active
-      ? 'nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 bg-white text-midnight shadow-sm'
-      : 'nav-pill px-4 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-2 text-slate-600 hover:text-midnight';
+      ? 'nav-pill px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 bg-white text-midnight shadow-sm'
+      : 'nav-pill px-3.5 py-2 rounded-xl text-sm font-semibold transition flex items-center gap-1.5 text-slate-600 hover:text-midnight';
   });
 
   if (viewName === 'alon-pro') {
     renderAlonBuilderUI();
+  }
+  if (viewName === 'library') {
+    loadLibraryItems();
+  }
+  if (viewName === 'contact') {
+    prefillContactFormFromAuth();
   }
 
   document.getElementById('mobile-menu')?.classList.add('hidden');
@@ -663,12 +723,15 @@ function bindEvents() {
     btn.addEventListener('click', () => setQualityMode(btn.getAttribute('data-quality')));
   });
 
-  // Audio Studio
+  // Audio Studio (Single + Batch / MP3 Folder)
   document.getElementById('btn-mic-record')?.addEventListener('click', toggleAudioRecording);
   document.getElementById('audio-file-input')?.addEventListener('change', (e) => {
-    loadAudioFile(e.target.files?.[0]);
+    loadAudioFiles(e.target.files);
   });
-  setupDropzone(document.getElementById('audio-dropzone'), loadAudioFile);
+  document.getElementById('audio-folder-input')?.addEventListener('change', (e) => {
+    loadAudioFiles(e.target.files);
+  });
+  setupDropzone(document.getElementById('audio-dropzone'), loadAudioFiles, { multiple: true });
   document.getElementById('btn-clear-audio')?.addEventListener('click', clearAudioSelection);
   document.getElementById('btn-run-audio-ai')?.addEventListener('click', runRealAudioTranscription);
 
@@ -814,16 +877,123 @@ function bindEvents() {
 
   // Alon PRO Builder
   bindAlonBuilderEvents();
+
+  // Public Kiosk Mode, Kosher Voice OTP Auth & Delayed Pickup
+  document.getElementById('btn-kiosk-mode')?.addEventListener('click', () => toggleKioskMode());
+  document.getElementById('btn-usb-download-wipe')?.addEventListener('click', downloadToUsbAndWipe);
+  document.getElementById('btn-open-voice-auth')?.addEventListener('click', openVoiceAuthModal);
+  document.getElementById('btn-close-voice-auth')?.addEventListener('click', closeVoiceAuthModal);
+  document.getElementById('voice-auth-step-1')?.addEventListener('submit', requestVoiceOtpCall);
+  document.getElementById('voice-auth-step-2')?.addEventListener('submit', verifyVoiceOtpCode);
+  document.getElementById('btn-voice-logout')?.addEventListener('click', logoutVoiceAuth);
+  document.getElementById('btn-save-delayed-pickup')?.addEventListener('click', createDelayedPickupCode);
+  document.getElementById('btn-retrieve-pickup')?.addEventListener('click', () => {
+    retrieveDelayedPickupJob(() => switchView('studio'));
+  });
+
+  // Free Community & Personal Torah Library (אוצר הקהילה + אוצר אישי)
+  document.getElementById('btn-share-to-library')?.addEventListener('click', () => {
+    openPublishToLibraryModal({ prefillFromEditor: true });
+  });
+  document.getElementById('btn-share-alon-to-library')?.addEventListener('click', () => {
+    openPublishToLibraryModal({ prefillFromAlon: true });
+  });
+  document.getElementById('btn-open-lib-upload')?.addEventListener('click', () => {
+    openPublishToLibraryModal({ prefillFromEditor: false });
+  });
+  document.getElementById('btn-close-lib-upload')?.addEventListener('click', closePublishToLibraryModal);
+  document.getElementById('lib-up-file')?.addEventListener('change', (e) => {
+    handleLibraryFileImport(e.target.files?.[0]);
+    e.target.value = '';
+  });
+  document.getElementById('library-upload-form')?.addEventListener('submit', publishToCommunityLibrary);
+  document.getElementById('library-search-input')?.addEventListener('input', () => renderLibraryGrid());
+  document.querySelectorAll('[data-lib-cat]').forEach((btn) => {
+    btn.addEventListener('click', () => setLibraryCategory(btn.getAttribute('data-lib-cat')));
+  });
+  const libGrid = document.getElementById('library-items-grid');
+  libGrid?.addEventListener('click', (e) => {
+    const pdfBtn = e.target.closest('[data-lib-download-pdf]');
+    if (pdfBtn) return downloadLibraryItemPdf(pdfBtn.getAttribute('data-lib-download-pdf'));
+    const wordBtn = e.target.closest('[data-lib-download-word]');
+    if (wordBtn) return downloadLibraryItemWord(wordBtn.getAttribute('data-lib-download-word'));
+    const delBtn = e.target.closest('[data-lib-delete]');
+    if (delBtn) return deleteLibraryItemWithConfirm(delBtn.getAttribute('data-lib-delete'));
+    const visBtn = e.target.closest('[data-lib-toggle-vis]');
+    if (visBtn) {
+      const [id, nextVis] = visBtn.getAttribute('data-lib-toggle-vis').split('|');
+      return toggleLibraryItemVisibility(id, nextVis);
+    }
+    const voiceBtn = e.target.closest('[data-lib-voice-rec]');
+    if (voiceBtn) return toggleVoiceCommentRecording(voiceBtn.getAttribute('data-lib-voice-rec'));
+    const delCmtBtn = e.target.closest('[data-lib-del-comment]');
+    if (delCmtBtn) {
+      const [cid, iid] = delCmtBtn.getAttribute('data-lib-del-comment').split('|');
+      return deleteLibraryComment(cid, iid);
+    }
+    const moreBtn = e.target.closest('[data-lib-load-more]');
+    if (moreBtn) return loadMoreComments(moreBtn.getAttribute('data-lib-load-more'));
+    const repBtn = e.target.closest('[data-lib-report]');
+    if (repBtn) return reportLibraryItem(repBtn.getAttribute('data-lib-report'));
+    const openBtn = e.target.closest('[data-lib-open-editor]');
+    if (openBtn) {
+      const item = getLibraryItemById(openBtn.getAttribute('data-lib-open-editor'));
+      if (item) {
+        setEditorContent(item.title, item.content);
+        switchView('studio');
+        showToast('המסמך נטען לעורך מהאוצר!', 'info');
+      }
+    }
+  });
+  libGrid?.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-lib-note-form]');
+    if (!form) return;
+    e.preventDefault();
+    const id = form.getAttribute('data-lib-note-form');
+    const sender = form.querySelector('[name="senderName"]')?.value || '';
+    const msg = form.querySelector('[name="message"]')?.value || '';
+    submitLibraryNote(id, sender, msg);
+  });
+
+  // Auth Gate, Personal Inbox, Language Toggle, Pre-Gen Modal
+  document.getElementById('btn-open-auth-gate')?.addEventListener('click', () => openAuthGateModal());
+  document.getElementById('btn-close-auth-gate')?.addEventListener('click', closeAuthGateModal);
+  document.getElementById('auth-gate-form')?.addEventListener('submit', submitAuthAndMockBilling);
+  document.getElementById('btn-auth-logout')?.addEventListener('click', logoutUserAccount);
+  document.getElementById('btn-open-personal-inbox')?.addEventListener('click', openPersonalInboxModal);
+  document.getElementById('btn-close-personal-inbox')?.addEventListener('click', closePersonalInboxModal);
+  document.getElementById('btn-lang-toggle')?.addEventListener('click', toggleSiteLanguage);
+  bindPreGenModalEvents();
+
+  // Contact Us & Admin Dashboard
+  document.getElementById('contact-us-form')?.addEventListener('submit', submitContactInquiry);
+  document.getElementById('btn-open-admin')?.addEventListener('click', openAdminModal);
+  document.getElementById('btn-close-admin')?.addEventListener('click', closeAdminModal);
+  document.getElementById('admin-login-form')?.addEventListener('submit', loginAdminDashboard);
+  document.getElementById('btn-admin-logout')?.addEventListener('click', logoutAdminDashboard);
+  document.getElementById('btn-admin-refresh')?.addEventListener('click', () => loadAdminDashboardData());
+  document.getElementById('admin-inquiry-filter')?.addEventListener('input', () => renderAdminInquiriesTable());
+  document.getElementById('admin-inquiries-tbody')?.addEventListener('submit', (e) => {
+    const form = e.target.closest('[data-admin-reply-form]');
+    if (!form) return;
+    e.preventDefault();
+    const id = form.getAttribute('data-admin-reply-form');
+    const txt = form.querySelector('[name="replyText"]')?.value || '';
+    sendAdminReply(id, txt);
+  });
 }
 
 function init() {
   loadState();
+  applyLanguage(store.lang || 'he');
   applyAccessibility();
   updateBalanceUI();
   renderParashaBar();
   renderProfileGlossaryUI();
   renderAlonBuilderUI();
   renderKosherUI();
+  renderVoiceAuthBadge();
+  renderAuthNavbarUI();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);
   updateSavingsCalculator(document.getElementById('calc-hours-slider')?.value || 8);

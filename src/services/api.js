@@ -5,13 +5,18 @@
 import { store } from '../state/store.js';
 
 export async function callGeminiAPI(payload, { taskType = 'transcribe', qualityMode } = {}) {
+  // Hard safety gate: never allow AI generation without logged-in user + active payment
+  if (!store.authUser?.name || !store.paymentMethodConnected) {
+    throw new Error('נדרשת התחברות למערכת והפעלת אמצעי תשלום (דמו) לפני גינרוט AI.');
+  }
+
   const mode = qualityMode || store.qualityMode || 'balanced';
 
   const response = await fetch('/api/gemini', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'X-Client-Id': store.clientId || 'anonymous',
+      'X-Client-Id': store.authUser?.email || store.clientId || 'anonymous',
     },
     body: JSON.stringify({
       ...payload,

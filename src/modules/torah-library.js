@@ -1,0 +1,670 @@
+/**
+ * High-Scale Community & Personal Torah Library Module (אוצר הקהילה + אוצר אישי פרטי).
+ * Features:
+ * - Private (only owner sees) OR Public (community) uploads, with 1-click visibility toggle
+ * - Publish directly from Torah Editor, File Upload, OR Shabbat Bulletin (Alon PRO)
+ * - Free Download as formatted Torah PDF OR Word (.doc) with live download counter
+ * - Delete own uploaded items with explicit "Are you sure?" confirmation
+ * - Text comments (max 400 chars) + Voice comments (browser mic up to 45s OR kosher phone by shortCode)
+ * - Paginated comments loading for high-scale threads + owner comment deletion + report button
+ */
+
+import { blobToBase64 } from '../services/api.js';
+import { getEditorDoc } from '../services/delivery.js';
+import { generateRealTorahPdf } from '../services/pdf-generator.js';
+import { store } from '../state/store.js';
+import { showToast } from '../ui/toast.js';
+import { getActiveOwnerId, isUserLoggedIn, openAuthGateModal } from './auth-billing.js';
+
+const LOCAL_LIB_KEY = 'kol_hasefer_community_library_v2';
+const MAX_VOICE_SEC = 45;
+
+let libraryItems = [];
+let activeCategory = 'הכל';
+let activeScope = 'public'; // 'public' | 'private' | 'mine'
+let voiceRecorder = null;
+let voiceChunks = [];
+let voiceTimer = null;
+let voiceRecordingItemId = null;
+let voiceSeconds = 0;
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function getLocalOverlay() {
+  try {
+    return JSON.parse(localStorage.getItem(LOCAL_LIB_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalOverlay(items) {
+  try {
+    localStorage.setItem(LOCAL_LIB_KEY, JSON.stringify(items.slice(0, 80)));
+  } catch {
+    // ignore
+  }
+}
+
+function mergeServerAndLocal(serverItems) {
+  const local = getLocalOverlay();
+  const map = new Map();
+  for (const it of [...local, ...serverItems]) {
+    if (!it || !it.id) continue;
+    const prev = map.get(it.id);
+    if (!prev) {
+      map.set(it.id, it);
+    } else {
+      map.set(it.id, {
+        ...prev,
+        ...it,
+        downloads: Math.max(Number(prev.downloads) || 0, Number(it.downloads) || 0),
+        commentsCount: Math.max(Number(prev.commentsCount) || 0, Number(it.commentsCount) || 0),
+      });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+}
+
+export async function loadLibraryItems() {
+  const q = document.getElementById('library-search-input')?.value?.trim() || '';
+  const ownerId = getActiveOwnerId();
+  try {
+    const res = await fetch(
+      `/api/library?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeCategory === 'הכל' ? '' : activeCategory)}&ownerId=${encodeURIComponent(ownerId)}`,
+    );
+    const data = await res.json().catch(() => ({}));
+    const serverItems = Array.isArray(data.items) ? data.items : [];
+    libraryItems = mergeServerAndLocal(serverItems);
+  } catch {
+    libraryItems = getLocalOverlay();
+  }
+  renderLibraryGrid();
+}
+
+export function setLibraryCategory(cat) {
+  if (cat === '__PRIVATE__' || cat === '__MINE__') {
+    if (!isUserLoggedIn()) {
+      openAuthGateModal({ reason: 'התחבר כדי לצפות באוצר האישי והקבצים הפרטיים שלך.' });
+      return;
+    }
+    activeScope = cat === '__PRIVATE__' ? 'private' : 'mine';
+    activeCategory = 'הכל';
+  } else {
+    activeScope = 'public';
+    activeCategory = cat || 'הכל';
+  }
+
+  document.querySelectorAll('[data-lib-cat]').forEach((btn) => {
+    const active = btn.getAttribute('data-lib-cat') === cat;
+    btn.className = active
+      ? 'px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-midnight text-gold-light border border-gold/50 transition'
+      : 'px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white text-slate-600 border border-slate-200 hover:border-gold transition';
+  });
+  renderLibraryGrid();
+}
+
+export function renderLibraryGrid() {
+  const grid = document.getElementById('library-items-grid');
+  const countEl = document.getElementById('library-results-count');
+  if (!grid) return;
+
+  const q = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
+  const myId = getActiveOwnerId();
+
+  const filtered = libraryItems.filter((item) => {
+    const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+    if (item.visibility === 'private' && !isMine) return false;
+    if (activeScope === 'private' && (!isMine || item.visibility !== 'private')) return false;
+    if (activeScope === 'mine' && !isMine) return false;
+    if (activeScope === 'public' && item.visibility === 'private') return false;
+    if (activeScope === 'public' && activeCategory !== 'הכל' && item.category !== activeCategory) return false;
+    if (!q) return true;
+    const hay = `${item.title} ${item.topic} ${item.summary} ${item.authorName} ${item.category} ${item.shortCode || ''}`.toLowerCase();
+    return hay.includes(q);
+  });
+
+  if (countEl) {
+    countEl.textContent = `${filtered.length} מסמכים`;
+  }
+
+  if (filtered.length === 0) {
+    grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
+      <div class="font-torah text-xl font-bold text-midnight">לא נמצאו מסמכים בקטגוריה זו</div>
+      <p class="text-xs text-slate-500">ניתן להעלות שיעור, סיכום או עלון שבת — לאוצר האישי (פרטי) או לפרסום לכולם!</p>
+    </div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered
+    .map((item) => {
+      const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+      const isPrivate = item.visibility === 'private';
+      const comments = Array.isArray(item.recentComments) ? item.recentComments : [];
+      const totalComments = Math.max(Number(item.commentsCount) || 0, comments.length);
+      const isRecThis = voiceRecordingItemId === item.id;
+
+      const commentsHtml = comments.length
+        ? comments
+            .slice(0, 5)
+            .map(
+              (c) => `<div class="bg-alabaster rounded-xl px-2.5 py-1.5 border border-slate-200/70 text-[11px] flex items-start justify-between gap-2">
+                <div>
+                  <span class="font-bold text-midnight">${escapeHtml(c.sender_name || c.senderName || 'לומד')}:</span>
+                  ${c.source_type && c.source_type !== 'text' ? '<span class="text-[9px] bg-gold-soft text-gold-amber px-1 rounded font-bold">🎙 קולי</span> ' : ''}
+                  <span class="text-slate-700">${escapeHtml(c.body_text || c.message || '')}</span>
+                </div>
+                ${isMine ? `<button type="button" data-lib-del-comment="${escapeHtml(c.id)}|${escapeHtml(item.id)}" class="text-[10px] text-red-500 hover:underline shrink-0">מחק</button>` : ''}
+              </div>`,
+            )
+            .join('')
+        : '<div class="text-[11px] text-slate-400">עדיין אין תגובות. השאר תגובה בכתב או בהקלטה קולית!</div>';
+
+      return `<article class="bg-white rounded-3xl border ${isPrivate ? 'border-slate-300 bg-slate-50/40' : isMine ? 'border-gold shadow-md' : 'border-slate-200 shadow-soft'} p-5 flex flex-col justify-between gap-4">
+        <div class="space-y-2.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gold-soft text-gold-amber border border-gold-border">${escapeHtml(item.category)}</span>
+              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-slate-100 text-slate-600" title="מספר לתגובה קולית מטלפון">קוד טלפון #${item.shortCode || 1001}</span>`}
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-midnight text-gold-light">
+                ⬇ <span data-lib-dl-count="${escapeHtml(item.id)}">${Number(item.downloads) || 0}</span>
+              </span>
+            </div>
+          </div>
+
+          <h3 class="font-torah text-xl font-bold text-midnight leading-snug">${escapeHtml(item.title)}</h3>
+          <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(item.summary)}</p>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+            <span>מאת: <strong class="text-midnight">${escapeHtml(item.authorName)}</strong></span>
+            ${item.topic ? `<span class="text-gold-amber font-semibold"># ${escapeHtml(item.topic)}</span>` : ''}
+          </div>
+        </div>
+
+        <div class="space-y-3 pt-3 border-t border-slate-100">
+          <!-- Download PDF / Word / Open -->
+          <div class="grid grid-cols-3 gap-1.5">
+            <button type="button" data-lib-download-pdf="${escapeHtml(item.id)}" class="py-2 px-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">
+              הורד PDF
+            </button>
+            <button type="button" data-lib-download-word="${escapeHtml(item.id)}" class="py-2 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-midnight text-xs font-bold transition">
+              הורד Word
+            </button>
+            <button type="button" data-lib-open-editor="${escapeHtml(item.id)}" class="py-2 px-2 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight text-xs font-bold transition">
+              פתח בעורך
+            </button>
+          </div>
+
+          ${
+            isMine
+              ? `<div class="flex items-center justify-between gap-2 pt-1 text-[11px]">
+                  <button type="button" data-lib-toggle-vis="${escapeHtml(item.id)}|${isPrivate ? 'public' : 'private'}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-gold-soft text-midnight font-bold transition">
+                    ${isPrivate ? '🌐 פרסם לכולם' : '🔒 העבר לפרטי'}
+                  </button>
+                  <button type="button" data-lib-delete="${escapeHtml(item.id)}" class="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold transition">
+                    🗑 מחק מסמך
+                  </button>
+                </div>`
+              : `<div class="flex justify-end">
+                  <button type="button" data-lib-report="${escapeHtml(item.id)}" class="text-[10px] text-slate-400 hover:text-red-600 transition">דווח על תוכן</button>
+                </div>`
+          }
+
+          ${
+            !isPrivate
+              ? `<div class="space-y-1.5 pt-2 border-t border-slate-100">
+                  <div class="text-[11px] font-bold text-midnight flex items-center justify-between">
+                    <span>תגובות ודיון (${totalComments})</span>
+                    ${totalComments > 5 ? `<button type="button" data-lib-load-more="${escapeHtml(item.id)}" class="text-gold-amber hover:underline text-[10px]">טען עוד תגובות</button>` : ''}
+                  </div>
+                  <div id="lib-comments-${escapeHtml(item.id)}" class="space-y-1 max-h-32 overflow-y-auto">${commentsHtml}</div>
+                  <form data-lib-note-form="${escapeHtml(item.id)}" class="flex items-center gap-1 pt-1">
+                    <input type="text" name="senderName" placeholder="שמך" value="${escapeHtml(store.authUser?.name || '')}" class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] focus:border-gold focus:outline-none" />
+                    <input type="text" name="message" maxlength="400" placeholder="תגובה (עד 400 תווים)..." class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] focus:border-gold focus:outline-none min-w-0" />
+                    <button type="button" data-lib-voice-rec="${escapeHtml(item.id)}" title="הקלט תגובה קולית (עד 45 שניות)" class="px-2 py-1.5 rounded-lg ${isRecThis ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-100 hover:bg-gold-soft text-midnight'} text-[11px] font-bold shrink-0 transition">
+                      ${isRecThis ? `⏹ ${voiceSeconds}ש׳` : '🎙'}
+                    </button>
+                    <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-amber text-white text-[11px] font-bold shrink-0 transition">שלח</button>
+                  </form>
+                </div>`
+              : ''
+          }
+        </div>
+      </article>`;
+    })
+    .join('');
+}
+
+async function incrementDownloadCounter(id) {
+  const item = libraryItems.find((i) => i.id === id);
+  if (!item) return;
+  item.downloads = (Number(item.downloads) || 0) + 1;
+  saveLocalOverlay(libraryItems);
+  const counterEl = document.querySelector(`[data-lib-dl-count="${CSS.escape(id)}"]`);
+  if (counterEl) counterEl.textContent = String(item.downloads);
+
+  fetch('/api/library', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'download', id }),
+  }).catch(() => {});
+}
+
+export async function downloadLibraryItemPdf(id) {
+  const item = libraryItems.find((i) => i.id === id);
+  if (!item) return;
+  generateRealTorahPdf({
+    title: item.title,
+    text: item.content,
+    layout: item.category === 'עלוני שבת' ? 'alon' : 'sefer',
+    parasha: item.category || 'אוצר הקהילה',
+    author: item.authorName || '',
+  });
+  await incrementDownloadCounter(id);
+  showToast(`נפתח קובץ ה-PDF המעוצב של "${item.title}" להורדה והדפסה!`, 'success');
+}
+
+export async function downloadLibraryItemWord(id) {
+  const item = libraryItems.find((i) => i.id === id);
+  if (!item) return;
+
+  const paragraphs = String(item.content || '')
+    .split(/\n+/)
+    .map((line) => {
+      const t = line.trim();
+      if (!t) return '';
+      if (t.startsWith('##')) return `<h2>${escapeHtml(t.replace(/^#+\s*/, ''))}</h2>`;
+      return `<p>${escapeHtml(t)}</p>`;
+    })
+    .filter(Boolean)
+    .join('\n');
+
+  const docHtml = `<html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' dir='rtl' lang='he'>
+    <head><meta charset='utf-8'><title>${escapeHtml(item.title)}</title>
+    <style>
+      body { font-family: 'Frank Ruhl Libre', 'David', serif; direction: rtl; text-align: justify; line-height: 1.85; color: #0B132B; }
+      h1 { color: #0B132B; border-bottom: 2pt solid #C6922E; padding-bottom: 6pt; text-align: center; }
+      h2 { color: #0B132B; background: #FDF8EE; border-right: 4pt solid #C6922E; padding: 4pt 10pt; }
+      p { font-size: 13.5pt; margin-bottom: 9pt; }
+    </style></head>
+    <body>
+      <div style="color:#C6922E;font-weight:bold;">בס"ד • אוצר הקהילה</div>
+      <h1>${escapeHtml(item.title)}</h1>
+      <div style="text-align:center;font-size:11pt;color:#475569;margin-bottom:14pt;">מאת: ${escapeHtml(item.authorName)} | ${escapeHtml(item.category)}</div>
+      ${paragraphs}
+    </body></html>`;
+
+  const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${item.title.replace(/[^\u0590-\u05FFa-zA-Z0-9_-]/g, '_').slice(0, 50)}.doc`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+
+  await incrementDownloadCounter(id);
+  showToast(`הקובץ "${item.title}" ירד כ-Word מעומד!`, 'success');
+}
+
+export async function deleteLibraryItemWithConfirm(id) {
+  const item = libraryItems.find((i) => i.id === id);
+  if (!item) return;
+  const ok = window.confirm(`האם אתה בטוח שברצונך למחוק לצמיתות את המסמך "${item.title}"?\nפעולה זו אינה הפיכה.`);
+  if (!ok) return;
+
+  const ownerId = getActiveOwnerId();
+  libraryItems = libraryItems.filter((i) => i.id !== id);
+  saveLocalOverlay(libraryItems);
+  renderLibraryGrid();
+
+  try {
+    await fetch('/api/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete', id, ownerId }),
+    });
+  } catch {
+    // already removed locally
+  }
+  showToast('המסמך נמחק בהצלחה.', 'info');
+}
+
+export async function toggleLibraryItemVisibility(id, nextVisibility) {
+  const item = libraryItems.find((i) => i.id === id);
+  if (!item) return;
+  const ownerId = getActiveOwnerId();
+  item.visibility = nextVisibility;
+  saveLocalOverlay(libraryItems);
+  renderLibraryGrid();
+
+  fetch('/api/library', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'toggle_visibility', id, ownerId, visibility: nextVisibility }),
+  }).catch(() => {});
+
+  showToast(
+    nextVisibility === 'public' ? 'המסמך פורסם לכולם באוצר הקהילה!' : 'המסמך הועבר לאוצר האישי (פרטי).',
+    'success',
+  );
+}
+
+export async function submitLibraryNote(id, senderName, message) {
+  const cleanMsg = String(message || '').trim().slice(0, 400);
+  if (!cleanMsg) {
+    showToast('כתוב תגובה קצרה (עד 400 תווים) לפני השליחה', 'info');
+    return;
+  }
+  const cleanSender = String(senderName || '').trim() || store.authUser?.name || 'לומד תורה';
+
+  const commentObj = {
+    id: `cmt_${Date.now().toString(36)}`,
+    item_id: id,
+    sender_name: cleanSender,
+    body_text: cleanMsg,
+    source_type: 'text',
+    created_at: new Date().toISOString(),
+  };
+
+  const item = libraryItems.find((i) => i.id === id);
+  if (item) {
+    item.recentComments = [commentObj, ...(item.recentComments || [])];
+    item.commentsCount = (Number(item.commentsCount) || 0) + 1;
+    saveLocalOverlay(libraryItems);
+    renderLibraryGrid();
+  }
+
+  try {
+    const res = await fetch('/api/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'note', id, senderName: cleanSender, message: cleanMsg }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok && data.error) {
+      showToast(data.error, 'error');
+      return;
+    }
+  } catch {
+    // saved locally
+  }
+  showToast('התגובה פורסמה בהצלחה!', 'success');
+}
+
+export async function toggleVoiceCommentRecording(itemId) {
+  if (voiceRecorder && voiceRecordingItemId === itemId) {
+    voiceRecorder.stop();
+    return;
+  }
+  if (voiceRecorder) {
+    voiceRecorder.stop();
+  }
+
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    voiceChunks = [];
+    voiceSeconds = 0;
+    voiceRecordingItemId = itemId;
+    voiceRecorder = new MediaRecorder(stream);
+
+    voiceRecorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) voiceChunks.push(e.data);
+    };
+
+    voiceRecorder.onstop = async () => {
+      clearInterval(voiceTimer);
+      stream.getTracks().forEach((t) => t.stop());
+      const blob = new Blob(voiceChunks, { type: voiceRecorder?.mimeType || 'audio/webm' });
+      const recDuration = Math.max(1, voiceSeconds);
+      const targetId = voiceRecordingItemId;
+      voiceRecorder = null;
+      voiceRecordingItemId = null;
+      renderLibraryGrid();
+
+      showToast('מתמלל את התגובה הקולית ושומר תחת המסמך...', 'info');
+      try {
+        const audioBase64 = await blobToBase64(blob);
+        const res = await fetch('/api/voice-comments', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'voice_web',
+            itemId: targetId,
+            senderName: store.authUser?.name || 'מאזין (קולי)',
+            audioBase64,
+            mimeType: blob.type || 'audio/webm',
+            durationSec: recDuration,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאה בתמלול התגובה הקולית');
+
+        const item = libraryItems.find((i) => i.id === targetId);
+        if (item && data.comment) {
+          item.recentComments = [data.comment, ...(item.recentComments || [])];
+          item.commentsCount = (Number(item.commentsCount) || 0) + 1;
+          saveLocalOverlay(libraryItems);
+          renderLibraryGrid();
+        }
+        showToast('התגובה הקולית תומללה ונוספה בהצלחה (זמינה למפרסם באתר ובטלפון)!', 'success');
+      } catch (err) {
+        showToast(err.message || 'לא ניתן לשלוח תגובה קולית כרגע', 'error');
+      }
+    };
+
+    voiceRecorder.start();
+    renderLibraryGrid();
+    showToast(`מקליט תגובה קולית (עד ${MAX_VOICE_SEC} שניות). לחץ שוב לעצירה ושליחה.`, 'info');
+
+    voiceTimer = setInterval(() => {
+      voiceSeconds++;
+      renderLibraryGrid();
+      if (voiceSeconds >= MAX_VOICE_SEC && voiceRecorder && voiceRecorder.state !== 'inactive') {
+        voiceRecorder.stop();
+      }
+    }, 1000);
+  } catch {
+    showToast('לא ניתן לגשת למיקרופון. אשר הרשאה או כתוב תגובה בטקסט.', 'error');
+  }
+}
+
+export async function deleteLibraryComment(commentId, itemId) {
+  if (!window.confirm('למחוק תגובה זו?')) return;
+  const item = libraryItems.find((i) => i.id === itemId);
+  if (item) {
+    item.recentComments = (item.recentComments || []).filter((c) => c.id !== commentId);
+    item.commentsCount = Math.max(0, (Number(item.commentsCount) || 1) - 1);
+    saveLocalOverlay(libraryItems);
+    renderLibraryGrid();
+  }
+  fetch('/api/library', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete_note', commentId, itemId }),
+  }).catch(() => {});
+  showToast('התגובה נמחקה.', 'info');
+}
+
+export async function loadMoreComments(itemId) {
+  try {
+    const res = await fetch(`/api/library?action=comments&itemId=${encodeURIComponent(itemId)}&page=1&limit=30`);
+    const data = await res.json().catch(() => ({}));
+    const item = libraryItems.find((i) => i.id === itemId);
+    if (item && Array.isArray(data.comments)) {
+      item.recentComments = data.comments;
+      renderLibraryGrid();
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export async function reportLibraryItem(id) {
+  if (!window.confirm('לדווח להנהלה על תוכן לא מתאים במסמך זה?')) return;
+  fetch('/api/library', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'report', id }),
+  }).catch(() => {});
+  showToast('הדיווח נשלח לבדיקת ההנהלה. תודה!', 'info');
+}
+
+export function openPublishToLibraryModal({ prefillFromEditor = false, prefillFromAlon = false } = {}) {
+  const modal = document.getElementById('library-upload-modal');
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+
+  const authorEl = document.getElementById('lib-up-author');
+  if (authorEl && !authorEl.value && store.authUser?.name) {
+    authorEl.value = store.authUser.name;
+  }
+
+  if (prefillFromEditor) {
+    const { title, text } = getEditorDoc();
+    const titleEl = document.getElementById('lib-up-title');
+    const contentEl = document.getElementById('lib-up-content');
+    if (titleEl && title) titleEl.value = title;
+    if (contentEl && text) contentEl.value = text;
+  }
+
+  if (prefillFromAlon) {
+    const cfg = store.alonConfig || {};
+    const blocks = Array.isArray(cfg.blocks) ? cfg.blocks : [];
+    const textParts = blocks
+      .filter((b) => b.content || b.title)
+      .map((b) => `${b.title ? `## ${b.title}\n` : ''}${b.content || ''}`.trim())
+      .filter(Boolean);
+    const titleEl = document.getElementById('lib-up-title');
+    const catEl = document.getElementById('lib-up-category');
+    const contentEl = document.getElementById('lib-up-content');
+    if (titleEl) titleEl.value = `${cfg.newsletterName || 'עלון שבת'} - ${store.parashaLabel || 'פרשת השבוע'}`;
+    if (catEl) catEl.value = 'עלוני שבת';
+    if (contentEl) contentEl.value = textParts.join('\n\n') || 'עלון שבת קהילתי';
+  }
+}
+
+export function closePublishToLibraryModal() {
+  const modal = document.getElementById('library-upload-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
+export async function handleLibraryFileImport(file) {
+  if (!file) return;
+  const contentEl = document.getElementById('lib-up-content');
+  const titleEl = document.getElementById('lib-up-title');
+  try {
+    let text = '';
+    if (file.name.toLowerCase().endsWith('.docx') && window.mammoth) {
+      const buf = await file.arrayBuffer();
+      const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
+      text = res.value || '';
+    } else {
+      text = await file.text();
+    }
+    if (contentEl) contentEl.value = text.trim();
+    if (titleEl && !titleEl.value.trim()) {
+      titleEl.value = file.name.replace(/\.[^/.]+$/, '');
+    }
+    showToast('תוכן הקובץ נטען ומוכן לשמירה באוצר!', 'success');
+  } catch {
+    showToast('לא ניתן לקרוא קובץ זה אוטומטית. הדבק את הטקסט ישירות בתיבה.', 'error');
+  }
+}
+
+export async function publishToCommunityLibrary(ev) {
+  ev?.preventDefault();
+  const title = document.getElementById('lib-up-title')?.value?.trim();
+  const category = document.getElementById('lib-up-category')?.value || 'סיכומי שיעורים';
+  const topic = document.getElementById('lib-up-topic')?.value?.trim() || '';
+  const authorName = document.getElementById('lib-up-author')?.value?.trim() || store.authUser?.name || 'לומד תורה';
+  const summary = document.getElementById('lib-up-summary')?.value?.trim() || '';
+  const content = document.getElementById('lib-up-content')?.value?.trim();
+  const visibility = document.getElementById('lib-up-visibility')?.value === 'private' ? 'private' : 'public';
+
+  if (!title || !content) {
+    showToast('אנא מלא כותרת ותוכן להעלאה', 'error');
+    return;
+  }
+
+  if (visibility === 'private' && !isUserLoggedIn()) {
+    openAuthGateModal({ reason: 'כדי לשמור מסמך באוצר האישי הפרטי שלך, התחבר תחילה למערכת.' });
+    return;
+  }
+
+  const ownerId = getActiveOwnerId();
+  const ownerPhone = store.authUser?.phone || store.kosherAuthPhone || '';
+
+  let publishedItem = {
+    id: `lib_${Date.now().toString(36)}`,
+    shortCode: Math.floor(1100 + Math.random() * 8800),
+    title,
+    category,
+    topic,
+    authorName,
+    ownerId,
+    ownerPhone,
+    visibility,
+    summary: summary || content.slice(0, 160),
+    content,
+    fileType: 'doc',
+    downloads: 0,
+    commentsCount: 0,
+    recentComments: [],
+    createdAt: new Date().toISOString(),
+  };
+
+  try {
+    const res = await fetch('/api/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'publish',
+        title,
+        category,
+        topic,
+        authorName,
+        ownerId,
+        ownerPhone,
+        visibility,
+        summary,
+        content,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data.ok && data.item) publishedItem = data.item;
+  } catch {
+    // Save locally
+  }
+
+  libraryItems = [publishedItem, ...libraryItems];
+  saveLocalOverlay(libraryItems);
+  closePublishToLibraryModal();
+  renderLibraryGrid();
+
+  ['lib-up-title', 'lib-up-topic', 'lib-up-summary', 'lib-up-content'].forEach((id) => {
+    const el = document.getElementById(id);
+    if (el) el.value = '';
+  });
+
+  showToast(
+    visibility === 'private'
+      ? 'המסמך נשמר באוצר האישי שלך (פרטי — גלוי רק לך)!'
+      : `זכות הרבים! המסמך פורסם לכולם (קוד טלפון לתגובות: #${publishedItem.shortCode}).`,
+    'success',
+  );
+}
+
+export function getLibraryItemById(id) {
+  return libraryItems.find((i) => i.id === id) || null;
+}

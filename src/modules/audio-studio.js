@@ -13,6 +13,7 @@ import { formatFileSize } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { showProgress, showToast } from '../ui/toast.js';
 import { addToHistory } from './history-drawer.js';
+import { openPreGenerationModal } from './pre-gen-modal.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 import { setEditorContent } from './torah-editor.js';
 
@@ -92,12 +93,33 @@ export async function toggleAudioRecording() {
 
 export function loadAudioFile(file) {
   if (!file) return;
-  const isAudio = file.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(file.name);
-  if (!isAudio) {
+  loadAudioFiles([file]);
+}
+
+export function loadAudioFiles(fileList) {
+  const valid = Array.from(fileList || []).filter(
+    (f) => f && (f.type.startsWith('audio/') || /\.(mp3|wav|m4a|ogg|webm|aac|flac)$/i.test(f.name)),
+  );
+  if (valid.length === 0) {
     showToast('אנא העלה קובץ שמע תקין (MP3, WAV, M4A, WEBM, OGG)', 'error');
     return;
   }
-  setAudioPreview(file, file.type || 'audio/mpeg', file.name);
+  const limited = valid.slice(0, 12);
+  store.audioQueue = limited;
+  const first = limited[0];
+  setAudioPreview(
+    first,
+    first.type || 'audio/mpeg',
+    limited.length > 1 ? `העלאה מרוכזת (${limited.length} קבצי שמע)` : first.name,
+  );
+  const metaEl = document.getElementById('audio-file-meta');
+  if (metaEl && limited.length > 1) {
+    const totalBytes = limited.reduce((acc, f) => acc + (f.size || 0), 0);
+    metaEl.textContent = `${limited.length} קבצים (${formatFileSize(totalBytes)}) • יתומללו ברצף למסמך אחד ממוספר`;
+  }
+  if (limited.length > 1) {
+    showToast(`נטענו ${limited.length} קבצי שמע מהתיקייה לתמלול מרוכז (Batch)!`, 'success');
+  }
 }
 
 export function setAudioPreview(blob, mimeType, fileName) {
@@ -123,11 +145,14 @@ export function setAudioPreview(blob, mimeType, fileName) {
 
 export function clearAudioSelection() {
   store.audioBlob = null;
+  store.audioQueue = [];
   store.audioFileName = '';
   const box = document.getElementById('audio-preview-box');
   const input = document.getElementById('audio-file-input');
+  const folderInput = document.getElementById('audio-folder-input');
   box?.classList.add('hidden');
   if (input) input.value = '';
+  if (folderInput) folderInput.value = '';
 }
 
 export function loadSampleAudioTranscript(key) {
@@ -138,9 +163,26 @@ export function loadSampleAudioTranscript(key) {
   showToast('דוגמה נטענה לעורך! נסה עכשיו את כפתורי העריכה וייצוא ה-PDF', 'success');
 }
 
-export async function runRealAudioTranscription() {
-  if (!store.audioBlob) {
+export async function runRealAudioTranscription(confirmed = false) {
+  const queue =
+    store.audioQueue && store.audioQueue.length > 0
+      ? store.audioQueue
+      : store.audioBlob
+        ? [store.audioBlob]
+        : [];
+
+  if (queue.length === 0) {
     showToast('אנא הקלט שמע מהמיקרופון או העלה קובץ שמע תחילה', 'error');
+    return;
+  }
+  if (!confirmed) {
+    openPreGenerationModal({
+      actionLabel: `תמלול שמע AI (${queue.length} ${queue.length > 1 ? 'קבצים' : 'קובץ'})`,
+      detectedTopic: store.audioFileName || 'שיעור מוקלט',
+      simpleMode: true,
+      baseMultiplier: Math.max(1, queue.length * 1.2),
+      onConfirm: () => runRealAudioTranscription(true),
+    });
     return;
   }
   if (store.minutes < 1) {
@@ -154,79 +196,134 @@ export async function runRealAudioTranscription() {
     btn.classList.add('opacity-60', 'cursor-not-allowed');
   }
 
-  showProgress(true, 'מכין את ההקלטה לתמלול AI...', 'בודק אורך ואיכות שמע...', 10);
+  const noiseReduction = document.getElementById('opt-noise-reduction')?.checked ?? true;
+  const includeAramaic = document.getElementById('opt-aramaic')?.checked ?? true;
+  const includePunct = document.getElementById('opt-punctuation')?.checked ?? true;
+  const includeDiar = document.getElementById('opt-diarization')?.checked ?? true;
+  const includeTimestamps = document.getElementById('opt-timestamps')?.checked ?? true;
+  const autoCitations = document.getElementById('opt-auto-citations')?.checked ?? true;
+  const chiddushimMode = document.getElementById('opt-chiddushim-mode')?.checked ?? false;
+  const abbrMode = document.getElementById('opt-abbr-mode')?.value || 'keep';
+  const profileCtx = getStyleAndGlossaryPromptContext();
 
-  try {
-    const { chunks, durationSec, chunked } = await prepareAudioChunks(
-      store.audioBlob,
-      store.audioMimeType,
-    );
+  const abbrInstruction =
+    abbrMode === 'expand'
+      ? 'פתח אוטומטית ראשי תיבות תורניים למילים מלאות וברורות (למשל: קמ"ל -> קא משמע לן, איכ"ל -> איכא למימר, רשב"א -> רבי שלמה בן אדרת, שו"ע -> שולחן ערוך).'
+      : 'שמור על ראשי תיבות תורניים מקובלים בצורתם המקוצרת המדויקת (כמו קמ"ל, רשב"א, איכ"ל, קיי"ל, שו"ע, חו"מ, או"ח, ודו"ק).';
 
-    const includeAramaic = document.getElementById('opt-aramaic')?.checked ?? true;
-    const includePunct = document.getElementById('opt-punctuation')?.checked ?? true;
-    const includeDiar = document.getElementById('opt-diarization')?.checked ?? true;
-    const includeTimestamps = document.getElementById('opt-timestamps')?.checked ?? true;
-    const profileCtx = getStyleAndGlossaryPromptContext();
+  const chiddushimInstruction = chiddushimMode
+    ? 'במקום תמלול מילולי יבש עם חזרות וגמגומי דיבור, ערוך את הדברים למאמר חידושי תורה מסודר במבנה של ## פתיחת הסוגיה, ## הקושיה, ## היסוד והתירוץ, ו-## נפקא מינה להלכה למעשה.'
+    : '';
 
-    const systemPrompt = `אתה מומחה עולמי לתמלול עברית, ארמית תלמודית, יידיש ומונחים תורניים (ש"ס, רמב"ם, שולחן ערוך, פוסקים, חסידות ומוסר).
+  const systemPrompt = `אתה מומחה עולמי לתמלול עברית, ארמית תלמודית, יידיש ומונחים תורניים (ש"ס, רמב"ם, שולחן ערוך, פוסקים, חסידות ומוסר).
 תפקידך לתמלל במדויק את קטע השמע המצורף לעברית תקנית, ברורה ומכובדת.
 הנחיות:
 - סגנון הברה צפוי: ${store.pronunciation}.
-- ${includeAramaic ? 'זהה וכתוב במדויק מונחים בארמית וביטויים תורניים.' : ''}
+- ${includeAramaic ? 'זהה וכתוב במדויק מונחים בארמית תלמודית וביטויים תורניים.' : ''}
+- ${abbrInstruction}
+- ${autoCitations ? 'זהה ציטוטים מהתנ"ך, הש"ס, הרמב"ם והשולחן ערוך תוך כדי תמלול והוסף את המקור המדויק בסוגריים מיד אחרי הציטוט (למשל: ברכות דף ב ע"א).' : ''}
+- ${chiddushimInstruction}
 - ${includePunct ? 'פסק את הטקסט היטב וחלק לפסקאות קריאות.' : ''}
-- ${includeDiar ? 'אם יש יותר מדובר אחד (למשל שיחה או חברותא), הפרד ביניהם ("דובר א:", "דובר ב:").' : ''}
-- ${includeTimestamps ? 'בתחילת כל פסקה מרכזית או מעבר דובר, ציין חותמת זמן משוערת בסוגריים מרובעים בפורמט [MM:SS] ביחס לתחילת קטע השמע (למשל [00:00], [00:35], [01:12]).' : ''}
+- ${includeDiar && !chiddushimMode ? 'אם יש יותר מדובר אחד (למשל שיחה או חברותא), הפרד ביניהם ("דובר א:", "דובר ב:").' : ''}
+- ${includeTimestamps && !chiddushimMode ? 'בתחילת כל פסקה מרכזית או מעבר דובר, ציין חותמת זמן משוערת בסוגריים מרובעים בפורמט [MM:SS] ביחס לתחילת קטע השמע (למשל [00:00], [00:35], [01:12]).' : ''}
 - אל תשתמש במקפים ארוכים. החזר אך ורק את טקסט התמלול עצמו ללא הקדמות או הסברים.${profileCtx}`;
 
-    const transcriptParts = [];
+  showProgress(
+    true,
+    noiseReduction ? 'מנקה רעשי בית מדרש והדהוד ומכין לתמלול...' : 'מכין את ההקלטה לתמלול AI...',
+    queue.length > 1 ? `העלאה מרוכזת: ${queue.length} קבצים` : 'בודק אורך ואיכות שמע...',
+    10,
+  );
+
+  try {
+    const allFileTranscripts = [];
     let lastModel = 'gemini';
+    let totalDurationSec = 0;
+    let totalChunksProcessed = 0;
 
-    for (let i = 0; i < chunks.length; i++) {
-      const ch = chunks[i];
-      const pct = Math.round(15 + ((i + 0.5) / chunks.length) * 80);
-      showProgress(
-        true,
-        chunked ? `מתמלל מקטע ${i + 1} מתוך ${chunks.length}...` : 'מתמלל את ההקלטה ב-Gemini AI...',
-        chunked ? 'מעבד הקלטה ארוכה ברצף מאובטח...' : 'מפענח הברה, ארמית ופיסוק חכם...',
-        pct,
+    for (let fIdx = 0; fIdx < queue.length; fIdx++) {
+      const fileItem = queue[fIdx];
+      const fMime = fileItem.type || store.audioMimeType || 'audio/mpeg';
+      const fName = fileItem.name || `הקלטה ${fIdx + 1}`;
+
+      const { chunks, durationSec, chunked } = await prepareAudioChunks(fileItem, fMime, {
+        noiseReduction,
+      });
+      if (durationSec) totalDurationSec += durationSec;
+      totalChunksProcessed += chunks.length;
+
+      const transcriptParts = [];
+      for (let i = 0; i < chunks.length; i++) {
+        const ch = chunks[i];
+        const overallProgress = (fIdx + (i + 0.5) / chunks.length) / queue.length;
+        const pct = Math.round(15 + overallProgress * 80);
+        showProgress(
+          true,
+          queue.length > 1
+            ? `מתמלל קובץ ${fIdx + 1}/${queue.length} (${fName})${chunked ? ` • מקטע ${i + 1}/${chunks.length}` : ''}...`
+            : chunked
+              ? `מתמלל מקטע ${i + 1} מתוך ${chunks.length}...`
+              : 'מתמלל את ההקלטה ב-Gemini AI...',
+          noiseReduction ? 'שמע מסונן מרעשי בית מדרש • מפענח ארמית וראשי תיבות...' : 'מפענח הברה, ארמית ופיסוק חכם...',
+          pct,
+        );
+
+        const base64Audio = await blobToBase64(ch.blob);
+        const userPrompt = chunked
+          ? `אנא תמלל במדויק את מקטע השמע (${i + 1} מתוך ${chunks.length}) בעברית תורנית ברורה.`
+          : 'אנא תמלל את קטע השמע המצורף בעברית מדויקת.';
+
+        const payload = {
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: userPrompt },
+                { inlineData: { mimeType: ch.mimeType, data: base64Audio } },
+              ],
+            },
+          ],
+        };
+
+        const { text, modelUsed } = await callGeminiAPI(payload, { taskType: 'transcribe' });
+        const cleanChunk = text.replace(/\s*[\u2014\u2013]\s*/g, ', ');
+        const shiftedChunk =
+          includeTimestamps && !chiddushimMode && ch.offsetSec > 0
+            ? shiftTimestamps(cleanChunk, ch.offsetSec)
+            : cleanChunk;
+        transcriptParts.push(shiftedChunk);
+        lastModel = modelUsed;
+      }
+
+      const fileMerged = transcriptParts.join('\n\n').trim();
+      allFileTranscripts.push(
+        queue.length > 1 ? `## שיעור ${fIdx + 1}: ${fName.replace(/\.[^/.]+$/, '')}\n\n${fileMerged}` : fileMerged,
       );
-
-      const base64Audio = await blobToBase64(ch.blob);
-      const userPrompt = chunked
-        ? `אנא תמלל במדויק את מקטע השמע (${i + 1} מתוך ${chunks.length}) בעברית תורנית ברורה.`
-        : 'אנא תמלל את קטע השמע המצורף בעברית מדויקת.';
-
-      const payload = {
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              { text: userPrompt },
-              { inlineData: { mimeType: ch.mimeType, data: base64Audio } },
-            ],
-          },
-        ],
-      };
-
-      const { text, modelUsed } = await callGeminiAPI(payload, { taskType: 'transcribe' });
-      const cleanChunk = text.replace(/\s*[\u2014\u2013]\s*/g, ', ');
-      const shiftedChunk = includeTimestamps && ch.offsetSec > 0
-        ? shiftTimestamps(cleanChunk, ch.offsetSec)
-        : cleanChunk;
-      transcriptParts.push(shiftedChunk);
-      lastModel = modelUsed;
     }
 
-    const fullTranscript = transcriptParts.join('\n\n').trim();
+    const fullTranscript = allFileTranscripts.join('\n\n').trim();
     showProgress(true, 'התמלול הושלם!', `פוענח באמצעות ${lastModel}`, 100);
 
-    const minsUsed = durationSec ? Math.max(1, Math.ceil(durationSec / 60)) : Math.max(1, chunks.length);
+    const minsUsed = totalDurationSec
+      ? Math.max(1, Math.ceil(totalDurationSec / 60))
+      : Math.max(1, totalChunksProcessed);
     store.minutes = Math.max(0, store.minutes - minsUsed);
 
-    const docTitle = store.audioFileName.replace(/\.[^/.]+$/, '') || 'תמלול שיעור / שיחה';
+    const docTitle =
+      queue.length > 1
+        ? `תמלול מרוכז (${queue.length} שיעורים)`
+        : store.audioFileName.replace(/\.[^/.]+$/, '') || 'תמלול שיעור / שיחה';
     setEditorContent(docTitle, fullTranscript);
-    addToHistory(docTitle, fullTranscript, chunked ? `תמלול ארוך (${chunks.length} מקטעים)` : 'תמלול שמע');
+    addToHistory(
+      docTitle,
+      fullTranscript,
+      queue.length > 1
+        ? `העלאה מרוכזת (${queue.length} קבצים)`
+        : chiddushimMode
+          ? 'תמלול חידושי תורה'
+          : 'תמלול שמע',
+    );
     persistState();
     updateBalanceUI();
 

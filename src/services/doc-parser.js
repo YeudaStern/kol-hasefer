@@ -42,7 +42,95 @@ export function detectOcrFileType(file) {
   return 'unknown';
 }
 
-export function compressImageForOcr(file, maxDim = 1800, quality = 0.86) {
+/**
+ * Estimates small scan skew angle (-5°..+5°) using horizontal projection variance on a downscaled canvas.
+ */
+function estimateSkewAngleDeg(sourceCanvas) {
+  try {
+    const sampleW = 240;
+    const sampleH = Math.max(120, Math.round((sourceCanvas.height / sourceCanvas.width) * sampleW));
+    const small = document.createElement('canvas');
+    small.width = sampleW;
+    small.height = sampleH;
+    const sctx = small.getContext('2d', { willReadFrequently: true });
+    sctx.fillStyle = '#ffffff';
+    sctx.fillRect(0, 0, sampleW, sampleH);
+    sctx.drawImage(sourceCanvas, 0, 0, sampleW, sampleH);
+
+    const testCanvas = document.createElement('canvas');
+    testCanvas.width = sampleW;
+    testCanvas.height = sampleH;
+    const tctx = testCanvas.getContext('2d', { willReadFrequently: true });
+
+    let bestAngle = 0;
+    let bestScore = -1;
+
+    for (let deg = -4.5; deg <= 4.5; deg += 0.75) {
+      tctx.fillStyle = '#ffffff';
+      tctx.fillRect(0, 0, sampleW, sampleH);
+      tctx.save();
+      tctx.translate(sampleW / 2, sampleH / 2);
+      tctx.rotate((deg * Math.PI) / 180);
+      tctx.drawImage(small, -sampleW / 2, -sampleH / 2);
+      tctx.restore();
+
+      const data = tctx.getImageData(0, 0, sampleW, sampleH).data;
+      const rowSums = new Float32Array(sampleH);
+      for (let y = 0; y < sampleH; y++) {
+        let darkCount = 0;
+        const rowOff = y * sampleW * 4;
+        for (let x = 0; x < sampleW; x += 2) {
+          const i = rowOff + x * 4;
+          const lum = data[i] * 0.3 + data[i + 1] * 0.59 + data[i + 2] * 0.11;
+          if (lum < 175) darkCount++;
+        }
+        rowSums[y] = darkCount;
+      }
+      // Variance of horizontal projection is maximized when text lines are horizontal
+      let mean = 0;
+      for (let y = 0; y < sampleH; y++) mean += rowSums[y];
+      mean /= sampleH;
+      let variance = 0;
+      for (let y = 0; y < sampleH; y++) {
+        const diff = rowSums[y] - mean;
+        variance += diff * diff;
+      }
+      if (variance > bestScore) {
+        bestScore = variance;
+        bestAngle = deg;
+      }
+    }
+    return Math.abs(bestAngle) >= 0.75 ? bestAngle : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Applies gentle contrast boost for faded ink / old notebooks while keeping readability.
+ */
+function enhanceContrastOnCanvas(canvas) {
+  try {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = imgData.data;
+    const contrast = 1.22; // +22% contrast
+    const intercept = 128 * (1 - contrast);
+    for (let i = 0; i < d.length; i += 4) {
+      d[i] = Math.max(0, Math.min(255, d[i] * contrast + intercept));
+      d[i + 1] = Math.max(0, Math.min(255, d[i + 1] * contrast + intercept));
+      d[i + 2] = Math.max(0, Math.min(255, d[i + 2] * contrast + intercept));
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Ignore canvas pixel errors
+  }
+}
+
+export function compressImageForOcr(
+  file,
+  { maxDim = 1800, quality = 0.86, autoDeskew = false, splitSpread = false, enhanceContrast = false } = {},
+) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('שגיאה בקריאת התמונה'));
@@ -51,27 +139,93 @@ export function compressImageForOcr(file, maxDim = 1800, quality = 0.86) {
       img.onerror = () => reject(new Error('פורמט תמונה לא נתמך'));
       img.onload = () => {
         let { width, height } = img;
-        if (width > maxDim || height > maxDim) {
+        const maxSide = splitSpread && width > height * 1.25 ? maxDim * 1.5 : maxDim;
+        if (width > maxSide || height > maxSide) {
           if (width >= height) {
-            height = Math.round((height * maxDim) / width);
-            width = maxDim;
+            height = Math.round((height * maxSide) / width);
+            width = Math.round(maxSide);
           } else {
-            width = Math.round((width * maxDim) / height);
-            height = maxDim;
+            width = Math.round((width * maxSide) / height);
+            height = Math.round(maxSide);
           }
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(0, 0, width, height);
-        ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+
+        const baseCanvas = document.createElement('canvas');
+        baseCanvas.width = width;
+        baseCanvas.height = height;
+        const bctx = baseCanvas.getContext('2d');
+        bctx.fillStyle = '#ffffff';
+        bctx.fillRect(0, 0, width, height);
+        bctx.drawImage(img, 0, 0, width, height);
+
+        let deskewDeg = 0;
+        let workingCanvas = baseCanvas;
+
+        if (autoDeskew) {
+          deskewDeg = estimateSkewAngleDeg(baseCanvas);
+          if (deskewDeg !== 0) {
+            const rotCanvas = document.createElement('canvas');
+            rotCanvas.width = width;
+            rotCanvas.height = height;
+            const rctx = rotCanvas.getContext('2d');
+            rctx.fillStyle = '#ffffff';
+            rctx.fillRect(0, 0, width, height);
+            rctx.translate(width / 2, height / 2);
+            rctx.rotate((deskewDeg * Math.PI) / 180);
+            rctx.drawImage(baseCanvas, -width / 2, -height / 2);
+            workingCanvas = rotCanvas;
+          }
+        }
+
+        if (enhanceContrast) {
+          enhanceContrastOnCanvas(workingCanvas);
+        }
+
+        const isDoubleSpread = splitSpread && width > height * 1.25;
+        if (isDoubleSpread) {
+          const halfW = Math.floor(width / 2);
+          const overlap = Math.min(24, Math.floor(width * 0.015));
+          // RTL Hebrew order: Right page FIRST, then Left page
+          const crops = [
+            { sx: Math.max(0, halfW - overlap), sw: width - Math.max(0, halfW - overlap), suffix: 'עמוד ימין' },
+            { sx: 0, sw: Math.min(width, halfW + overlap), suffix: 'עמוד שמאל' },
+          ];
+          const pages = crops.map((c) => {
+            const pCanvas = document.createElement('canvas');
+            pCanvas.width = c.sw;
+            pCanvas.height = height;
+            const pctx = pCanvas.getContext('2d');
+            pctx.fillStyle = '#ffffff';
+            pctx.fillRect(0, 0, c.sw, height);
+            pctx.drawImage(workingCanvas, c.sx, 0, c.sw, height, 0, 0, c.sw, height);
+            const dataUrl = pCanvas.toDataURL('image/jpeg', quality);
+            return {
+              dataUrl,
+              base64: dataUrl.split(',')[1],
+              mimeType: 'image/jpeg',
+              suffix: c.suffix,
+              deskewDeg,
+              wasSplit: true,
+            };
+          });
+          resolve({ pages, wasSplit: true, deskewDeg });
+          return;
+        }
+
+        const dataUrl = workingCanvas.toDataURL('image/jpeg', quality);
         resolve({
-          dataUrl,
-          base64: dataUrl.split(',')[1],
-          mimeType: 'image/jpeg',
+          pages: [
+            {
+              dataUrl,
+              base64: dataUrl.split(',')[1],
+              mimeType: 'image/jpeg',
+              suffix: '',
+              deskewDeg,
+              wasSplit: false,
+            },
+          ],
+          wasSplit: false,
+          deskewDeg,
         });
       };
       img.src = ev.target.result;
@@ -97,23 +251,30 @@ function extractLegacyDocText(arrayBuffer) {
   return matches.join('\n').trim();
 }
 
-export async function parseOcrFile(file) {
+export async function parseOcrFile(file, options = {}) {
   const kind = detectOcrFileType(file);
   if (kind === 'unknown') {
     throw new Error('פורמט קובץ לא נתמך. ניתן להעלות תמונה, PDF, Word (DOC/DOCX) או Excel (XLS/XLSX/CSV).');
   }
 
   if (kind === 'image') {
-    const compressed = await compressImageForOcr(file);
-    return {
+    const processed = await compressImageForOcr(file, {
+      autoDeskew: Boolean(options.autoDeskew),
+      splitSpread: Boolean(options.splitSpread),
+      enhanceContrast: Boolean(options.enhanceContrast),
+    });
+    const items = processed.pages.map((p) => ({
       kind: 'image',
-      fileName: file.name,
+      fileName: p.suffix ? `${file.name} (${p.suffix})` : file.name,
       fileSize: formatFileSize(file.size),
-      previewUrl: compressed.dataUrl,
-      base64: compressed.base64,
-      mimeType: compressed.mimeType,
+      previewUrl: p.dataUrl,
+      base64: p.base64,
+      mimeType: p.mimeType,
       extractedText: '',
-    };
+      deskewDeg: p.deskewDeg,
+      wasSplit: p.wasSplit,
+    }));
+    return items.length > 1 ? { multi: true, items, wasSplit: true, deskewDeg: processed.deskewDeg } : items[0];
   }
 
   if (kind === 'pdf') {

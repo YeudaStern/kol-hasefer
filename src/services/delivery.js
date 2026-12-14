@@ -107,14 +107,40 @@ export function exportToTxt() {
   showToast('קובץ TXT ירד למחשב!', 'success');
 }
 
-export function exportToWord() {
+export function exportToWord({ returnBlobOnly = false } = {}) {
   const { title, text } = getEditorDoc();
-  if (!text) return showToast('אין טקסט להורדה', 'error');
+  if (!text) {
+    if (!returnBlobOnly) showToast('אין טקסט להורדה', 'error');
+    return null;
+  }
+
+  const formatInlineTorahHtml = (rawLine) => {
+    let safe = escapeHtml(rawLine);
+    // Highlight quoted verses/sayings in bold dark navy
+    safe = safe.replace(/"([^"]{4,160})"/g, '<span class="quote">"$1"</span>');
+    // Highlight source references in parentheses e.g. (ברכות דף ב ע"א)
+    safe = safe.replace(
+      /\(([^()]{3,75}(?:דף|סימן|פרק|פסוק|ע"א|ע"ב|שו"ע|רמב"ם|רש"י|תוספות|בבא|ברכות|שבת|פסחים)[^()]{0,40})\)/g,
+      '<span class="source">($1)</span>',
+    );
+    return safe;
+  };
 
   const paragraphsHtml = text
     .split(/\n+/)
-    .map((line) => `<p>${escapeHtml(line)}</p>`)
-    .join('');
+    .map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return '';
+      if (trimmed.startsWith('##')) {
+        return `<h2>${escapeHtml(trimmed.replace(/^#+\s*/, ''))}</h2>`;
+      }
+      if (trimmed.startsWith('•') || trimmed.startsWith('- ')) {
+        return `<p class="bullet">${formatInlineTorahHtml(trimmed)}</p>`;
+      }
+      return `<p>${formatInlineTorahHtml(trimmed)}</p>`;
+    })
+    .filter(Boolean)
+    .join('\n');
 
   const docHtml = `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40' dir='rtl' lang='he'>
@@ -122,24 +148,32 @@ export function exportToWord() {
       <meta charset='utf-8'>
       <title>${escapeHtml(title)}</title>
       <style>
-        body { font-family: 'Frank Ruhl Libre', 'David', Arial, sans-serif; direction: rtl; text-align: right; line-height: 1.8; color: #0B132B; }
-        .bsd { font-size: 11pt; color: #C6922E; font-weight: bold; }
-        h1 { color: #0B132B; border-bottom: 2px solid #C6922E; padding-bottom: 6px; font-size: 20pt; }
-        p { font-size: 13pt; margin-bottom: 8pt; }
-        .footer { font-size: 9pt; color: #64748B; margin-top: 24pt; border-top: 1px solid #E2E8F0; padding-top: 6pt; }
+        @page { size: A4; margin: 2.2cm 2.2cm 2.2cm 2.2cm; }
+        body { font-family: 'Frank Ruhl Libre', 'FrankRuehl', 'David', serif; direction: rtl; text-align: justify; line-height: 1.85; color: #0B132B; }
+        .bsd { font-size: 11pt; color: #C6922E; font-weight: bold; text-align: right; margin-bottom: 4pt; }
+        h1 { color: #0B132B; border-bottom: 2.5pt solid #C6922E; padding-bottom: 8pt; margin-bottom: 14pt; font-size: 22pt; text-align: center; }
+        h2 { color: #0B132B; background: #FDF8EE; border-right: 4pt solid #C6922E; padding: 4pt 10pt; margin-top: 14pt; margin-bottom: 8pt; font-size: 15pt; text-align: right; }
+        p { font-size: 13.5pt; margin-bottom: 9pt; text-indent: 0; }
+        p.bullet { padding-right: 14pt; }
+        .quote { font-weight: bold; color: #0B132B; background-color: #FAF6EC; }
+        .source { font-size: 11.5pt; color: #7C5815; font-weight: bold; }
+        .footer { font-size: 9pt; color: #64748B; margin-top: 24pt; border-top: 1pt solid #E2E8F0; padding-top: 6pt; text-align: center; }
       </style>
     </head>
     <body>
       <div class="bsd">בס"ד • ${escapeHtml(store.parashaLabel || '')}</div>
       <h1>${escapeHtml(title)}</h1>
       ${paragraphsHtml}
-      <div class="footer">הופק ונערך באמצעות קול הספר AI</div>
+      <div class="footer">הופק ועומד בתבנית תורנית (פרנק-ריהל) באמצעות קול הספר AI</div>
     </body>
     </html>`;
 
   const blob = new Blob(['\ufeff', docHtml], { type: 'application/msword;charset=utf-8' });
-  downloadBlob(blob, `${sanitizeFileName(title)}.doc`);
-  showToast('קובץ Word (.doc) מיושר לימין ירד למחשב!', 'success');
+  const filename = `${sanitizeFileName(title)}.doc`;
+  if (returnBlobOnly) return { blob, filename };
+  downloadBlob(blob, filename);
+  showToast('קובץ Word מעומד בתבנית תורנית (פרנק-ריהל) ירד למחשב!', 'success');
+  return { blob, filename };
 }
 
 export function openPdfModal() {
