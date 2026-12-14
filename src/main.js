@@ -44,6 +44,7 @@ import {
   deleteLibraryItemWithConfirm,
   downloadLibraryItemPdf,
   downloadLibraryItemWord,
+  filterLibraryByAuthor,
   getLibraryItemById,
   handleLibraryFileImport,
   loadLibraryItems,
@@ -130,10 +131,14 @@ import {
   simulateIncomingKosherRecording,
 } from './modules/kosher-phone.js';
 import {
+  buyOneTimeMinutesFromSlider,
+  buyQuickLowBalancePack,
   closeCheckoutModal,
+  closeLowBalanceModal,
   completeMockCheckout,
   openCheckoutModal,
   switchPaymentTab,
+  updateOneTimeMinutesSlider,
 } from './modules/pricing.js';
 import {
   addAlonImageBlock,
@@ -202,7 +207,7 @@ import {
 
 function switchView(viewName) {
   store.activeView = viewName;
-  ['home', 'studio', 'alon-pro', 'kosher-phone', 'library', 'contact', 'pricing'].forEach((v) => {
+  ['home', 'studio', 'alon-pro', 'kosher-phone', 'library', 'contact', 'pricing', 'personal-area'].forEach((v) => {
     document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== viewName);
   });
 
@@ -948,6 +953,8 @@ function bindEvents() {
     if (moreBtn) return loadMoreComments(moreBtn.getAttribute('data-lib-load-more'));
     const repBtn = e.target.closest('[data-lib-report]');
     if (repBtn) return reportLibraryItem(repBtn.getAttribute('data-lib-report'));
+    const authorBtn = e.target.closest('[data-lib-author]');
+    if (authorBtn) return filterLibraryByAuthor(authorBtn.getAttribute('data-lib-author'));
     const openBtn = e.target.closest('[data-lib-open-editor]');
     if (openBtn) {
       const item = getLibraryItemById(openBtn.getAttribute('data-lib-open-editor'));
@@ -1023,6 +1030,37 @@ function bindEvents() {
 
   document.getElementById('btn-lang-toggle')?.addEventListener('click', toggleSiteLanguage);
   bindPreGenModalEvents();
+
+  document.getElementById('btn-clear-author-filter')?.addEventListener('click', () => filterLibraryByAuthor(''));
+  document.addEventListener('app:navigate-view', (e) => {
+    if (e.detail?.view) switchView(e.detail.view);
+  });
+
+  // One-Time Minutes Slider (Pricing page + Low-Balance modal)
+  document.getElementById('pricing-minutes-slider')?.addEventListener('input', () => {
+    updateOneTimeMinutesSlider('pricing-minutes-slider', 'pricing-slider-mins', 'pricing-slider-price');
+  });
+  document.getElementById('btn-buy-pricing-slider')?.addEventListener('click', () => {
+    buyOneTimeMinutesFromSlider('pricing-minutes-slider');
+  });
+  document.getElementById('lb-minutes-slider')?.addEventListener('input', () => {
+    updateOneTimeMinutesSlider('lb-minutes-slider', 'lb-slider-mins', 'lb-slider-price');
+  });
+  document.getElementById('btn-buy-lb-slider')?.addEventListener('click', () => {
+    buyOneTimeMinutesFromSlider('lb-minutes-slider', { closeLowBalance: true });
+  });
+  document.getElementById('btn-close-low-balance')?.addEventListener('click', closeLowBalanceModal);
+  document.querySelectorAll('[data-lb-quick]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [m, p, price, label] = btn.getAttribute('data-lb-quick').split('|');
+      buyQuickLowBalancePack(Number(m), Number(p), Number(price), label);
+    });
+  });
+
+  // Free Custom Dedication Type Toggle
+  document.getElementById('pa-dedication-type')?.addEventListener('change', (e) => {
+    document.getElementById('pa-dedication-custom-wrap')?.classList.toggle('hidden', e.target.value !== '__custom__');
+  });
 
   // Contact Us (Admin dashboard is now standalone at /dashbord)
   document.getElementById('contact-us-form')?.addEventListener('submit', submitContactInquiry);

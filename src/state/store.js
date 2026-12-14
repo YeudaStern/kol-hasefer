@@ -72,6 +72,7 @@ const defaultState = {
   totalGenerations: 0,
   estimatedSavedIls: 0,
   claimedHolidayGift: '',
+  purchaseHistory: [], // { id, name, minutes, pages, alonIssues, price, purchasedAt }
   alonConfig: { ...defaultAlonConfig },
 
   // Transient runtime state (not persisted)
@@ -137,6 +138,7 @@ export function loadState() {
       'totalGenerations',
       'estimatedSavedIls',
       'claimedHolidayGift',
+      'purchaseHistory',
     ];
     for (const k of persistKeys) {
       if (parsed[k] !== undefined) {
@@ -205,6 +207,7 @@ export function persistState() {
       totalGenerations: Number(store.totalGenerations) || 0,
       estimatedSavedIls: Number(store.estimatedSavedIls) || 0,
       claimedHolidayGift: store.claimedHolidayGift || '',
+      purchaseHistory: Array.isArray(store.purchaseHistory) ? store.purchaseHistory.slice(0, 60) : [],
       alonConfig: store.alonConfig?.ownerContact?.trim()
         ? {
             ...store.alonConfig,

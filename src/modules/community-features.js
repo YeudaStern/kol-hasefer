@@ -29,7 +29,10 @@ export function renderDedicationMarquee() {
 
   const ded = store.dailyDedication;
   if (!ded || !ded.text?.trim()) {
-    bar.classList.add('hidden');
+    // Default tasteful fictional running dedication until someone dedicates/donates
+    textEl.textContent =
+      '🕯️ הלימוד והגינרוטים היום מוקדשים לזכות ולברכת כלל ישראל, להצלחת לומדי התורה ולרפואת כל חולי עמו ישראל ✨   •   💍 ניתן להקדיש את היום לעילוי נשמת, לזיווג הגון או לכל נושא חופשי דרך האזור האישי! 🕯️';
+    bar.classList.remove('hidden');
     return;
   }
 
@@ -41,14 +44,16 @@ export function renderDedicationMarquee() {
 
 export function saveDailyDedication(ev) {
   ev?.preventDefault();
-  const type = document.getElementById('pa-dedication-type')?.value || 'לעילוי נשמת';
+  const presetType = document.getElementById('pa-dedication-type')?.value || 'לעילוי נשמת';
+  const customType = document.getElementById('pa-dedication-custom-type')?.value?.trim() || '';
+  const type = presetType === '__custom__' && customType ? customType : presetType;
   const text = document.getElementById('pa-dedication-text')?.value?.trim() || '';
 
   if (!text) {
     store.dailyDedication = null;
     persistState();
     renderDedicationMarquee();
-    showToast('ההקדשה הוסרה מהשורה העליונה.', 'info');
+    showToast('חזרת להקדשת ברירת המחדל בראש האתר.', 'info');
     return;
   }
 

@@ -92,7 +92,11 @@
         </section>
 
         <!-- KPIs -->
-        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+        <section class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div class="bg-midnight-800 border border-gold/40 rounded-2xl p-4">
+            <div class="text-[11px] text-gold-light font-semibold">משתמשים פעילים</div>
+            <div id="kpi-users" class="text-3xl font-extrabold text-white mt-1">0</div>
+          </div>
           <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4">
             <div class="text-[11px] text-slate-400 font-semibold">גינרוטים היום</div>
             <div id="kpi-gens-today" class="text-3xl font-extrabold text-white mt-1">0</div>
@@ -151,7 +155,13 @@
         <!-- Bottom Grid: AI Feedback + Sponsored Donation Pools -->
         <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
-            <h3 class="font-torah text-xl font-bold text-gold-light">משובי שיפור ל-AI ממשתמשים</h3>
+            <div class="flex items-center justify-between gap-2">
+              <h3 class="font-torah text-xl font-bold text-gold-light">כללי למידה של ה-AI (מוזרקים אוטומטית לכל גינרוט!)</h3>
+            </div>
+            <form id="add-ai-rule-form" class="flex items-center gap-2">
+              <input id="new-ai-rule-input" type="text" placeholder="הוסף כלל חדש שה-AI יישם תמיד..." class="flex-1 px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-xs text-white focus:border-gold focus:outline-none" />
+              <button type="submit" class="px-3.5 py-2 rounded-xl bg-gold hover:bg-amber-500 text-midnight text-xs font-extrabold shrink-0">הוסף כלל</button>
+            </form>
             <div id="ai-feedback-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
           </div>
 
@@ -193,6 +203,7 @@
 
         const m = data.metrics || {};
         const s = data.services || {};
+        document.getElementById('kpi-users').textContent = m.usersCount ?? 0;
         document.getElementById('kpi-gens-today').textContent = m.todayGenerations ?? 0;
         document.getElementById('kpi-gens-total').textContent = m.totalGenerations ?? 0;
         document.getElementById('kpi-lib').textContent = m.libraryCount ?? 0;
@@ -227,8 +238,21 @@
 
         const fbList = Array.isArray(data.aiFeedback) ? data.aiFeedback : [];
         document.getElementById('ai-feedback-list').innerHTML = fbList.length
-          ? fbList.map((f) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800"><div class="text-gold-light font-bold">${esc(f.user_name)}</div><div class="text-slate-300 mt-0.5">${esc(f.note)}</div></div>`).join('')
-          : '<div class="text-slate-500">אין משובי AI עדיין.</div>';
+          ? fbList
+              .map(
+                (f) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 space-y-2">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-gold-light font-bold">${esc(f.user_name || 'משתמש')}</span>
+                    <button type="button" data-del-rule="${esc(f.id)}" class="text-[11px] text-red-400 hover:underline font-bold">מחק כלל</button>
+                  </div>
+                  <form data-edit-rule="${esc(f.id)}" class="flex items-center gap-1.5">
+                    <input type="text" name="note" value="${esc(f.note)}" class="flex-1 px-2.5 py-1.5 rounded-lg bg-midnight-800 border border-slate-700 text-xs text-slate-200 focus:border-gold focus:outline-none" />
+                    <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/80 hover:bg-emerald-600 text-white text-[11px] font-bold shrink-0">עדכן</button>
+                  </form>
+                </div>`,
+              )
+              .join('')
+          : '<div class="text-slate-500">אין כללי למידה עדיין. כל משוב של משתמש יופיע כאן וישפר את המודל אוטומטית!</div>';
 
         const pools = Array.isArray(data.sponsoredPools) ? data.sponsoredPools : [];
         document.getElementById('pools-list').innerHTML = pools.length
@@ -314,6 +338,57 @@
           fetchOverview();
         } else {
           toast(data.error || 'שגיאה בשליחת תגובה');
+        }
+      });
+
+      document.getElementById('add-ai-rule-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const inp = document.getElementById('new-ai-rule-input');
+        const note = inp.value.trim();
+        if (!note) return;
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'add_ai_rule', note }),
+        });
+        if (res.ok) {
+          inp.value = '';
+          toast('הכלל נוסף ויוזרק אוטומטית לכל גינרוט AI!');
+          fetchOverview();
+        }
+      });
+
+      document.getElementById('ai-feedback-list').addEventListener('submit', async (e) => {
+        const form = e.target.closest('[data-edit-rule]');
+        if (!form) return;
+        e.preventDefault();
+        const id = form.getAttribute('data-edit-rule');
+        const note = form.querySelector('[name="note"]').value.trim();
+        if (!note) return;
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'update_ai_rule', id, note }),
+        });
+        if (res.ok) {
+          toast('הכלל עודכן בהצלחה!');
+          fetchOverview();
+        }
+      });
+
+      document.getElementById('ai-feedback-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-del-rule]');
+        if (!btn) return;
+        if (!confirm('למחוק כלל למידה זה מה-AI?')) return;
+        const id = btn.getAttribute('data-del-rule');
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'delete_ai_rule', id }),
+        });
+        if (res.ok) {
+          toast('הכלל נמחק.');
+          fetchOverview();
         }
       });
 

@@ -51,6 +51,13 @@ const AI_MODES = {
     instruction:
       'כתוב דרשה מרתקת, מחזקת ומעוררת לב בנושא המבוקש (לשבת, אירוע, או שיעור בבית המדרש) עם פסוק פתיחה, שאלה מסקרנת, משל או סיפור צדיקים, ביאור עמוק ומסר מעשי לחיים. ללא מקפים ארוכים.',
   },
+  custom_topic: {
+    taskType: 'sefer',
+    allowEmpty: true,
+    label: 'יוצר מאמר תורני מותאם אישית לנושא שבחרת...',
+    instruction:
+      'כתוב מאמר תורני מסודר, מעמיק וברור בנושא החופשי שהגדיר המשתמש, עם כותרות משנה (##), מראי מקומות מדויקים בסוגריים ומסקנה בהירה. ללא מקפים ארוכים.',
+  },
   sefer: {
     taskType: 'sefer',
     label: 'מעבד לספר תורני מלוטש בלשון הקודש...',
@@ -290,10 +297,12 @@ export async function runAiTextTransform(mode, preGenOptions = null) {
   // Open smart Pre-Generation confirmation modal (Masechet verification + Style + 2,000+ Rabbis + Length + Cost)
   if (!preGenOptions) {
     const docTitle = document.getElementById('editor-doc-title')?.value?.trim() || '';
-    const detectedTopic = detectMasechetOrTopic(docTitle, currentText);
+    const typedTopic = document.getElementById('shabbat-topic-input')?.value?.trim() || '';
+    const detectedTopic = typedTopic || detectMasechetOrTopic(docTitle, currentText);
     openPreGenerationModal({
       actionLabel: cfg.label.replace(/\.\.\.$/, ''),
       detectedTopic,
+      mode,
       simpleMode: false,
       baseMultiplier: 1,
       onConfirm: (opts) => runAiTextTransform(mode, opts),
@@ -336,7 +345,7 @@ export async function runAiTextTransform(mode, preGenOptions = null) {
         : `\n\nאין טקסט קיים בעורך. צור תוכן מקורי, עמוק ומדויק בנושא ${customTopic || parasha}.`;
 
       userText = `${cfg.instruction}${topicLine}${sourceBlock}`;
-    } else if (['chiddushim', 'chabura', 'sugya_summary', 'psak_halacha', 'drasha', 'source_sheet'].includes(mode)) {
+    } else if (['chiddushim', 'chabura', 'sugya_summary', 'psak_halacha', 'drasha', 'source_sheet', 'custom_topic'].includes(mode)) {
       const topicLine = customTopic ? `\nנושא מרכזי שביקש המשתמש: "${customTopic}".` : '';
       const sourceBlock = currentText
         ? `\n\nהתבסס על הטקסט הבא בעורך:\n${currentText}`

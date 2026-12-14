@@ -106,14 +106,95 @@ function renderSelectedRabbiChip() {
   });
 }
 
+const MODE_SUGGESTIONS = {
+  vort: {
+    title: 'הצעות לפרשת השבוע (לחץ לבחירה או כתוב חופשי):',
+    chips: (parasha) => [
+      `${parasha} — וורט קצר לשולחן שבת`,
+      `${parasha} — קושיה ותירוץ מרכזי בפרשה`,
+      `${parasha} — מסר מוסרי לחיים מהפרשה`,
+      `${parasha} — קשר להלכה למעשה`,
+    ],
+  },
+  sugya_summary: {
+    title: 'סוגיות נפוצות בש״ס (לחץ לבחירה או כתוב סוגיה משלך):',
+    chips: () => [
+      'בבא מציעא — ייאוש שלא מדעת',
+      'כתובות — מיגו להוציא ולטעון',
+      'בבא קמא — קים ליה בדרבה מיניה',
+      'ביצה — יש ברירה ואין ברירה',
+      'חולין — רוב וקרוב',
+      'שבת — מוקצה וטלטול לצורך גופו',
+      'בבא מציעא — תוקפו כהן',
+      'ספק דאורייתא לחומרא',
+    ],
+  },
+  chabura: {
+    title: 'נושאים נפוצים לחבורה ישיבתית:',
+    chips: () => [
+      'ייאוש שלא מדעת (בבא מציעא כא:)',
+      'גדר קניין סודר וחליפין',
+      'חיוב שומרים ופשיעה בבעלים',
+      'מצוות צריכות כוונה',
+      'שליחות בדבר עבירה',
+      'דינא דגרמי וגרמא בנזיקין',
+    ],
+  },
+  chiddushim: {
+    title: 'נושאים נפוצים לחידושי תורה:',
+    chips: () => [
+      'ייאוש שלא מדעת',
+      'גדר מלאכת בורר בשבת',
+      'מצוות עשה שהזמן גרמא',
+      'גדרי ברכת המצוות',
+      'עיקר וטפל בברכות',
+      'שליח עושה שליח',
+    ],
+  },
+  psak_halacha: {
+    title: 'נושאי הלכה נפוצים לפסיקה למעשה:',
+    chips: () => [
+      'הלכות בורר בסעודת שבת',
+      'מוקצה מחמת גופו וכלי שמלאכתו לאיסור',
+      'בשר בחלב והמתנה בין בשר לחלב',
+      'ברכות הנהנין ועיקר וטפל',
+      'נטילת ידיים לסעודה',
+      'דיני קדימה בברכות',
+      'הלכות ריבית בהלוואות',
+    ],
+  },
+  drasha: {
+    title: 'נושאים מבוקשים לדרשה וחיזוק:',
+    chips: () => [
+      'שמחה בעבודת ה׳',
+      'הכרת הטוב ובין אדם לחברו',
+      'כוחה של מילה טובה ושמירת הלשון',
+      'אמונה וביטחון בזמנים מאתגרים',
+      'שלום בית וחינוך ילדים',
+      'כיבוד הורים',
+    ],
+  },
+  custom_topic: {
+    title: 'בחר הצעה מהירה או כתוב כל נושא שתרצה למעלה:',
+    chips: (parasha) => [
+      parasha,
+      'סיכום סוגיה בגמרא',
+      'הלכה למעשה בשבת',
+      'שיחת מוסר וחיזוק',
+      'דף מקורות לחברותא',
+    ],
+  },
+};
+
 export function openPreGenerationModal({
   actionLabel = 'עריכה אוטומטית',
   detectedTopic = '',
+  mode = 'custom_topic',
   simpleMode = false,
   baseMultiplier = 1,
   onConfirm,
 }) {
-  if (!ensureCanGenerate(actionLabel, () => openPreGenerationModal({ actionLabel, detectedTopic, simpleMode, baseMultiplier, onConfirm }))) {
+  if (!ensureCanGenerate(actionLabel, () => openPreGenerationModal({ actionLabel, detectedTopic, mode, simpleMode, baseMultiplier, onConfirm }))) {
     return;
   }
 
@@ -132,11 +213,33 @@ export function openPreGenerationModal({
   const styleBlock = document.getElementById('pregen-style-section');
   const styleSelect = document.getElementById('pregen-style-select');
   const rabbiSearch = document.getElementById('pregen-rabbi-search');
+  const suggWrap = document.getElementById('pregen-topic-suggestions-wrap');
+  const suggTitle = document.getElementById('pregen-topic-suggestions-title');
+  const suggChips = document.getElementById('pregen-topic-suggestions-chips');
 
   if (titleEl) titleEl.textContent = actionLabel;
   if (topicInput) topicInput.value = detectedTopic || '';
   if (rabbiSearch) rabbiSearch.value = '';
   styleBlock?.classList.toggle('hidden', Boolean(simpleMode));
+
+  // Populate contextual suggestions for the selected mode
+  if (suggWrap && suggChips) {
+    const cfg = !simpleMode ? (MODE_SUGGESTIONS[mode] || MODE_SUGGESTIONS.custom_topic) : null;
+    if (cfg) {
+      suggWrap.classList.remove('hidden');
+      if (suggTitle) suggTitle.textContent = cfg.title;
+      const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+      suggChips.innerHTML = cfg
+        .chips(parasha)
+        .map(
+          (chip) =>
+            `<button type="button" data-pick-topic="${chip.replace(/"/g, '&quot;')}" class="px-2.5 py-1 rounded-lg bg-white hover:bg-midnight hover:text-gold-light border border-gold-border text-[11px] font-bold text-midnight transition">${chip}</button>`,
+        )
+        .join('');
+    } else {
+      suggWrap.classList.add('hidden');
+    }
+  }
 
   if (styleSelect && styleSelect.options.length === 0) {
     styleSelect.innerHTML = TORAH_GENERATION_STYLES.map(
@@ -169,6 +272,16 @@ export function closePreGenerationModal() {
 export function bindPreGenModalEvents() {
   document.getElementById('btn-close-pregen')?.addEventListener('click', closePreGenerationModal);
   document.getElementById('btn-cancel-pregen')?.addEventListener('click', closePreGenerationModal);
+
+  document.getElementById('pregen-topic-suggestions-chips')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pick-topic]');
+    if (!btn) return;
+    const inp = document.getElementById('pregen-topic-input');
+    if (inp) {
+      inp.value = btn.getAttribute('data-pick-topic') || '';
+      inp.focus();
+    }
+  });
 
   document.getElementById('pregen-style-select')?.addEventListener('change', (e) => {
     activeState.selectedStyle = e.target.value;

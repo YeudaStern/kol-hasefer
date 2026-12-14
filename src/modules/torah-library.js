@@ -22,6 +22,7 @@ const MAX_VOICE_SEC = 45;
 let libraryItems = [];
 let activeCategory = 'הכל';
 let activeScope = 'public'; // 'public' | 'private' | 'mine'
+let activeAuthorFilter = '';
 let voiceRecorder = null;
 let voiceChunks = [];
 let voiceTimer = null;
@@ -110,10 +111,24 @@ export function setLibraryCategory(cat) {
   renderLibraryGrid();
 }
 
+export function filterLibraryByAuthor(authorName) {
+  activeAuthorFilter = String(authorName || '').trim();
+  activeScope = 'public';
+  activeCategory = 'הכל';
+  renderLibraryGrid();
+}
+
 export function renderLibraryGrid() {
   const grid = document.getElementById('library-items-grid');
   const countEl = document.getElementById('library-results-count');
+  const authorBar = document.getElementById('library-author-filter-bar');
+  const authorLabel = document.getElementById('library-author-filter-name');
   if (!grid) return;
+
+  if (authorBar && authorLabel) {
+    authorBar.classList.toggle('hidden', !activeAuthorFilter);
+    authorLabel.textContent = activeAuthorFilter;
+  }
 
   const q = (document.getElementById('library-search-input')?.value || '').trim().toLowerCase();
   const myId = getActiveOwnerId();
@@ -121,12 +136,14 @@ export function renderLibraryGrid() {
   const filtered = libraryItems.filter((item) => {
     const isMine = item.ownerId === myId || item.ownerId === store.clientId;
     if (item.visibility === 'private' && !isMine) return false;
+    if (activeAuthorFilter && item.authorName !== activeAuthorFilter) return false;
     if (activeScope === 'private' && (!isMine || item.visibility !== 'private')) return false;
     if (activeScope === 'mine' && !isMine) return false;
     if (activeScope === 'public' && item.visibility === 'private') return false;
     if (activeScope === 'public' && activeCategory !== 'הכל' && item.category !== activeCategory) return false;
     if (!q) return true;
-    const codeStr = `ks-${item.shortCode || 1001} #${item.shortCode || 1001} ${item.shortCode || 1001}`;
+    const num = item.shortCode || 1001;
+    const codeStr = `קס-${num} קס${num} ks-${num} #${num} ${num}`;
     const hay = `${item.title} ${item.topic} ${item.summary} ${item.authorName} ${item.category} ${codeStr}`.toLowerCase();
     return hay.includes(q);
   });
@@ -172,7 +189,7 @@ export function renderLibraryGrid() {
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gold-soft text-gold-amber border border-gold-border">${escapeHtml(item.category)}</span>
-              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-extrabold bg-midnight text-gold-light border border-gold/50" title="סימן מזהה לחיפוש באתר ולתגובה בטלפון">מזהה: KS-${item.shortCode || 1001}</span>`}
+              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-midnight text-gold-light border border-gold/50" title="סימן מזהה עברי לחיפוש באתר ולתגובה בטלפון">מזהה: קס-${item.shortCode || 1001}</span>`}
             </div>
             <div class="flex items-center gap-1.5">
               <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-midnight text-gold-light">
@@ -185,7 +202,7 @@ export function renderLibraryGrid() {
           <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(item.summary)}</p>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
-            <span>מאת: <strong class="text-midnight">${escapeHtml(item.authorName)}</strong></span>
+            <span>מאת: <button type="button" data-lib-author="${escapeHtml(item.authorName)}" class="font-extrabold text-midnight hover:text-gold-amber underline decoration-gold/60 transition" title="לחץ לצפייה בכל המסמכים של מחבר זה">${escapeHtml(item.authorName)}</button></span>
             ${item.topic ? `<span class="text-gold-amber font-semibold"># ${escapeHtml(item.topic)}</span>` : ''}
           </div>
         </div>

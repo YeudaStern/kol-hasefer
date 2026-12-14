@@ -13,6 +13,7 @@ import { formatFileSize } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { showProgress, showToast } from '../ui/toast.js';
 import { addToHistory } from './history-drawer.js';
+import { openLowBalanceModal } from './pricing.js';
 import { openPreGenerationModal } from './pre-gen-modal.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
 import { setEditorContent } from './torah-editor.js';
@@ -186,7 +187,7 @@ export async function runRealAudioTranscription(confirmed = false) {
     return;
   }
   if (store.minutes < 1) {
-    showToast('יתרת הדקות הסתיימה. ניתן להוסיף דקות במחירון.', 'error');
+    openLowBalanceModal(() => runRealAudioTranscription(true));
     return;
   }
 

@@ -7,6 +7,38 @@ import {
 import { getModelChainForTask } from './_lib/model-router.js';
 import { logUsageEvent } from './_lib/storage-adapter.js';
 
+let cachedGlobalRules = [];
+let cachedGlobalRulesAt = 0;
+
+async function getActiveGlobalAiRules() {
+  const now = Date.now();
+  if (now - cachedGlobalRulesAt < 45_000 && cachedGlobalRules.length > 0) {
+    return cachedGlobalRules;
+  }
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (url && key) {
+    try {
+      const r = await fetch(`${url.replace(/\/$/, '')}/rest/v1/ai_feedback?select=note&order=created_at.desc&limit=15`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(2500),
+      });
+      if (r.ok) {
+        const rows = await r.json();
+        if (Array.isArray(rows)) {
+          cachedGlobalRules = rows.map((x) => String(x.note || '').trim()).filter(Boolean);
+          cachedGlobalRulesAt = now;
+          return cachedGlobalRules;
+        }
+      }
+    } catch {
+      // Fallback to warm memory
+    }
+  }
+  const mem = Array.isArray(globalThis.__KH_AI_FEEDBACK) ? globalThis.__KH_AI_FEEDBACK : [];
+  return mem.slice(0, 12).map((x) => String(x.note || '').trim()).filter(Boolean);
+}
+
 export default async function handler(req, res) {
   if (!applyCors(req, res)) {
     return res.status(403).json({ error: 'Origin not allowed' });
@@ -48,6 +80,17 @@ export default async function handler(req, res) {
   const validation = validateGeminiPayload(geminiBody);
   if (!validation.valid) {
     return res.status(400).json({ error: validation.error });
+  }
+
+  // Auto-inject active global learned AI rules into systemInstruction so every generation self-improves
+  const globalRules = await getActiveGlobalAiRules();
+  if (globalRules.length > 0) {
+    const ruleText = `\n\nהנחיות איכות שלמד המודל ממשוב המשתמשים (חובה להקפיד):\n- ${globalRules.join('\n- ')}`;
+    if (geminiBody.systemInstruction?.parts?.[0]?.text) {
+      geminiBody.systemInstruction.parts[0].text += ruleText;
+    } else {
+      geminiBody.systemInstruction = { parts: [{ text: ruleText.trim() }] };
+    }
   }
 
   const models = getModelChainForTask(taskType, qualityMode);

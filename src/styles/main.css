@@ -175,3 +175,95 @@ body.a11y-large-text {
 .kh-marquee-track:hover {
   animation-play-state: paused;
 }
+
+/* ==================== ROYAL VIBRANT POLISH & HOME ANIMATIONS ==================== */
+@keyframes kh-fade-up {
+  0% { opacity: 0; transform: translateY(18px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+@keyframes kh-float-gentle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes kh-gold-shimmer {
+  0% { background-position: 200% center; }
+  100% { background-position: -200% center; }
+}
+
+.kh-fade-up {
+  animation: kh-fade-up 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.kh-delay-1 { animation-delay: 0.1s; }
+.kh-delay-2 { animation-delay: 0.2s; }
+.kh-delay-3 { animation-delay: 0.3s; }
+.kh-float {
+  animation: kh-float-gentle 4.2s ease-in-out infinite;
+}
+.kh-card-lift {
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, border-color 0.24s ease;
+}
+.kh-card-lift:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 18px 34px -14px rgba(11, 19, 43, 0.18), 0 6px 14px -4px rgba(198, 146, 46, 0.16);
+}
+.kh-shimmer-btn {
+  background-size: 200% auto;
+  animation: kh-gold-shimmer 5s linear infinite;
+}
+
+/* ==================== CRISP HOVER TOOLTIPS ([data-tip]) ==================== */
+[data-tip] {
+  position: relative;
+}
+[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #0B132B;
+  color: #F6D587;
+  border: 1px solid rgba(212, 160, 52, 0.65);
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 90;
+  pointer-events: none;
+  box-shadow: 0 10px 24px -6px rgba(7, 13, 31, 0.45);
+}
+
+/* ==================== CUSTOM OPENING & CLOSING BOOK LOGO LOADER ==================== */
+@keyframes kh-book-left {
+  0%, 100% { transform: scaleX(1) skewY(0deg); }
+  50% { transform: scaleX(0.35) skewY(-8deg); }
+}
+@keyframes kh-book-right {
+  0%, 100% { transform: scaleX(1) skewY(0deg); }
+  50% { transform: scaleX(0.35) skewY(8deg); }
+}
+@keyframes kh-wave-pulse {
+  0%, 100% { opacity: 0.35; transform: scaleY(0.7); }
+  50% { opacity: 1; transform: scaleY(1.18); }
+}
+.kh-book-loader {
+  width: 56px;
+  height: 56px;
+  display: inline-block;
+}
+.kh-book-loader .kh-page-left {
+  transform-origin: 32px 38px;
+  animation: kh-book-left 1.35s ease-in-out infinite;
+}
+.kh-book-loader .kh-page-right {
+  transform-origin: 32px 38px;
+  animation: kh-book-right 1.35s ease-in-out infinite;
+}
+.kh-book-loader .kh-wave {
+  transform-origin: center bottom;
+  animation: kh-wave-pulse 1.35s ease-in-out infinite;
+}

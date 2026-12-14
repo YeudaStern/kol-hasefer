@@ -124,9 +124,18 @@ export default async function handler(req, res) {
     const todayGens = usageLogs.filter((l) => String(l.created_at || '').startsWith(todayPrefix)).length;
     const errorCount = usageLogs.filter((l) => l.status && l.status !== 'ok').length;
     const taskBreakdown = {};
+    const uniqueUsers = new Set();
     for (const l of usageLogs) {
       const k = l.task_type || 'other';
       taskBreakdown[k] = (taskBreakdown[k] || 0) + 1;
+      if (l.client_id && l.client_id !== 'anonymous') uniqueUsers.add(l.client_id);
+    }
+    for (const inq of inquiries) {
+      if (inq.user_email) uniqueUsers.add(inq.user_email.toLowerCase());
+      else if (inq.user_id) uniqueUsers.add(inq.user_id);
+    }
+    for (const item of globalThis.__KH_LIBRARY_ITEMS || []) {
+      if (item.ownerId && item.ownerId !== 'system_seed') uniqueUsers.add(item.ownerId);
     }
 
     return res.status(200).json({
@@ -142,6 +151,7 @@ export default async function handler(req, res) {
         inboundEmail: Boolean(process.env.INBOUND_EMAIL_SECRET),
       },
       metrics: {
+        usersCount: Math.max(uniqueUsers.size, inquiries.length > 0 ? 1 : 0),
         totalGenerations: usageLogs.length,
         todayGenerations: todayGens,
         errorCount,
@@ -259,6 +269,60 @@ export default async function handler(req, res) {
           method: 'PATCH',
           headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'closed' }),
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    // AI Learned Rules Full Admin CRUD (Add / Edit / Delete)
+    if (action === 'add_ai_rule') {
+      const note = String(body.note || '').trim().slice(0, 500);
+      if (!note) return res.status(400).json({ ok: false, error: 'הזן כלל ללימוד המודל' });
+      const entry = {
+        id: `fb_${Date.now().toString(36)}`,
+        user_name: 'מנהל המערכת',
+        task_type: 'global_rule',
+        note,
+        created_at: new Date().toISOString(),
+      };
+      globalThis.__KH_AI_FEEDBACK = [entry, ...(globalThis.__KH_AI_FEEDBACK || [])];
+      if (sb) {
+        await fetch(`${sb.url}/rest/v1/ai_feedback`, {
+          method: 'POST',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify(entry),
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return res.status(200).json({ ok: true, entry });
+    }
+
+    if (action === 'update_ai_rule') {
+      const id = String(body.id || '').trim();
+      const note = String(body.note || '').trim().slice(0, 500);
+      if (!id || !note) return res.status(400).json({ ok: false, error: 'חסר מזהה או טקסט לכלל' });
+      const target = (globalThis.__KH_AI_FEEDBACK || []).find((f) => f.id === id);
+      if (target) target.note = note;
+      if (sb) {
+        await fetch(`${sb.url}/rest/v1/ai_feedback?id=eq.${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ note }),
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (action === 'delete_ai_rule') {
+      const id = String(body.id || '').trim();
+      if (!id) return res.status(400).json({ ok: false, error: 'חסר מזהה' });
+      globalThis.__KH_AI_FEEDBACK = (globalThis.__KH_AI_FEEDBACK || []).filter((f) => f.id !== id);
+      if (sb) {
+        await fetch(`${sb.url}/rest/v1/ai_feedback?id=eq.${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
           signal: AbortSignal.timeout(3000),
         }).catch(() => {});
       }

@@ -23,6 +23,20 @@ export function getActiveOwnerId() {
   return store.clientId;
 }
 
+export function getUserTierInfo() {
+  const paid = Number(store.totalPaidIls) || 0;
+  if (paid >= 180 || store.pages >= 9000) {
+    return { label: '🏛️ מוסד VIP', cls: 'bg-amber-400/25 text-amber-200 border-amber-300/50' };
+  }
+  if (paid >= 70 || store.minutes >= 400) {
+    return { label: '👑 מגיד שיעור', cls: 'bg-gold/25 text-gold-light border-gold/50' };
+  }
+  if (store.paymentMethodConnected) {
+    return { label: '⭐ אברך פעיל', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
+  }
+  return { label: '🌱 לומד', cls: 'bg-slate-600/40 text-slate-200 border-slate-500/40' };
+}
+
 export function renderAuthNavbarUI() {
   const loginBtn = document.getElementById('btn-open-auth-gate');
   const userPill = document.getElementById('auth-user-pill');
@@ -35,10 +49,9 @@ export function renderAuthNavbarUI() {
     userPill?.classList.add('flex');
     if (userNameEl) userNameEl.textContent = store.authUser.name;
     if (billingBadge) {
-      billingBadge.textContent = isBillingActive() ? 'תשלום פעיל' : 'ללא תשלום';
-      billingBadge.className = isBillingActive()
-        ? 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30'
-        : 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 border border-amber-400/30';
+      const tier = getUserTierInfo();
+      billingBadge.textContent = tier.label;
+      billingBadge.className = `text-[10px] font-extrabold px-2 py-0.5 rounded border cursor-pointer transition ${tier.cls}`;
     }
     refreshPersonalInboxBadge();
   } else {
@@ -219,9 +232,34 @@ export function renderPersonalAreaStats() {
   setTxt(
     'pa-billing-card-label',
     store.paymentMethodConnected
-      ? `פעיל • כרטיס דמו ****${store.authUser?.cardLast4 || '4242'}`
+      ? `${getUserTierInfo().label} • כרטיס דמו ****${store.authUser?.cardLast4 || '4242'}`
       : 'לא מוגדר אמצעי תשלום',
   );
+
+  // Render Purchase History Table (count, exact item, price, exact date & time)
+  const history = Array.isArray(store.purchaseHistory) ? store.purchaseHistory : [];
+  setTxt('pa-purchases-count', String(history.length));
+  const histBody = document.getElementById('pa-purchases-tbody');
+  if (histBody) {
+    if (history.length === 0) {
+      histBody.innerHTML =
+        '<tr><td colspan="4" class="p-4 text-center text-xs text-slate-400">עדיין לא בוצעו רכישות. כל רכישת חבילה או דקות תופיע כאן עם תאריך ושעה מדויקים.</td></tr>';
+    } else {
+      histBody.innerHTML = history
+        .map((p) => {
+          const dt = p.purchasedAt ? new Date(p.purchasedAt) : new Date();
+          const dateStr = dt.toLocaleDateString('he-IL');
+          const timeStr = dt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+          return `<tr class="border-b border-slate-100 text-xs">
+            <td class="p-2.5 font-mono text-[11px] text-slate-500" dir="ltr">${p.id || ''}</td>
+            <td class="p-2.5 font-bold text-midnight">${(p.name || '').replace(/</g, '&lt;')}</td>
+            <td class="p-2.5 font-extrabold text-emerald-700">₪${Number(p.price || 0).toLocaleString('he-IL')}</td>
+            <td class="p-2.5 text-slate-600" dir="ltr">${dateStr} • ${timeStr}</td>
+          </tr>`;
+        })
+        .join('');
+    }
+  }
 }
 
 export function savePersonalProfileEdit(ev) {
@@ -271,21 +309,25 @@ export async function loadPhoneGeneratedDocs() {
   }
 }
 
-export async function openPersonalInboxModal(initialTab = 'profile') {
+export async function openPersonalInboxModal(initialTab = 'profile', onNavigateView = null) {
   if (!isUserLoggedIn()) {
-    openAuthGateModal({ reason: 'התחבר כדי להיכנס לאזור האישי שלך (פרופיל, תשלום, חיסכון, הקדשה ותיבת הודעות).' });
+    openAuthGateModal({
+      reason: 'התחבר כדי להיכנס לאזור האישי שלך (פרופיל, היסטוריית רכישות, חיסכון, הקדשה ותיבת הודעות).',
+      onReady: () => openPersonalInboxModal(initialTab, onNavigateView),
+    });
     return;
   }
-  const modal = document.getElementById('personal-inbox-modal');
   const list = document.getElementById('personal-inbox-list');
   const titleEl = document.getElementById('personal-inbox-user-label');
   if (titleEl) titleEl.textContent = `${store.authUser.name} (${store.authUser.email || store.authUser.phone})`;
 
   renderPersonalAreaStats();
   switchPersonalAreaTab(initialTab);
-
-  modal?.classList.remove('hidden');
-  modal?.classList.add('flex');
+  if (typeof onNavigateView === 'function') {
+    onNavigateView('personal-area');
+  } else {
+    document.dispatchEvent(new CustomEvent('app:navigate-view', { detail: { view: 'personal-area' } }));
+  }
 
   if (list) list.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">טוען הודעות...</div>';
 
@@ -340,7 +382,5 @@ export async function openPersonalInboxModal(initialTab = 'profile') {
 }
 
 export function closePersonalInboxModal() {
-  const modal = document.getElementById('personal-inbox-modal');
-  modal?.classList.add('hidden');
-  modal?.classList.remove('flex');
+  // Personal Area is now a dedicated page view (#view-personal-area)
 }
