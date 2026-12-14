@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>קול הספר AI — דשבורד מנהל אישי</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              midnight: { DEFAULT: "#070D1F", 800: "#0B132B", 700: "#1C2541" },
+              gold: { DEFAULT: "#C6922E", light: "#F6D587", soft: "#FDF8EE" },
+            },
+            fontFamily: {
+              sans: ["Heebo", "sans-serif"],
+              torah: ['"Frank Ruhl Libre"', "serif"],
+            },
+          },
+        },
+      };
+    </script>
+  </head>
+  <body class="min-h-screen bg-midnight text-slate-100 font-sans antialiased">
+    <!-- ==================== LOGIN SCREEN ==================== -->
+    <main id="login-screen" class="min-h-screen flex items-center justify-center p-4">
+      <div class="w-full max-w-md bg-midnight-800 border border-gold/40 rounded-3xl p-8 shadow-2xl space-y-6">
+        <div class="text-center space-y-3">
+          <img src="/favicon.svg" alt="קול הספר AI" class="w-16 h-16 mx-auto drop-shadow-lg" />
+          <h1 class="font-torah text-3xl font-bold text-gold-light">מרכז ניהול — קול הספר AI</h1>
+          <p class="text-xs text-slate-400">עמוד ניהול אישי נפרד ליהודה שטרן • כניסה מאובטחת</p>
+        </div>
+
+        <form id="login-form" class="space-y-4">
+          <div>
+            <label for="pwd-input" class="block text-xs font-bold text-slate-300 mb-1.5">סיסמת מנהל</label>
+            <input
+              id="pwd-input"
+              type="password"
+              dir="ltr"
+              required
+              placeholder="••••••••••"
+              class="w-full px-4 py-3 rounded-xl bg-midnight border border-slate-700 text-white text-center text-sm focus:border-gold focus:outline-none"
+            />
+          </div>
+          <div id="login-err" class="hidden text-xs text-red-400 font-bold text-center"></div>
+          <button type="submit" class="w-full py-3 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold text-sm transition">
+            כניסה לדשבורד המנהל
+          </button>
+        </form>
+
+        <div class="text-center pt-2 border-t border-slate-800">
+          <a href="/" class="text-xs text-slate-400 hover:text-gold-light transition">← חזרה לאתר הראשי</a>
+        </div>
+      </div>
+    </main>
+
+    <!-- ==================== EXECUTIVE DASHBOARD ==================== -->
+    <div id="dash-app" class="hidden min-h-screen flex flex-col">
+      <!-- Top Header -->
+      <header class="sticky top-0 z-30 bg-midnight-800/95 backdrop-blur border-b border-gold/30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <img src="/favicon.svg" alt="קול הספר AI" class="w-9 h-9" />
+            <div>
+              <div class="font-torah text-xl font-bold text-gold-light leading-none">קול הספר AI — חדר בקרה</div>
+              <div id="last-sync-label" class="text-[11px] text-slate-400 mt-0.5">מתחבר לשרת...</div>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2">
+            <a href="/" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition">לאתר</a>
+            <button id="btn-refresh" type="button" class="px-3.5 py-1.5 rounded-xl bg-gold hover:bg-amber-500 text-midnight text-xs font-extrabold transition">רענן בזמן אמת</button>
+            <button id="btn-logout" type="button" class="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/40 border border-red-500/40 text-red-300 text-xs font-bold transition">התנתק</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-7 space-y-6 flex-1">
+        <!-- Live System Health & Supabase Diagnostics -->
+        <section class="bg-midnight-800 rounded-2xl border border-slate-800 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 class="text-xs font-extrabold text-gold-light uppercase tracking-wider">מצב שירותי מערכת וחיבור Supabase בזמן אמת</h2>
+            <div id="services-chips" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div id="supabase-warning" class="hidden p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200"></div>
+        </section>
+
+        <!-- KPIs -->
+        <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold">גינרוטים היום</div>
+            <div id="kpi-gens-today" class="text-3xl font-extrabold text-white mt-1">0</div>
+          </div>
+          <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold">סה״כ גינרוטים</div>
+            <div id="kpi-gens-total" class="text-3xl font-extrabold text-gold-light mt-1">0</div>
+          </div>
+          <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold">מסמכים באוצר</div>
+            <div id="kpi-lib" class="text-3xl font-extrabold text-emerald-400 mt-1">0</div>
+          </div>
+          <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4">
+            <div class="text-[11px] text-slate-400 font-semibold">תגובות באוצר</div>
+            <div id="kpi-comments" class="text-3xl font-extrabold text-sky-400 mt-1">0</div>
+          </div>
+          <div class="bg-midnight-800 border border-amber-500/40 rounded-2xl p-4">
+            <div class="text-[11px] text-amber-300 font-semibold">פניות פתוחות</div>
+            <div id="kpi-open-inq" class="text-3xl font-extrabold text-amber-400 mt-1">0</div>
+          </div>
+          <div class="bg-midnight-800 border border-red-500/30 rounded-2xl p-4">
+            <div class="text-[11px] text-red-300 font-semibold">שגיאות שרת</div>
+            <div id="kpi-errors" class="text-3xl font-extrabold text-red-400 mt-1">0</div>
+          </div>
+        </section>
+
+        <!-- Contact Inquiries Table -->
+        <section class="bg-midnight-800 rounded-3xl border border-slate-800 overflow-hidden">
+          <div class="p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-torah text-2xl font-bold text-white">פניות משתמשים (מענה ישיר למייל + לאזור האישי)</h2>
+              <p class="text-xs text-slate-400">כל תגובה שתשלח כאן תופיע אצל המשתמש בתיבת ההודעות באזור האישי וגם תישלח למייל שלו</p>
+            </div>
+            <input
+              id="inq-filter"
+              type="search"
+              placeholder="סנן לפי שם משתמש, מייל או טלפון..."
+              class="px-3.5 py-2 rounded-xl bg-midnight border border-slate-700 text-xs text-white w-64 focus:border-gold focus:outline-none"
+            />
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right border-collapse">
+              <thead class="bg-midnight text-[11px] text-slate-400 font-bold border-b border-slate-800">
+                <tr>
+                  <th class="p-3.5">משתמש / מייל / טלפון</th>
+                  <th class="p-3.5">נושא ותוכן הפנייה</th>
+                  <th class="p-3.5">סטטוס</th>
+                  <th class="p-3.5">תגובה חוזרת</th>
+                </tr>
+              </thead>
+              <tbody id="inq-tbody" class="divide-y divide-slate-800"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Bottom Grid: AI Feedback + Sponsored Donation Pools -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
+            <h3 class="font-torah text-xl font-bold text-gold-light">משובי שיפור ל-AI ממשתמשים</h3>
+            <div id="ai-feedback-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+          </div>
+
+          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
+            <h3 class="font-torah text-xl font-bold text-gold-light">תרומות דקות / דפים פעילות</h3>
+            <div id="pools-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="py-4 text-center text-xs text-slate-500 border-t border-slate-800" dir="ltr">
+        © All Rights Reserved to Yehuda Stern — Admin Console
+      </footer>
+    </div>
+
+    <div id="toast" class="hidden fixed bottom-5 left-5 z-50 px-4 py-3 rounded-xl bg-gold text-midnight font-extrabold text-xs shadow-2xl"></div>
+
+    <script>
+      let adminPwd = sessionStorage.getItem('kh_admin_pwd') || '';
+      let inquiries = [];
+
+      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      const toast = (msg) => {
+        const el = document.getElementById('toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        setTimeout(() => el.classList.add('hidden'), 3500);
+      };
+
+      async function fetchOverview() {
+        if (!adminPwd) return false;
+        const res = await fetch('/api/admin', { headers: { 'X-Admin-Password': adminPwd } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) return false;
+
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('dash-app').classList.remove('hidden');
+        document.getElementById('last-sync-label').textContent = 'עודכן לאחרונה: ' + new Date().toLocaleTimeString('he-IL');
+
+        const m = data.metrics || {};
+        const s = data.services || {};
+        document.getElementById('kpi-gens-today').textContent = m.todayGenerations ?? 0;
+        document.getElementById('kpi-gens-total').textContent = m.totalGenerations ?? 0;
+        document.getElementById('kpi-lib').textContent = m.libraryCount ?? 0;
+        document.getElementById('kpi-comments').textContent = m.commentsCount ?? 0;
+        document.getElementById('kpi-open-inq').textContent = m.openInquiries ?? 0;
+        document.getElementById('kpi-errors').textContent = m.errorCount ?? 0;
+
+        const chips = [
+          ['Gemini AI', s.gemini],
+          ['Supabase מפתחות', s.supabaseEnv],
+          ['Supabase טבלאות', s.supabaseTablesReady],
+          ['Resend Email', s.resendEmail],
+          ['Voice OTP', s.voiceOtp],
+        ];
+        document.getElementById('services-chips').innerHTML = chips
+          .map(([name, ok]) => `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${ok ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">${ok ? '●' : '○'} ${name}</span>`)
+          .join('');
+
+        const warnEl = document.getElementById('supabase-warning');
+        if (s.supabaseError) {
+          warnEl.textContent = '⚠️ אבחון Supabase: ' + s.supabaseError;
+          warnEl.classList.remove('hidden');
+        } else if (!s.supabaseEnv) {
+          warnEl.textContent = '⚠️ משתני הסביבה SUPABASE_URL ו-SUPABASE_SERVICE_ROLE_KEY לא מזוהים עדיין בשרת.';
+          warnEl.classList.remove('hidden');
+        } else {
+          warnEl.classList.add('hidden');
+        }
+
+        inquiries = Array.isArray(data.inquiries) ? data.inquiries : [];
+        renderInquiries();
+
+        const fbList = Array.isArray(data.aiFeedback) ? data.aiFeedback : [];
+        document.getElementById('ai-feedback-list').innerHTML = fbList.length
+          ? fbList.map((f) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800"><div class="text-gold-light font-bold">${esc(f.user_name)}</div><div class="text-slate-300 mt-0.5">${esc(f.note)}</div></div>`).join('')
+          : '<div class="text-slate-500">אין משובי AI עדיין.</div>';
+
+        const pools = Array.isArray(data.sponsoredPools) ? data.sponsoredPools : [];
+        document.getElementById('pools-list').innerHTML = pools.length
+          ? pools.map((p) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2"><div><div class="font-bold text-white">${esc(p.dedication_type || p.dedicationType)} ${esc(p.dedication_text || p.dedicationText)}</div><div class="text-slate-400">${esc(p.topic)} • תורם: ${esc(p.donor_name || p.donorName)}</div></div><span class="px-2.5 py-1 rounded-lg bg-gold/20 text-gold-light font-extrabold shrink-0">נותרו ${p.remaining_amount ?? p.remainingAmount}/${p.total_amount ?? p.totalAmount}</span></div>`).join('')
+          : '<div class="text-slate-500">אין תרומות פעילות כרגע.</div>';
+
+        return true;
+      }
+
+      function renderInquiries() {
+        const q = (document.getElementById('inq-filter').value || '').trim().toLowerCase();
+        const rows = inquiries.filter((i) => !q || `${i.user_name} ${i.user_email} ${i.user_phone} ${i.subject} ${i.message}`.toLowerCase().includes(q));
+        const tbody = document.getElementById('inq-tbody');
+        if (!rows.length) {
+          tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-xs text-slate-500">אין פניות תואמות.</td></tr>';
+          return;
+        }
+        tbody.innerHTML = rows
+          .map((i) => {
+            const st = i.status === 'replied'
+              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">נענתה</span>'
+              : '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">חדשה</span>';
+            return `<tr class="align-top">
+              <td class="p-3.5 text-xs">
+                <div class="font-bold text-white">${esc(i.user_name)}</div>
+                <div class="text-slate-400" dir="ltr">${esc(i.user_email || '-')}</div>
+                <div class="text-slate-400" dir="ltr">${esc(i.user_phone || '-')}</div>
+              </td>
+              <td class="p-3.5 text-xs max-w-sm">
+                <div class="font-bold text-gold-light">${esc(i.subject)}</div>
+                <div class="text-slate-300 whitespace-pre-wrap mt-1">${esc(i.message)}</div>
+                ${i.admin_reply ? `<div class="mt-2 p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200"><strong>התגובה שלך:</strong> ${esc(i.admin_reply)}</div>` : ''}
+              </td>
+              <td class="p-3.5">${st}</td>
+              <td class="p-3.5 min-w-[230px]">
+                <form data-reply-id="${esc(i.id)}" class="space-y-1.5">
+                  <textarea name="reply" rows="2" placeholder="כתוב תגובה למשתמש..." class="w-full px-3 py-1.5 rounded-xl bg-midnight border border-slate-700 text-xs text-white focus:border-gold focus:outline-none"></textarea>
+                  <button type="submit" class="px-3.5 py-1.5 rounded-xl bg-gold hover:bg-amber-500 text-midnight text-[11px] font-extrabold transition">שלח תגובה</button>
+                </form>
+              </td>
+            </tr>`;
+          })
+          .join('');
+      }
+
+      document.getElementById('login-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        adminPwd = document.getElementById('pwd-input').value;
+        const ok = await fetchOverview();
+        if (ok) {
+          sessionStorage.setItem('kh_admin_pwd', adminPwd);
+          document.getElementById('login-err').classList.add('hidden');
+        } else {
+          adminPwd = '';
+          const err = document.getElementById('login-err');
+          err.textContent = 'סיסמת מנהל שגויה';
+          err.classList.remove('hidden');
+        }
+      });
+
+      document.getElementById('btn-refresh').addEventListener('click', () => fetchOverview().then(() => toast('הנתונים רועננו בזמן אמת!')));
+      document.getElementById('btn-logout').addEventListener('click', () => {
+        adminPwd = '';
+        sessionStorage.removeItem('kh_admin_pwd');
+        location.reload();
+      });
+      document.getElementById('inq-filter').addEventListener('input', renderInquiries);
+      document.getElementById('inq-tbody').addEventListener('submit', async (e) => {
+        const form = e.target.closest('[data-reply-id]');
+        if (!form) return;
+        e.preventDefault();
+        const id = form.getAttribute('data-reply-id');
+        const replyText = form.querySelector('[name="reply"]').value.trim();
+        if (!replyText) return;
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'reply', id, replyText }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.ok) {
+          toast(data.emailSent ? 'התגובה נשלחה למייל ונשמרה באזור האישי!' : 'התגובה נשמרה באזור האישי של המשתמש!');
+          fetchOverview();
+        } else {
+          toast(data.error || 'שגיאה בשליחת תגובה');
+        }
+      });
+
+      if (adminPwd) fetchOverview();
+    </script>
+  </body>
+</html>

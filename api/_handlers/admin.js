@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Admin Dashboard API (דשבורד מנהל אישי - יהודה שטרן).
  * Protected server-side via ADMIN_PASSWORD env var (defaults to 'yehuda2026').
  * Provides:
@@ -8,7 +8,7 @@
  *  - Admin moderation (delete library item / comment)
  */
 
-import { applyCors, checkRateLimit, escapeHtml } from './_lib/security.js';
+import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
 
 globalThis.__KH_CONTACT_MESSAGES = globalThis.__KH_CONTACT_MESSAGES || [];
 globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS || [];
@@ -63,12 +63,16 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     let inquiries = [...globalThis.__KH_CONTACT_MESSAGES];
     let usageLogs = [];
+    let aiFeedback = [...(globalThis.__KH_AI_FEEDBACK || [])];
+    let sponsoredPools = [...(globalThis.__KH_DONATION_POOLS || [])];
     let libraryCount = globalThis.__KH_LIBRARY_ITEMS.length;
     let commentsCount = globalThis.__KH_LIBRARY_COMMENTS.length;
+    let supabaseTablesReady = false;
+    let supabaseError = '';
 
     if (sb) {
       try {
-        const [inqRes, logRes, libRes, comRes] = await Promise.all([
+        const [inqRes, logRes, libRes, comRes, fbRes, poolRes] = await Promise.all([
           fetch(`${sb.url}/rest/v1/contact_messages?select=*&order=created_at.desc&limit=100`, {
             headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
             signal: AbortSignal.timeout(4000),
@@ -85,8 +89,21 @@ export default async function handler(req, res) {
             headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
             signal: AbortSignal.timeout(4000),
           }),
+          fetch(`${sb.url}/rest/v1/ai_feedback?select=*&order=created_at.desc&limit=40`, {
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+            signal: AbortSignal.timeout(4000),
+          }),
+          fetch(`${sb.url}/rest/v1/sponsored_pools?select=*&order=created_at.desc&limit=20`, {
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+            signal: AbortSignal.timeout(4000),
+          }),
         ]);
-        if (inqRes.ok) inquiries = await inqRes.json();
+        if (inqRes.ok) {
+          inquiries = await inqRes.json();
+          supabaseTablesReady = true;
+        } else {
+          supabaseError = `טבלאות Supabase טרם הורצו (${inqRes.status}) — הרץ את supabase-schema.sql`;
+        }
         if (logRes.ok) usageLogs = await logRes.json();
         if (libRes.ok) {
           const rows = await libRes.json();
@@ -96,8 +113,10 @@ export default async function handler(req, res) {
           const rows = await comRes.json();
           if (Array.isArray(rows)) commentsCount = rows.length;
         }
-      } catch {
-        // Use memory fallback
+        if (fbRes.ok) aiFeedback = await fbRes.json();
+        if (poolRes.ok) sponsoredPools = await poolRes.json();
+      } catch (e) {
+        supabaseError = e.message || 'שגיאת חיבור ל-Supabase';
       }
     }
 
@@ -115,7 +134,9 @@ export default async function handler(req, res) {
       serverTime: new Date().toISOString(),
       services: {
         gemini: Boolean(process.env.GEMINI_API_KEY),
-        supabase: Boolean(sb),
+        supabaseEnv: Boolean(sb),
+        supabaseTablesReady,
+        supabaseError,
         resendEmail: Boolean(process.env.RESEND_API_KEY),
         voiceOtp: Boolean(process.env.VOICE_OTP_WEBHOOK_URL),
         inboundEmail: Boolean(process.env.INBOUND_EMAIL_SECRET),
@@ -131,6 +152,8 @@ export default async function handler(req, res) {
         taskBreakdown,
       },
       inquiries,
+      aiFeedback,
+      sponsoredPools,
     });
   }
 

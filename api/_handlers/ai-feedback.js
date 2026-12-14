@@ -1,10 +1,10 @@
-/**
+﻿/**
  * AI Post-Generation Improvement Feedback API (משוב לשיפור המודל).
  * Records user corrections after a generation so future prompts avoid repeating mistakes,
  * and surfaces feedback in the Admin Dashboard.
  */
 
-import { applyCors, checkRateLimit } from './_lib/security.js';
+import { applyCors, checkRateLimit } from '../_lib/security.js';
 
 globalThis.__KH_AI_FEEDBACK = globalThis.__KH_AI_FEEDBACK || [];
 

@@ -1024,22 +1024,8 @@ function bindEvents() {
   document.getElementById('btn-lang-toggle')?.addEventListener('click', toggleSiteLanguage);
   bindPreGenModalEvents();
 
-  // Contact Us & Admin Dashboard
+  // Contact Us (Admin dashboard is now standalone at /dashbord)
   document.getElementById('contact-us-form')?.addEventListener('submit', submitContactInquiry);
-  document.getElementById('btn-open-admin')?.addEventListener('click', openAdminModal);
-  document.getElementById('btn-close-admin')?.addEventListener('click', closeAdminModal);
-  document.getElementById('admin-login-form')?.addEventListener('submit', loginAdminDashboard);
-  document.getElementById('btn-admin-logout')?.addEventListener('click', logoutAdminDashboard);
-  document.getElementById('btn-admin-refresh')?.addEventListener('click', () => loadAdminDashboardData());
-  document.getElementById('admin-inquiry-filter')?.addEventListener('input', () => renderAdminInquiriesTable());
-  document.getElementById('admin-inquiries-tbody')?.addEventListener('submit', (e) => {
-    const form = e.target.closest('[data-admin-reply-form]');
-    if (!form) return;
-    e.preventDefault();
-    const id = form.getAttribute('data-admin-reply-form');
-    const txt = form.querySelector('[name="replyText"]')?.value || '';
-    sendAdminReply(id, txt);
-  });
 }
 
 function init() {

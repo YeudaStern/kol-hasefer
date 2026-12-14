@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Voice Comments & Phone IVR Playback API (תגובות קוליות מטלפון + השמעת תגובות למפרסם).
  * Enforces strict 45-second recording cap & 400-char text cap to protect high-scale storage.
  *
@@ -11,8 +11,8 @@
  *      -> Publisher calls in to hear unread comments on their documents (TTS text, marks as read).
  */
 
-import { getModelChainForTask } from './_lib/model-router.js';
-import { applyCors, checkRateLimit } from './_lib/security.js';
+import { getModelChainForTask } from '../_lib/model-router.js';
+import { applyCors, checkRateLimit } from '../_lib/security.js';
 
 globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS || [];
 globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS || [];

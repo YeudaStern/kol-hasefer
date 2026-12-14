@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="khBg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0B132B"/>
+      <stop offset="100%" stop-color="#1C2541"/>
+    </linearGradient>
+    <linearGradient id="khGold" x1="12" y1="12" x2="52" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F6D587"/>
+      <stop offset="50%" stop-color="#D4A034"/>
+      <stop offset="100%" stop-color="#B07A1C"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded midnight badge with golden rim -->
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#khBg)" stroke="url(#khGold)" stroke-width="2.5"/>
+  <!-- Soundwaves rising from the open Torah book ("קול הספר") -->
+  <path d="M32 11v9" stroke="url(#khGold)" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M25 14v6" stroke="url(#khGold)" stroke-width="2.4" stroke-linecap="round" opacity="0.88"/>
+  <path d="M39 14v6" stroke="url(#khGold)" stroke-width="2.4" stroke-linecap="round" opacity="0.88"/>
+  <path d="M19 17v3.5" stroke="url(#khGold)" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+  <path d="M45 17v3.5" stroke="url(#khGold)" stroke-width="2.2" stroke-linecap="round" opacity="0.65"/>
+  <!-- Open Torah Book -->
+  <path d="M13 27.5C18.5 25.5 26 26.2 32 30.2C38 26.2 45.5 25.5 51 27.5V47.5C45.5 45.2 38 45.8 32 49.5C26 45.8 18.5 45.2 13 47.5V27.5Z" fill="#0F1B3D" stroke="url(#khGold)" stroke-width="2.4" stroke-linejoin="round"/>
+  <!-- Book center spine -->
+  <path d="M32 30.2V49.5" stroke="url(#khGold)" stroke-width="2" stroke-linecap="round"/>
+  <!-- Subtle text lines on pages -->
+  <path d="M18 33.5H27.5M18 38.5H27.5M36.5 33.5H46M36.5 38.5H46" stroke="#F6D587" stroke-width="1.8" stroke-linecap="round" opacity="0.8"/>
+</svg>

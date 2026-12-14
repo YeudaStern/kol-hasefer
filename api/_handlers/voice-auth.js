@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Kosher Voice OTP Authentication API (התחברות כשרה בשיחה קולית ללא SMS וללא Google).
  * Supports Twilio Voice TTS (if TWILIO_ACCOUNT_SID/TWILIO_AUTH_TOKEN/TWILIO_FROM_NUMBER are set),
  * or Yemot HaMashiach / Voicenter webhook via VOICE_OTP_WEBHOOK_URL,
@@ -6,7 +6,7 @@
  */
 
 import crypto from 'node:crypto';
-import { applyCors, checkRateLimit } from './_lib/security.js';
+import { applyCors, checkRateLimit } from '../_lib/security.js';
 
 const OTP_SECRET = process.env.VOICE_OTP_SECRET || process.env.GEMINI_API_KEY || 'kol-hasefer-voice-otp-dev';
 

@@ -1,11 +1,11 @@
-/**
+﻿/**
  * Sponsored Minutes & Pages Donations API (תרומת דקות/דפים לעילוי נשמת / זיווג הגון).
  * - GET: Returns active donation pools with remaining balance & per-user claim cap.
  * - POST { action: 'donate', ... }: Creates a new sponsored pool.
  * - POST { action: 'claim', poolId, userId }: Claims a capped share for a user & decrements pool atomically.
  */
 
-import { applyCors, checkRateLimit } from './_lib/security.js';
+import { applyCors, checkRateLimit } from '../_lib/security.js';
 
 const SEED_POOLS = [
   {

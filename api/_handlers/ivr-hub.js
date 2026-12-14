@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Full Phone IVR Hub API (התאמה מלאה של כל המערכת לשיחה בטלפון - ימות המשיח / Voicenter / Twilio).
  * Extensions:
  *  - Ext 1 (action=generate): Caller requests a Torah chiddush / halacha / vort by voice or topic ->
@@ -7,8 +7,8 @@
  *  - Ext 3 (action=my_docs): Lists written documents generated via phone for the user's Personal Area on the site.
  */
 
-import { getModelChainForTask } from './_lib/model-router.js';
-import { applyCors, checkRateLimit } from './_lib/security.js';
+import { getModelChainForTask } from '../_lib/model-router.js';
+import { applyCors, checkRateLimit } from '../_lib/security.js';
 
 globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS || [];
 globalThis.__KH_PHONE_DOCS = globalThis.__KH_PHONE_DOCS || [];

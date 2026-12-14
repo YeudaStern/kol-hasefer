@@ -1,11 +1,11 @@
-/**
+﻿/**
  * Contact Us & Personal Inbox API (צור קשר + תיבת הודעות באזור האישי).
  * - POST: User submits inquiry -> saved to Supabase `contact_messages` (or shared in-memory store).
  * - GET:  Logged-in user fetches their inquiries & admin replies for their Personal Inbox.
  * - PATCH: Marks replies as read by the user.
  */
 
-import { applyCors, checkRateLimit, sanitizeEmail } from './_lib/security.js';
+import { applyCors, checkRateLimit, sanitizeEmail } from '../_lib/security.js';
 
 // Shared in-memory store for warm serverless instances (when Supabase isn't configured yet)
 globalThis.__KH_CONTACT_MESSAGES = globalThis.__KH_CONTACT_MESSAGES || [];

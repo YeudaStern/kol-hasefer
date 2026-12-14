@@ -1,10 +1,10 @@
-/**
+﻿/**
  * Delayed Pickup & Batch Tracking Code API (משיכה מאוחרת עם מספר מעקב קצר KH-XXXX).
  * Uses Supabase `pickup_jobs` table if SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY are set,
  * otherwise uses warm serverless memory fallback (and client localStorage backup).
  */
 
-import { applyCors, checkRateLimit, sanitizeEmail } from './_lib/security.js';
+import { applyCors, checkRateLimit, sanitizeEmail } from '../_lib/security.js';
 
 const memoryJobs = new Map();
 

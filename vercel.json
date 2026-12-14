@@ -12,34 +12,27 @@
     "api/send-email.js": {
       "maxDuration": 15
     },
-    "api/voice-auth.js": {
-      "maxDuration": 15
-    },
-    "api/jobs.js": {
-      "maxDuration": 15
-    },
     "api/library.js": {
       "maxDuration": 15
     },
-    "api/voice-comments.js": {
-      "maxDuration": 30
-    },
-    "api/contact.js": {
-      "maxDuration": 15
-    },
-    "api/admin.js": {
-      "maxDuration": 15
-    },
-    "api/donations.js": {
-      "maxDuration": 15
-    },
-    "api/ai-feedback.js": {
-      "maxDuration": 15
-    },
-    "api/ivr-hub.js": {
+    "api/hub.js": {
       "maxDuration": 40
     }
   },
+  "rewrites": [
+    { "source": "/dashbord", "destination": "/dashboard.html" },
+    { "source": "/dashbord/", "destination": "/dashboard.html" },
+    { "source": "/dashboard", "destination": "/dashboard.html" },
+    { "source": "/dashboard/", "destination": "/dashboard.html" },
+    { "source": "/api/admin", "destination": "/api/hub?route=admin" },
+    { "source": "/api/contact", "destination": "/api/hub?route=contact" },
+    { "source": "/api/donations", "destination": "/api/hub?route=donations" },
+    { "source": "/api/ai-feedback", "destination": "/api/hub?route=ai-feedback" },
+    { "source": "/api/ivr-hub", "destination": "/api/hub?route=ivr-hub" },
+    { "source": "/api/voice-auth", "destination": "/api/hub?route=voice-auth" },
+    { "source": "/api/jobs", "destination": "/api/hub?route=jobs" },
+    { "source": "/api/voice-comments", "destination": "/api/hub?route=voice-comments" }
+  ],
   "headers": [
     {
       "source": "/(.*)",
