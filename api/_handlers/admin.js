@@ -9,18 +9,14 @@
  */
 
 import { normalizeAccountKey } from './accounts.js';
+import { dbDelete, dbGet, dbList, dbSet, getSupabase } from '../_lib/db-store.js';
 import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
 
 globalThis.__KH_CONTACT_MESSAGES = globalThis.__KH_CONTACT_MESSAGES || [];
 globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS || [];
 globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS || [];
-globalThis.__KH_ACCOUNTS = globalThis.__KH_ACCOUNTS || {};
-globalThis.__KH_SUB_ADMINS = globalThis.__KH_SUB_ADMINS || [];
-globalThis.__KH_BROADCASTS = globalThis.__KH_BROADCASTS || [];
-globalThis.__KH_ADMIN_UNDO_LOG = globalThis.__KH_ADMIN_UNDO_LOG || [];
-globalThis.__KH_IMPERSONATE_TOKENS = globalThis.__KH_IMPERSONATE_TOKENS || {};
 
-function pushUndoEntry(label, type, snapshot, adminName) {
+async function pushUndoEntry(label, type, snapshot, adminName) {
   const entry = {
     id: `undo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
     label,
@@ -30,7 +26,7 @@ function pushUndoEntry(label, type, snapshot, adminName) {
     reverted: false,
     createdAt: new Date().toISOString(),
   };
-  globalThis.__KH_ADMIN_UNDO_LOG = [entry, ...(globalThis.__KH_ADMIN_UNDO_LOG || [])].slice(0, 40);
+  await dbSet('undo', entry.id, entry);
   return entry;
 }
 
@@ -45,14 +41,7 @@ function getAdminPassword() {
   return process.env.ADMIN_PASSWORD || 'yehuda2026';
 }
 
-function getSupabase() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return { url: url.replace(/\/$/, ''), key };
-}
-
-function resolveAdminSession(req, body) {
+async function resolveAdminSession(req, body) {
   const provided = String(
     req.headers['x-admin-password'] || body?.password || req.query?.password || '',
   ).trim();
@@ -67,7 +56,8 @@ function resolveAdminSession(req, body) {
     };
   }
 
-  const sub = (globalThis.__KH_SUB_ADMINS || []).find((a) => a.password === provided);
+  const subAdmins = await dbList('subadmin', 50);
+  const sub = subAdmins.find((a) => a.password === provided);
   if (sub) {
     return {
       isSuper: sub.role === 'super',
@@ -100,7 +90,7 @@ export default async function handler(req, res) {
     }
   }
 
-  const adminSession = resolveAdminSession(req, body);
+  const adminSession = await resolveAdminSession(req, body);
   if (!adminSession) {
     return res.status(401).json({ ok: false, error: 'סיסמת מנהל שגויה' });
   }
@@ -185,11 +175,70 @@ export default async function handler(req, res) {
       if (item.ownerId && item.ownerId !== 'system_seed') uniqueUsers.add(item.ownerId);
     }
 
-    const users = Object.values(globalThis.__KH_ACCOUNTS || {});
-    const libraryItems = (globalThis.__KH_LIBRARY_ITEMS || []).slice(0, 80);
-    const libraryComments = (globalThis.__KH_LIBRARY_COMMENTS || []).slice(0, 100);
+    const [users, kvComments, broadcasts, rawSubAdmins, undoEntries] = await Promise.all([
+      dbList('account', 300),
+      dbList('cmt', 300),
+      dbList('broadcast', 40),
+      adminSession.isSuper ? dbList('subadmin', 50) : Promise.resolve([]),
+      dbList('undo', 30),
+    ]);
+
+    // Fetch live library items & comments directly from Supabase so Dashboard is ALWAYS 100% synced!
+    let liveLibItems = [...(globalThis.__KH_LIBRARY_ITEMS || [])];
+    let liveLibComments = [...kvComments];
+    if (sb) {
+      try {
+        const [liRes, lcRes] = await Promise.all([
+          fetch(`${sb.url}/rest/v1/library_items?select=*&order=created_at.desc&limit=120`, {
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+            signal: AbortSignal.timeout(4000),
+          }),
+          fetch(`${sb.url}/rest/v1/library_comments?select=*&order=created_at.desc&limit=200`, {
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+            signal: AbortSignal.timeout(4000),
+          }),
+        ]);
+        if (liRes.ok) {
+          const rows = await liRes.json();
+          if (Array.isArray(rows) && rows.length > 0) {
+            liveLibItems = rows.map((row) => ({
+              id: row.id,
+              shortCode: row.short_code || 1000,
+              title: row.title,
+              category: row.category,
+              authorName: row.author_name || 'לומד תורה',
+              ownerId: row.owner_id || '',
+              downloads: Number(row.downloads) || 0,
+              commentsCount: Number(row.comments_count) || 0,
+              createdAt: row.created_at,
+            }));
+          }
+        }
+        if (lcRes.ok) {
+          const rows = await lcRes.json();
+          if (Array.isArray(rows)) {
+            const cMap = new Map();
+            for (const c of [...rows, ...kvComments]) {
+              if (c && c.id) cMap.set(c.id, { ...(cMap.get(c.id) || {}), ...c });
+            }
+            liveLibComments = Array.from(cMap.values()).sort(
+              (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0),
+            );
+          }
+        }
+      } catch {
+        // keep kv/memory fallback
+      }
+    }
+
+    // Recompute exact comment count per item for accuracy
+    liveLibItems = liveLibItems.map((it) => ({
+      ...it,
+      commentsCount: liveLibComments.filter((c) => c.item_id === it.id).length,
+    }));
+
     const subAdmins = adminSession.isSuper
-      ? (globalThis.__KH_SUB_ADMINS || []).map((a) => ({
+      ? rawSubAdmins.map((a) => ({
           id: a.id,
           name: a.name,
           role: a.role,
@@ -209,16 +258,17 @@ export default async function handler(req, res) {
         supabaseTablesReady,
         supabaseError,
         resendEmail: Boolean(process.env.RESEND_API_KEY),
+        whatsappSms: Boolean(process.env.GREEN_API_ID || process.env.TWILIO_ACCOUNT_SID),
         voiceOtp: Boolean(process.env.VOICE_OTP_WEBHOOK_URL),
         inboundEmail: Boolean(process.env.INBOUND_EMAIL_SECRET),
       },
       metrics: {
-        usersCount: Math.max(uniqueUsers.size, users.length, inquiries.length > 0 ? 1 : 0),
+        usersCount: users.length,
         totalGenerations: usageLogs.length,
         todayGenerations: todayGens,
         errorCount,
-        libraryCount,
-        commentsCount,
+        libraryCount: liveLibItems.length,
+        commentsCount: liveLibComments.length,
         openInquiries: inquiries.filter((i) => i.status === 'open').length,
         totalInquiries: inquiries.length,
         taskBreakdown,
@@ -227,11 +277,11 @@ export default async function handler(req, res) {
       aiFeedback,
       sponsoredPools,
       users,
-      libraryItems,
-      libraryComments,
+      libraryItems: liveLibItems.slice(0, 100),
+      libraryComments: liveLibComments.slice(0, 150),
       subAdmins,
-      broadcasts: (globalThis.__KH_BROADCASTS || []).slice(0, 30),
-      undoLog: (globalThis.__KH_ADMIN_UNDO_LOG || []).slice(0, 25).map((u) => ({
+      broadcasts: broadcasts.slice(0, 30),
+      undoLog: undoEntries.slice(0, 25).map((u) => ({
         id: u.id,
         label: u.label,
         type: u.type,
@@ -404,7 +454,7 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ==================== FULL USER MANAGEMENT (ADD / UPDATE / BAN / DELETE) ====================
+    // ==================== FULL USER MANAGEMENT (PERSISTED IN SUPABASE) ====================
     if (action === 'admin_add_user') {
       const name = String(body.name || '').trim().slice(0, 80);
       const email = String(body.email || '').trim().slice(0, 120);
@@ -421,12 +471,13 @@ export default async function handler(req, res) {
         phone,
         cardLast4: '0000',
         paymentMethodConnected: true,
-        minutes: Math.max(0, Number(body.minutes) || 60),
-        pages: Math.max(0, Number(body.pages) || 15),
-        alonCredits: Math.max(0, Number(body.alonCredits) || 1),
-        totalPaidIls: Math.max(0, Number(body.totalPaidIls) || 0),
+        minutes: 60,
+        pages: 15,
+        alonCredits: 1,
+        totalPaidIls: 0,
         totalGenerations: 0,
         estimatedSavedIls: 0,
+        tierOverride: '',
         history: [],
         purchaseHistory: [],
         notifications: [],
@@ -434,15 +485,15 @@ export default async function handler(req, res) {
         restrictedFromPublishing: false,
         createdAt: new Date().toISOString(),
       };
-      globalThis.__KH_ACCOUNTS[key] = acc;
+      await dbSet('account', key, acc);
       return res.status(200).json({ ok: true, user: acc });
     }
 
     if (action === 'admin_update_user') {
       const key = String(body.accountKey || '').trim();
-      const acc = globalThis.__KH_ACCOUNTS[key];
+      const acc = await dbGet('account', key);
       if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
-      pushUndoEntry(`עדכון פרטי/יתרות משתמש: ${acc.name}`, 'restore_user', acc, adminSession.name);
+      await pushUndoEntry(`עדכון פרטי/יתרות משתמש: ${acc.name}`, 'restore_user', acc, adminSession.name);
       if (body.minutes !== undefined) acc.minutes = Math.max(0, Number(body.minutes) || 0);
       if (body.pages !== undefined) acc.pages = Math.max(0, Number(body.pages) || 0);
       if (body.alonCredits !== undefined) acc.alonCredits = Math.max(0, Number(body.alonCredits) || 0);
@@ -451,41 +502,43 @@ export default async function handler(req, res) {
       if (body.paymentMethodConnected !== undefined) acc.paymentMethodConnected = Boolean(body.paymentMethodConnected);
       if (body.banned !== undefined) acc.banned = Boolean(body.banned);
       if (body.restrictedFromPublishing !== undefined) acc.restrictedFromPublishing = Boolean(body.restrictedFromPublishing);
+      await dbSet('account', key, acc);
       return res.status(200).json({ ok: true, user: acc });
     }
 
     if (action === 'admin_delete_user') {
       const key = String(body.accountKey || '').trim();
-      if (key && globalThis.__KH_ACCOUNTS[key]) {
-        const snap = globalThis.__KH_ACCOUNTS[key];
-        pushUndoEntry(`מחיקת משתמש: ${snap.name}`, 'restore_user', snap, adminSession.name);
-        delete globalThis.__KH_ACCOUNTS[key];
+      const snap = key ? await dbGet('account', key) : null;
+      if (snap) {
+        await pushUndoEntry(`מחיקת משתמש: ${snap.name}`, 'restore_user', snap, adminSession.name);
+        await dbDelete('account', key);
       }
       return res.status(200).json({ ok: true });
     }
 
     if (action === 'admin_impersonate_user') {
       const key = String(body.accountKey || '').trim();
-      const acc = globalThis.__KH_ACCOUNTS[key];
+      const acc = key ? await dbGet('account', key) : null;
       if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
       const token = `imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
-      globalThis.__KH_IMPERSONATE_TOKENS[token] = {
+      await dbSet('impersonate', token, {
         accountKey: key,
         expiresAt: Date.now() + 10 * 60 * 1000,
-      };
+        createdAt: new Date().toISOString(),
+      });
       return res.status(200).json({ ok: true, token, loginUrl: `/?impersonate=${encodeURIComponent(token)}` });
     }
 
-    // ==================== LIBRARY & COMMENTS MODERATION (WITH UNDO) ====================
+    // ==================== LIBRARY & COMMENTS MODERATION (PERSISTED + UNDO) ====================
     if (action === 'admin_delete_library_item') {
       const id = String(body.id || '').trim();
       const itemSnap = (globalThis.__KH_LIBRARY_ITEMS || []).find((i) => i.id === id);
-      const cmtsSnap = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id === id);
+      const cmtsSnap = (await dbList('cmt', 300)).filter((c) => c.item_id === id);
       if (itemSnap) {
-        pushUndoEntry(`הסרת קובץ מהאוצר: ${itemSnap.title}`, 'restore_library_item', { item: itemSnap, comments: cmtsSnap }, adminSession.name);
+        await pushUndoEntry(`הסרת קובץ מהאוצר: ${itemSnap.title}`, 'restore_library_item', { item: itemSnap, comments: cmtsSnap }, adminSession.name);
       }
       globalThis.__KH_LIBRARY_ITEMS = (globalThis.__KH_LIBRARY_ITEMS || []).filter((i) => i.id !== id);
-      globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id !== id);
+      for (const c of cmtsSnap) await dbDelete('cmt', c.id);
       if (sb && id) {
         await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(id)}`, {
           method: 'DELETE',
@@ -498,15 +551,12 @@ export default async function handler(req, res) {
 
     if (action === 'admin_delete_library_comment') {
       const commentId = String(body.commentId || '').trim();
-      const cmtSnap = (globalThis.__KH_LIBRARY_COMMENTS || []).find((c) => c.id === commentId);
+      const cmtSnap = (await dbGet('cmt', commentId)) || (globalThis.__KH_LIBRARY_COMMENTS || []).find((c) => c.id === commentId);
       if (cmtSnap) {
-        pushUndoEntry(`מחיקת תגובה של ${cmtSnap.sender_name || 'לומד'}`, 'restore_library_comment', cmtSnap, adminSession.name);
+        await pushUndoEntry(`מחיקת תגובה של ${cmtSnap.sender_name || 'לומד'}`, 'restore_library_comment', cmtSnap, adminSession.name);
       }
+      await dbDelete('cmt', commentId);
       globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.id !== commentId);
-      if (cmtSnap) {
-        const it = (globalThis.__KH_LIBRARY_ITEMS || []).find((x) => x.id === cmtSnap.item_id);
-        if (it) it.commentsCount = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id === cmtSnap.item_id).length;
-      }
       if (sb && commentId) {
         await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
           method: 'DELETE',
@@ -517,69 +567,78 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ==================== BROADCAST POPUPS FOR ALL USERS ====================
+    // ==================== BROADCAST POPUPS FOR ALL USERS (REWARD + IMAGE + LIVE SYNC) ====================
     if (action === 'admin_create_broadcast') {
       const title = String(body.title || '').trim().slice(0, 120);
       const message = String(body.message || '').trim().slice(0, 1200);
-      const giftMinutes = Math.max(0, Math.min(5000, Number(body.giftMinutes) || 0));
+      const rewardType = ['none', 'minutes', 'pages', 'alon'].includes(body.rewardType) ? body.rewardType : 'none';
+      const rewardAmount = rewardType === 'none' ? 0 : Math.max(1, Math.min(5000, Number(body.rewardAmount ?? body.giftMinutes) || 0));
+      const imageUrl = String(body.imageUrl || '').trim().slice(0, 180000); // supports URL or small compressed dataUrl
       const ctaLabel = String(body.ctaLabel || '').trim().slice(0, 60);
       if (!title || !message) {
         return res.status(400).json({ ok: false, error: 'יש להזין כותרת ותוכן להודעה הקופצת' });
       }
+      const rewardTextMap = {
+        minutes: `${rewardAmount} דקות תמלול מתנה`,
+        pages: `${rewardAmount} דפי כתב יד מתנה`,
+        alon: `${rewardAmount} גיליונות עלון שבת מתנה`,
+      };
       const entry = {
         id: `bc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
         title,
         message,
-        giftMinutes,
-        ctaLabel: giftMinutes > 0 ? ctaLabel || `🎁 קבל ${giftMinutes} דקות מתנה עכשיו!` : '',
+        imageUrl,
+        rewardType,
+        rewardAmount,
+        giftMinutes: rewardType === 'minutes' ? rewardAmount : 0,
+        ctaLabel: rewardType !== 'none' && rewardAmount > 0 ? ctaLabel || `🎁 קבל ${rewardTextMap[rewardType]} עכשיו!` : '',
         active: true,
         claimedBy: [],
         createdBy: adminSession.name,
         createdAt: new Date().toISOString(),
       };
-      globalThis.__KH_BROADCASTS.unshift(entry);
-      pushUndoEntry(`פרסום הודעה קופצת: ${title}`, 'delete_broadcast', { id: entry.id }, adminSession.name);
+      await dbSet('broadcast', entry.id, entry);
+      await pushUndoEntry(`פרסום הודעה קופצת: ${title}`, 'delete_broadcast', { id: entry.id }, adminSession.name);
       return res.status(200).json({ ok: true, broadcast: entry });
     }
 
     if (action === 'admin_delete_broadcast') {
       const id = String(body.id || '').trim();
-      const snap = (globalThis.__KH_BROADCASTS || []).find((b) => b.id === id);
+      const snap = id ? await dbGet('broadcast', id) : null;
       if (snap) {
-        pushUndoEntry(`הסרת הודעה קופצת: ${snap.title}`, 'restore_broadcast', snap, adminSession.name);
+        await pushUndoEntry(`הסרת הודעה קופצת: ${snap.title}`, 'restore_broadcast', snap, adminSession.name);
+        await dbDelete('broadcast', id);
       }
-      globalThis.__KH_BROADCASTS = (globalThis.__KH_BROADCASTS || []).filter((b) => b.id !== id);
       return res.status(200).json({ ok: true });
     }
 
-    // ==================== UNDO / REVERT ADMIN ACTION ====================
+    // ==================== UNDO / REVERT ADMIN ACTION (PERSISTED) ====================
     if (action === 'admin_undo') {
       const undoId = String(body.undoId || '').trim();
-      const entry = (globalThis.__KH_ADMIN_UNDO_LOG || []).find((u) => u.id === undoId && !u.reverted);
-      if (!entry) return res.status(404).json({ ok: false, error: 'פעולה לביטול לא נמצאה או שכבר שוחזרה' });
+      const entry = undoId ? await dbGet('undo', undoId) : null;
+      if (!entry || entry.reverted) return res.status(404).json({ ok: false, error: 'פעולה לביטול לא נמצאה או שכבר שוחזרה' });
 
       if (entry.type === 'restore_user' && entry.snapshot?.accountKey) {
-        globalThis.__KH_ACCOUNTS[entry.snapshot.accountKey] = entry.snapshot;
+        await dbSet('account', entry.snapshot.accountKey, entry.snapshot);
       } else if (entry.type === 'restore_library_item' && entry.snapshot?.item) {
         globalThis.__KH_LIBRARY_ITEMS = [entry.snapshot.item, ...(globalThis.__KH_LIBRARY_ITEMS || []).filter((i) => i.id !== entry.snapshot.item.id)];
         if (Array.isArray(entry.snapshot.comments)) {
-          globalThis.__KH_LIBRARY_COMMENTS = [...(globalThis.__KH_LIBRARY_COMMENTS || []), ...entry.snapshot.comments];
+          for (const c of entry.snapshot.comments) await dbSet('cmt', c.id, c);
         }
       } else if (entry.type === 'restore_library_comment' && entry.snapshot?.id) {
-        globalThis.__KH_LIBRARY_COMMENTS = [...(globalThis.__KH_LIBRARY_COMMENTS || []), entry.snapshot];
-        const it = (globalThis.__KH_LIBRARY_ITEMS || []).find((x) => x.id === entry.snapshot.item_id);
-        if (it) it.commentsCount = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id === entry.snapshot.item_id).length;
+        await dbSet('cmt', entry.snapshot.id, entry.snapshot);
       } else if (entry.type === 'restore_broadcast' && entry.snapshot?.id) {
-        globalThis.__KH_BROADCASTS = [entry.snapshot, ...(globalThis.__KH_BROADCASTS || []).filter((b) => b.id !== entry.snapshot.id)];
+        await dbSet('broadcast', entry.snapshot.id, entry.snapshot);
       } else if (entry.type === 'delete_broadcast' && entry.snapshot?.id) {
-        globalThis.__KH_BROADCASTS = (globalThis.__KH_BROADCASTS || []).filter((b) => b.id !== entry.snapshot.id);
+        await dbDelete('broadcast', entry.snapshot.id);
       }
 
       entry.reverted = true;
+      await dbSet('undo', entry.id, entry);
       return res.status(200).json({ ok: true, undoneLabel: entry.label });
     }
 
-    // ==================== SUB-ADMIN ROLES & PASSWORD ASSIGNMENT (SUPER-ADMIN ONLY) ====================
+    // ==================== SUB-ADMIN ROLES & PASSWORD ASSIGNMENT ====================
     if (action === 'admin_add_subadmin') {
       if (!adminSession.isSuper) {
         return res.status(403).json({ ok: false, error: 'רק מנהל-על רשאי להקצות דרגות מנהל וסיסמאות' });
@@ -598,7 +657,7 @@ export default async function handler(req, res) {
         password,
         createdAt: new Date().toISOString(),
       };
-      globalThis.__KH_SUB_ADMINS.unshift(entry);
+      await dbSet('subadmin', entry.id, entry);
       return res.status(200).json({ ok: true, subAdmin: entry });
     }
 
@@ -607,7 +666,7 @@ export default async function handler(req, res) {
         return res.status(403).json({ ok: false, error: 'רק מנהל-על רשאי להסיר מנהלים' });
       }
       const id = String(body.id || '').trim();
-      globalThis.__KH_SUB_ADMINS = (globalThis.__KH_SUB_ADMINS || []).filter((a) => a.id !== id);
+      if (id) await dbDelete('subadmin', id);
       return res.status(200).json({ ok: true });
     }
 

@@ -168,10 +168,10 @@
         <!-- ==================== TAB 3: BROADCAST POPUPS FOR ALL USERS ==================== -->
         <section id="dash-panel-broadcasts" class="dash-panel hidden space-y-5">
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <form id="broadcast-create-form" class="lg:col-span-6 bg-midnight-800 rounded-3xl border border-gold/40 p-6 space-y-4 text-xs">
+            <form id="broadcast-create-form" class="lg:col-span-6 bg-midnight-800 rounded-3xl border border-gold/40 p-5 sm:p-6 space-y-3.5 text-xs">
               <div>
-                <h2 class="font-torah text-2xl font-bold text-gold-light">📢 שליחת הודעה קופצת לכל המשתמשים</h2>
-                <p class="text-slate-400 mt-0.5">יוצג במודל קופץ מעוצב לכל מי שנכנס לאתר — עם כפתור מתנת דקות או כהודעה רגילה.</p>
+                <h2 class="font-torah text-2xl font-bold text-gold-light">📢 שליחת הודעה קופצת מיידית לכל המשתמשים</h2>
+                <p class="text-slate-400 mt-0.5">קופצת מיד אצל כל הגולשים באתר — בחר הודעה רגילה או עם תגמול מתוך רשימה + תמונה!</p>
               </div>
               <div>
                 <label class="block font-bold text-slate-300 mb-1">כותרת ההודעה *</label>
@@ -181,24 +181,51 @@
                 <label class="block font-bold text-slate-300 mb-1">תוכן ההודעה *</label>
                 <textarea id="bc-msg" rows="3" required placeholder="כתוב כאן את המבצע, העדכון או ההודעה..." class="w-full px-3.5 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none"></textarea>
               </div>
-              <div class="grid grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label class="block font-bold text-slate-300 mb-1">דקות מתנה לכל לוחץ (0 = ללא כפתור מתנה)</label>
-                  <input id="bc-gift-mins" type="number" min="0" max="5000" value="0" class="w-full px-3.5 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white font-bold" />
+                  <label class="block font-bold text-slate-300 mb-1">סוג הודעה / תגמול</label>
+                  <select id="bc-reward-type" class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                    <option value="none">📢 הודעה רגילה (ללא כפתור תגמול)</option>
+                    <option value="minutes">🎁 תגמול: דקות תמלול מתנה</option>
+                    <option value="pages">🎁 תגמול: דפי כתב יד מתנה</option>
+                    <option value="alon">🎁 תגמול: גיליונות עלון שבת מתנה</option>
+                  </select>
+                </div>
+                <div id="bc-reward-amt-wrap" class="hidden">
+                  <label class="block font-bold text-slate-300 mb-1">כמות התגמול לכל לוחץ</label>
+                  <input id="bc-reward-amount" type="number" min="1" max="5000" value="20" class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white font-bold" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label class="block font-bold text-slate-300 mb-1">הוסף תמונה להודעה (העלאה או קישור)</label>
+                  <input id="bc-img-file" type="file" accept="image/*" class="w-full text-[11px] text-slate-300 file:ml-2 file:px-2.5 file:py-1.5 file:rounded-lg file:border-0 file:bg-gold/20 file:text-gold-light file:font-bold" />
                 </div>
                 <div>
-                  <label class="block font-bold text-slate-300 mb-1">טקסט לכפתור המתנה (אופציונלי)</label>
-                  <input id="bc-cta" type="text" placeholder="למשל: 🎁 קבל 20 דקות מתנה!" class="w-full px-3.5 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white" />
+                  <label class="block font-bold text-slate-300 mb-1">או קישור ישיר לתמונה (אופציונלי)</label>
+                  <input id="bc-img-url" type="url" dir="ltr" placeholder="https://..." class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white text-right" />
                 </div>
+              </div>
+              <div id="bc-cta-wrap" class="hidden">
+                <label class="block font-bold text-slate-300 mb-1">טקסט לכפתור התגמול (אופציונלי — נוצר אוטומטית)</label>
+                <input id="bc-cta" type="text" placeholder="למשל: 🎁 קבל 20 דקות מתנה עכשיו!" class="w-full px-3.5 py-2 rounded-xl bg-midnight border border-slate-700 text-white" />
               </div>
               <button type="submit" class="w-full py-3 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold text-sm transition">
                 🚀 פרסם הודעה קופצת לכולם עכשיו
               </button>
             </form>
 
-            <div class="lg:col-span-6 bg-midnight-800 rounded-3xl border border-slate-800 p-6 space-y-3">
-              <h3 class="font-torah text-xl font-bold text-white">הודעות קופצות פעילות (ניתן להסיר לכולם בכל רגע)</h3>
-              <div id="broadcasts-list" class="space-y-2.5 max-h-96 overflow-y-auto text-xs"></div>
+            <div class="lg:col-span-6 space-y-4">
+              <!-- Live Popup Preview -->
+              <div class="bg-midnight-800 rounded-3xl border border-gold/40 p-5 space-y-3">
+                <div class="text-xs font-extrabold text-gold-light">👁️ תצוגה מקדימה חיה של ההודעה הקופצת באתר:</div>
+                <div id="bc-live-preview" class="bg-gradient-to-b from-midnight via-midnight-700 to-midnight rounded-2xl border-2 border-gold p-5 text-center space-y-3"></div>
+              </div>
+
+              <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
+                <h3 class="font-torah text-xl font-bold text-white">הודעות קופצות פעילות (ניתן למחוק לכולם בכל רגע)</h3>
+                <div id="broadcasts-list" class="space-y-2.5 max-h-72 overflow-y-auto text-xs"></div>
+              </div>
             </div>
           </div>
         </section>
@@ -723,18 +750,65 @@
         } else toast(data.error || 'שגיאה');
       });
 
+      let bcUploadedDataUrl = '';
+
+      function updateBroadcastPreview() {
+        const title = document.getElementById('bc-title')?.value?.trim() || 'כותרת ההודעה שלך תופיע כאן';
+        const msg = document.getElementById('bc-msg')?.value?.trim() || 'תוכן ההודעה יוצג כאן בצורה ברורה ומרשימה לכל המשתמשים באתר.';
+        const rType = document.getElementById('bc-reward-type')?.value || 'none';
+        const rAmt = Number(document.getElementById('bc-reward-amount')?.value) || 20;
+        const imgUrl = bcUploadedDataUrl || document.getElementById('bc-img-url')?.value?.trim() || '';
+        const customCta = document.getElementById('bc-cta')?.value?.trim() || '';
+
+        document.getElementById('bc-reward-amt-wrap')?.classList.toggle('hidden', rType === 'none');
+        document.getElementById('bc-cta-wrap')?.classList.toggle('hidden', rType === 'none');
+
+        const map = { minutes: `${rAmt} דקות תמלול מתנה`, pages: `${rAmt} דפי כתב יד מתנה`, alon: `${rAmt} גיליונות עלון שבת מתנה` };
+        const ctaText = customCta || (rType !== 'none' ? `🎁 קבל ${map[rType]} עכשיו!` : '');
+
+        const prev = document.getElementById('bc-live-preview');
+        if (prev) {
+          prev.innerHTML = `
+            <div class="inline-flex px-3 py-0.5 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-[10px] font-extrabold">📢 הודעה מיוחדת מהנהלת קול הספר AI</div>
+            <div class="font-torah text-xl font-bold text-gold-light">${esc(title)}</div>
+            ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" class="w-full max-h-40 object-cover rounded-xl border border-gold/40 mx-auto" />` : ''}
+            <p class="text-xs text-slate-200 whitespace-pre-wrap">${esc(msg)}</p>
+            ${rType !== 'none' ? `<div class="py-2.5 px-4 rounded-xl bg-gradient-to-l from-amber-500 via-gold to-amber-600 text-white font-extrabold text-xs">${esc(ctaText)}</div>` : ''}
+            <div class="text-[11px] text-slate-400">הבנתי, סגור הודעה</div>
+          `;
+        }
+      }
+
+      ['bc-title', 'bc-msg', 'bc-reward-type', 'bc-reward-amount', 'bc-img-url', 'bc-cta'].forEach((id) => {
+        document.getElementById(id)?.addEventListener('input', updateBroadcastPreview);
+        document.getElementById(id)?.addEventListener('change', updateBroadcastPreview);
+      });
+      document.getElementById('bc-img-file')?.addEventListener('change', (e) => {
+        const f = e.target.files?.[0];
+        if (!f) { bcUploadedDataUrl = ''; return updateBroadcastPreview(); }
+        const reader = new FileReader();
+        reader.onload = () => { bcUploadedDataUrl = String(reader.result || '').slice(0, 175000); updateBroadcastPreview(); };
+        reader.readAsDataURL(f);
+      });
+      updateBroadcastPreview();
+
       document.getElementById('broadcast-create-form').addEventListener('submit', async (e) => {
         e.preventDefault();
+        const rType = document.getElementById('bc-reward-type').value;
         const { ok, data } = await adminPost({
           action: 'admin_create_broadcast',
           title: document.getElementById('bc-title').value.trim(),
           message: document.getElementById('bc-msg').value.trim(),
-          giftMinutes: Number(document.getElementById('bc-gift-mins').value) || 0,
+          rewardType: rType,
+          rewardAmount: rType === 'none' ? 0 : Number(document.getElementById('bc-reward-amount').value) || 20,
+          imageUrl: bcUploadedDataUrl || document.getElementById('bc-img-url').value.trim(),
           ctaLabel: document.getElementById('bc-cta').value.trim(),
         });
         if (ok && data.ok) {
           e.target.reset();
-          toast('ההודעה הקופצת עלתה לאוויר לכל המשתמשים!');
+          bcUploadedDataUrl = '';
+          updateBroadcastPreview();
+          toast('ההודעה הקופצת עלתה לאוויר מיד לכל המשתמשים!');
           fetchOverview();
         } else toast(data.error || 'שגיאה');
       });
@@ -817,7 +891,12 @@
         }
       });
 
-      if (adminPwd) fetchOverview();
+      if (adminPwd) {
+        fetchOverview();
+        setInterval(() => {
+          if (adminPwd && !inspectedUserKey) fetchOverview();
+        }, 20000);
+      }
     </script>
   </body>
 </html>

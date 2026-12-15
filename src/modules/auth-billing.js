@@ -128,15 +128,27 @@ export function openAuthGateModal({ reason = '', onReady = null } = {}) {
     }
   }
 
+  // Security: NEVER pre-fill private details when user is logged out!
+  const nameWrap = document.getElementById('auth-name-wrap');
   const nameIn = document.getElementById('auth-name-input');
   const emailIn = document.getElementById('auth-email-input');
   const phoneIn = document.getElementById('auth-phone-input');
-  if (nameIn && store.authUser?.name) nameIn.value = store.authUser.name;
-  if (emailIn && (store.authUser?.email || store.deliveryEmail)) {
-    emailIn.value = store.authUser?.email || store.deliveryEmail;
-  }
-  if (phoneIn && (store.authUser?.phone || store.kosherAuthPhone || store.deliveryPhone)) {
-    phoneIn.value = store.authUser?.phone || store.kosherAuthPhone || store.deliveryPhone;
+  const otpIn = document.getElementById('auth-otp-input');
+  const codeStep = document.getElementById('auth-code-step');
+  const codeStatus = document.getElementById('auth-code-status');
+
+  if (isUserLoggedIn()) {
+    if (nameIn) nameIn.value = store.authUser.name || '';
+    if (emailIn) emailIn.value = store.authUser.email || '';
+    if (phoneIn) phoneIn.value = store.authUser.phone || '';
+  } else {
+    if (nameIn) nameIn.value = '';
+    if (emailIn) emailIn.value = '';
+    if (phoneIn) phoneIn.value = '';
+    if (otpIn) otpIn.value = '';
+    nameWrap?.classList.add('hidden');
+    codeStep?.classList.add('hidden');
+    codeStatus?.classList.add('hidden');
   }
 
   modal?.classList.remove('hidden');
@@ -444,6 +456,16 @@ export function logoutUserAccount() {
   store.totalGenerations = 0;
   store.estimatedSavedIls = 0;
   if (store.alonConfig) store.alonConfig.ownerContact = '';
+  try {
+    localStorage.removeItem('kol_hasefer_last_alon_owner');
+  } catch {
+    // ignore
+  }
+  const alonAuto = document.getElementById('alon-auto-owner-badge');
+  if (alonAuto) alonAuto.textContent = 'התחבר לחשבון שלך כדי לשמור את העלון השבועי אוטומטית';
+  const alonSaveMode = document.getElementById('alon-save-mode-badge');
+  if (alonSaveMode) alonSaveMode.textContent = '';
+  document.getElementById('alon-returning-owner-banner')?.classList.add('hidden');
 
   ['pa-edit-name', 'pa-edit-email', 'pa-edit-phone', 'delivery-email-input', 'delivery-phone-input'].forEach((id) => {
     const el = document.getElementById(id);

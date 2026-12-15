@@ -14,6 +14,7 @@
  */
 
 import { pushUserNotification } from './_handlers/accounts.js';
+import { dbDelete, dbGet, dbList, dbSet, getSupabase } from './_lib/db-store.js';
 import { applyCors, checkRateLimit } from './_lib/security.js';
 
 const MAX_COMMENT_CHARS = 400;
@@ -103,11 +104,42 @@ if (!globalThis.__KH_LIBRARY_COMMENTS || globalThis.__KH_LIBRARY_COMMENTS.length
   globalThis.__KH_LIBRARY_COMMENTS = [...SEED_COMMENTS];
 }
 
-function getSupabase() {
-  const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) return null;
-  return { url: url.replace(/\/$/, ''), key };
+async function getAllPersistedComments() {
+  const kvComments = await dbList('cmt', 500);
+  const sb = getSupabase();
+  let sbComments = [];
+  if (sb) {
+    try {
+      const r = await fetch(`${sb.url}/rest/v1/library_comments?order=created_at.asc&limit=500`, {
+        headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+        signal: AbortSignal.timeout(4000),
+      });
+      if (r.ok) {
+        const rows = await r.json();
+        if (Array.isArray(rows)) sbComments = rows;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  const map = new Map();
+  // Seed comments ONLY if no DB rows exist at all (local offline dev)
+  if (!sb && kvComments.length === 0) {
+    for (const c of globalThis.__KH_LIBRARY_COMMENTS || []) {
+      if (c && c.id) map.set(c.id, c);
+    }
+  }
+  for (const c of sbComments) {
+    if (c && c.id) map.set(c.id, c);
+  }
+  // KV comments carry full threading/author/edit metadata, so merge on top
+  for (const c of kvComments) {
+    if (c && c.id) {
+      map.set(c.id, { ...(map.get(c.id) || {}), ...c });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
 }
 
 export default async function handler(req, res) {
@@ -126,46 +158,15 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const action = String(req.query?.action || '').trim();
 
-    // Paginated comments fetch for high-scale threads
+    // Paginated comments fetch for high-scale threads (100% persisted!)
     if (action === 'comments') {
       const itemId = String(req.query?.itemId || '').trim();
       const page = Math.max(1, Number(req.query?.page) || 1);
-      const limit = Math.min(50, Math.max(5, Number(req.query?.limit) || 20));
+      const limit = Math.min(100, Math.max(5, Number(req.query?.limit) || 50));
       const offset = (page - 1) * limit;
 
-      if (sb && itemId) {
-        try {
-          const r = await fetch(
-            `${sb.url}/rest/v1/library_comments?item_id=eq.${encodeURIComponent(itemId)}&order=created_at.asc&limit=${limit}&offset=${offset}`,
-            {
-              headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
-              signal: AbortSignal.timeout(4000),
-            },
-          );
-          if (r.ok) {
-            const rows = await r.json();
-            // Merge with any in-memory comments for this exact itemId (deduped by id)
-            const memForItem = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === itemId);
-            const map = new Map();
-            for (const c of [...rows, ...memForItem]) {
-              if (c && c.id && c.item_id === itemId) map.set(c.id, c);
-            }
-            const merged = Array.from(map.values()).sort(
-              (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0),
-            );
-            merged.forEach((c, i) => {
-              if (!c.comment_number) c.comment_number = i + 1;
-            });
-            return res.status(200).json({ ok: true, comments: merged, page, total: merged.length, hasMore: rows.length === limit });
-          }
-        } catch {
-          // fallback
-        }
-      }
-
-      const all = globalThis.__KH_LIBRARY_COMMENTS
-        .filter((c) => c.item_id === itemId)
-        .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+      const allPersisted = await getAllPersistedComments();
+      const all = allPersisted.filter((c) => c.item_id === itemId);
       all.forEach((c, i) => {
         if (!c.comment_number) c.comment_number = i + 1;
       });
@@ -215,6 +216,7 @@ export default async function handler(req, res) {
       }
     }
 
+    const allComments = await getAllPersistedComments();
     const filtered = items
       .filter((item) => {
         // Enforce private item isolation!
@@ -225,10 +227,11 @@ export default async function handler(req, res) {
         return hay.includes(q);
       })
       .map((item) => {
-        const itemComments = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === item.id);
+        const itemComments = allComments.filter((c) => c.item_id === item.id);
         return {
           ...item,
-          commentsCount: Math.max(Number(item.commentsCount) || 0, itemComments.length),
+          // Exact real count of persisted comments for THIS item only (zero phantom counts!)
+          commentsCount: itemComments.length,
           recentComments: itemComments.slice(-5),
         };
       });
@@ -417,7 +420,8 @@ export default async function handler(req, res) {
 
       const target = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === id);
       const parentId = String(body.parentId || '').trim() || null;
-      const existingForItem = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === id);
+      const allCommentsBefore = await getAllPersistedComments();
+      const existingForItem = allCommentsBefore.filter((c) => c.item_id === id);
       const commentNumber = existingForItem.length + 1;
 
       const commentObj = {
@@ -437,12 +441,15 @@ export default async function handler(req, res) {
         edited_at: null,
       };
 
+      // Persist durably in Supabase KV (works across all Vercel serverless instances!)
+      await dbSet('cmt', commentObj.id, commentObj);
       globalThis.__KH_LIBRARY_COMMENTS.push(commentObj);
-      const exactCount = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === id).length;
+      const exactCount = existingForItem.length + 1;
+
       if (target) {
         target.commentsCount = exactCount;
         if (target.ownerId && target.ownerId !== 'system_seed') {
-          pushUserNotification(target.ownerId, {
+          await pushUserNotification(target.ownerId, {
             title: `תגובה חדשה (#${commentNumber}) על "${target.title}"`,
             body: `${senderName}: "${message.slice(0, 140)}"`,
             libraryItemId: target.id,
@@ -451,7 +458,35 @@ export default async function handler(req, res) {
       }
 
       if (sb) {
-        // Persist cleanly using guaranteed Supabase schema columns so insert never fails with 400!
+        // Ensure parent item exists in library_items so FK never fails for seed items!
+        if (target) {
+          await fetch(`${sb.url}/rest/v1/library_items?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+              apikey: sb.key,
+              Authorization: `Bearer ${sb.key}`,
+              'Content-Type': 'application/json',
+              Prefer: 'resolution=ignore-duplicates,return=minimal',
+            },
+            body: JSON.stringify({
+              id: target.id,
+              title: target.title,
+              category: target.category,
+              topic: target.topic || '',
+              author_name: target.authorName || 'לומד תורה',
+              owner_id: target.ownerId || 'system_seed',
+              visibility: target.visibility || 'public',
+              summary: target.summary || '',
+              content: target.content || '',
+              file_type: target.fileType || 'doc',
+              downloads: Number(target.downloads) || 0,
+              comments_count: exactCount,
+              created_at: target.createdAt || new Date().toISOString(),
+            }),
+            signal: AbortSignal.timeout(3500),
+          }).catch(() => {});
+        }
+
         const dbRow = {
           id: commentObj.id,
           item_id: commentObj.item_id,
@@ -498,7 +533,7 @@ export default async function handler(req, res) {
       if (!commentId || !message) {
         return res.status(400).json({ ok: false, error: 'חסר מזהה תגובה או טקסט לעדכון' });
       }
-      const cmt = globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
+      const cmt = (await dbGet('cmt', commentId)) || globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
       if (!cmt) return res.status(404).json({ ok: false, error: 'התגובה לא נמצאה' });
 
       const isAuthor =
@@ -515,6 +550,12 @@ export default async function handler(req, res) {
 
       cmt.body_text = message;
       cmt.edited_at = new Date().toISOString();
+      await dbSet('cmt', commentId, cmt);
+      const memRef = globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
+      if (memRef) {
+        memRef.body_text = message;
+        memRef.edited_at = cmt.edited_at;
+      }
 
       if (sb) {
         await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
@@ -533,7 +574,7 @@ export default async function handler(req, res) {
       const itemId = String(body.itemId || '').trim();
       const requesterId = String(body.ownerId || body.authorId || '').trim();
       const requesterPhone = String(body.authorPhone || '').replace(/\D/g, '');
-      const cmt = globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
+      const cmt = (await dbGet('cmt', commentId)) || globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
 
       if (cmt) {
         const item = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === cmt.item_id);
@@ -553,8 +594,10 @@ export default async function handler(req, res) {
       }
 
       const affectedItemId = cmt?.item_id || itemId;
+      await dbDelete('cmt', commentId);
       globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.id !== commentId);
-      const exactCount = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === affectedItemId).length;
+      const remaining = (await getAllPersistedComments()).filter((c) => c.item_id === affectedItemId);
+      const exactCount = remaining.length;
       const targetItem = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === affectedItemId);
       if (targetItem) targetItem.commentsCount = exactCount;
 

@@ -310,7 +310,10 @@ function renderCommentTreeHtml(comments, itemId, isMine, parentId = null, depth 
       const canEdit = isAuthor && ageMs <= 60 * 1000;
       const canDelete = isMine || (isAuthor && ageMs <= 5 * 60 * 1000);
       const editSecLeft = canEdit ? Math.max(1, Math.ceil((60000 - ageMs) / 1000)) : 0;
-      const indentCls = depth > 0 ? `mr-4 sm:mr-8 border-r-2 ${depthBorders[depth % depthBorders.length]} pr-3 mt-2` : 'mt-3';
+      const indentCls =
+        depth > 0
+          ? `relative mr-4 sm:mr-7 pr-4 mt-2.5 before:content-[''] before:absolute before:top-0 before:right-0 before:w-3.5 before:h-7 before:border-r-2 before:border-b-2 before:${depthBorders[depth % depthBorders.length]} before:rounded-br-xl after:content-[''] after:absolute after:top-0 after:bottom-0 after:right-0 after:border-r-2 after:${depthBorders[depth % depthBorders.length]} after:opacity-45`
+          : 'mt-3';
       const cardBg = depth === 0 ? 'bg-white border-slate-200' : depth === 1 ? 'bg-amber-50/45 border-gold-border/80' : 'bg-indigo-50/35 border-indigo-200/70';
 
       return `<div class="${indentCls}" data-cmt-wrap="${escapeHtml(c.id)}">
@@ -467,8 +470,22 @@ export async function openLibraryReader(itemId, { justUploaded = false } = {}) {
   renderReaderComments(item, isMine);
 
   const nameIn = document.getElementById('reader-comment-name');
-  if (nameIn && !nameIn.value && store.authUser?.name) {
-    nameIn.value = store.authUser.name;
+  const loggedBadge = document.getElementById('reader-comment-logged-as');
+  if (isUserLoggedIn()) {
+    if (nameIn) {
+      nameIn.value = store.authUser.name;
+      nameIn.classList.add('hidden');
+    }
+    if (loggedBadge) {
+      loggedBadge.textContent = `מגיב כ: ${store.authUser.name}`;
+      loggedBadge.classList.remove('hidden');
+    }
+  } else {
+    if (nameIn) {
+      nameIn.value = '';
+      nameIn.classList.remove('hidden');
+    }
+    loggedBadge?.classList.add('hidden');
   }
 
   modal.classList.remove('hidden');

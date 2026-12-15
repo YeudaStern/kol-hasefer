@@ -765,38 +765,9 @@ export async function loadAndRenderFloatingDonation() {
     activeServerDedications = [];
   }
 
-  // Refresh top dedication bar with newly fetched donors/dedications
+  // Refresh top dedication bar with newly fetched donors/dedications (do NOT annoy users with recurring popup on every render!)
   renderDedicationMarquee();
-
-  const modal = document.getElementById('floating-donation-banner');
-  if (!modal) return;
-
-  const userId = getActiveOwnerId();
-  const available = activePools.find((p) => p.remainingAmount > 0 && !(p.claimedBy || []).includes(userId));
-  if (!available) {
-    dismissFloatingDonation();
-    return;
-  }
-
-  const unitLabel = available.resourceType === 'pages' ? 'דפי כתב יד' : 'דקות תמלול';
-  const icon = DEDICATION_ICONS[available.dedicationType] || '🕯️';
-  const msgEl = document.getElementById('floating-donation-msg');
-  const subEl = document.getElementById('floating-donation-sub');
-  const claimBtn = document.getElementById('btn-claim-floating-donation');
-
-  if (msgEl) {
-    msgEl.textContent = `${icon} נותרו ${available.remainingAmount} מתוך ${available.totalAmount} ${unitLabel} בחינם בנושא: ${available.topic}!`;
-  }
-  if (subEl) {
-    subEl.textContent = `הוקדש ${available.dedicationType} ${available.dedicationText} (עד ${available.maxPerUser} לכל לומד)`;
-  }
-  if (claimBtn) {
-    claimBtn.setAttribute('data-claim-pool-id', available.id);
-    claimBtn.textContent = `תפוס ${available.maxPerUser} ${available.resourceType === 'pages' ? 'דפים' : 'דקות'} ונצל עכשיו`;
-  }
-
-  modal.classList.remove('hidden');
-  modal.classList.add('flex');
+  dismissFloatingDonation();
 }
 
 export async function claimFloatingDonation(onNavigate) {
@@ -1082,6 +1053,8 @@ export function dismissAdminBroadcast() {
   }
 }
 
+let broadcastPollTimer = null;
+
 export async function loadAndRenderAdminBroadcast() {
   try {
     const key = store.authUser?.accountKey || store.authUser?.email || store.authUser?.phone || store.clientId;
@@ -1090,21 +1063,45 @@ export async function loadAndRenderAdminBroadcast() {
     const list = Array.isArray(data.broadcasts) ? data.broadcasts : [];
     const seen = JSON.parse(sessionStorage.getItem('kh_seen_broadcasts') || '[]');
     const next = list.find((b) => !seen.includes(b.id) && !b.claimedByMe);
-    if (!next) return;
 
-    activeBroadcastId = next.id;
     const modal = document.getElementById('admin-broadcast-modal');
+    if (!modal) return;
+    if (!next) {
+      // If active broadcast was recalled/deleted by admin, hide it immediately!
+      if (activeBroadcastId && !list.some((b) => b.id === activeBroadcastId)) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        activeBroadcastId = null;
+      }
+      return;
+    }
+
+    if (activeBroadcastId === next.id && !modal.classList.contains('hidden')) return;
+    activeBroadcastId = next.id;
+
     const titleEl = document.getElementById('bc-modal-title');
     const bodyEl = document.getElementById('bc-modal-body');
+    const imgEl = document.getElementById('bc-modal-image');
     const giftBtn = document.getElementById('btn-bc-claim-gift');
-    if (!modal) return;
 
     if (titleEl) titleEl.textContent = next.title || 'הודעה מיוחדת מהנהלת קול הספר AI';
     if (bodyEl) bodyEl.textContent = next.message || '';
+    if (imgEl) {
+      if (next.imageUrl) {
+        imgEl.src = next.imageUrl;
+        imgEl.classList.remove('hidden');
+      } else {
+        imgEl.src = '';
+        imgEl.classList.add('hidden');
+      }
+    }
+
+    const rewardType = next.rewardType || (next.giftMinutes > 0 ? 'minutes' : 'none');
+    const rewardAmount = Number(next.rewardAmount ?? next.giftMinutes ?? 0);
     if (giftBtn) {
-      if (next.giftMinutes && Number(next.giftMinutes) > 0) {
+      if (rewardType !== 'none' && rewardAmount > 0) {
         giftBtn.classList.remove('hidden');
-        giftBtn.textContent = next.ctaLabel || `🎁 קבל ${next.giftMinutes} דקות מתנה עכשיו!`;
+        giftBtn.textContent = next.ctaLabel || `🎁 קבל מתנה עכשיו!`;
         giftBtn.setAttribute('data-bc-id', next.id);
       } else {
         giftBtn.classList.add('hidden');
@@ -1115,6 +1112,12 @@ export async function loadAndRenderAdminBroadcast() {
   } catch {
     // ignore
   }
+}
+
+export function startAdminBroadcastPolling() {
+  loadAndRenderAdminBroadcast();
+  if (broadcastPollTimer) clearInterval(broadcastPollTimer);
+  broadcastPollTimer = setInterval(loadAndRenderAdminBroadcast, 12000);
 }
 
 export async function claimAdminBroadcastGift() {
@@ -1130,11 +1133,17 @@ export async function claimAdminBroadcastGift() {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) throw new Error(data.error || 'לא ניתן לאסוף את המתנה');
-    store.minutes = (Number(store.minutes) || 0) + Number(data.grantedMinutes || 0);
+    const rType = data.rewardType || 'minutes';
+    const rAmt = Number(data.rewardAmount ?? data.grantedMinutes ?? 0);
+    if (rType === 'pages') store.pages = (Number(store.pages) || 0) + rAmt;
+    else if (rType === 'alon') store.alonCredits = (Number(store.alonCredits) || 0) + rAmt;
+    else store.minutes = (Number(store.minutes) || 0) + rAmt;
+
     persistState();
     updateBalanceUI();
     dismissAdminBroadcast();
-    showToast(`🎉 קיבלת ${data.grantedMinutes} דקות מתנה לחשבונך!`, 'success');
+    const labelMap = { minutes: 'דקות תמלול', pages: 'דפי כתב יד', alon: 'גיליונות עלון שבת' };
+    showToast(`🎉 קיבלת ${rAmt} ${labelMap[rType] || 'דקות'} מתנה לחשבונך!`, 'success');
   } catch (err) {
     showToast(err.message || 'שגיאה בקבלת המתנה', 'error');
   }

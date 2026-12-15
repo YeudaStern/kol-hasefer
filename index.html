@@ -1380,12 +1380,13 @@
         <!-- STEP 3: CANVA-LIKE VISUAL LAYOUT STUDIO -->
         <div id="alon-review-anchor" class="space-y-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
+            <div class="flex items-center gap-2.5 flex-wrap">
               <span class="w-7 h-7 rounded-lg bg-emerald-700 text-white font-extrabold text-xs flex items-center justify-center">3</span>
               <div>
                 <h2 class="font-torah text-2xl font-bold text-midnight leading-tight">סטודיו עימוד חופשי (גרירה בין עמודים וצבעים)</h2>
                 <p class="text-xs text-slate-500">גרור כל מאמר לעמוד שתרצה, בחר טורים או תיבה מודגשת, שנה צבעים וצפה בתצוגה מקדימה חיה</p>
               </div>
+              <button id="btn-alon-fullscreen" type="button" class="mr-auto px-3.5 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">⛶ פתח סטודיו עלון במסך מלא</button>
             </div>
             <span id="alon-approval-status" class="text-xs font-bold text-slate-600 bg-white px-3 py-1.5 rounded-xl border border-slate-200"></span>
           </div>
@@ -2647,8 +2648,8 @@
     </div>
 
     <!-- ==================== AUTH + MOCK BILLING GATE MODAL ==================== -->
-    <div id="auth-gate-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/65 backdrop-blur-xs p-4">
-      <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gold-border space-y-4">
+    <div id="auth-gate-modal" class="hidden fixed inset-0 z-50 items-center justify-center bg-midnight/65 backdrop-blur-xs p-3 sm:p-4 overflow-y-auto">
+      <div class="bg-white rounded-3xl max-w-md w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-gold-border space-y-3.5 my-auto">
         <div class="flex items-center justify-between">
           <h2 class="font-torah text-2xl font-bold text-midnight">התחברות והפעלת גינרוט</h2>
           <button id="btn-close-auth-gate" type="button" class="p-1.5 rounded-lg hover:bg-slate-100"><i data-lucide="x" class="w-5 h-5"></i></button>
@@ -2677,6 +2678,7 @@
             <div class="flex items-center gap-2">
               <select id="auth-verify-channel" class="flex-1 px-2.5 py-2 rounded-xl bg-white border border-slate-200 font-bold text-midnight">
                 <option value="email">📧 שלח קוד למייל</option>
+                <option value="whatsapp">💚 שלח קוד בווצאפ (WhatsApp)</option>
                 <option value="sms">💬 שלח קוד בהודעת SMS</option>
                 <option value="call">📞 קבל קוד בשיחה קולית</option>
               </select>
@@ -2915,9 +2917,10 @@
             <div id="reader-reply-indicator" class="hidden p-2.5 rounded-xl bg-gold-soft border border-gold text-xs text-midnight flex items-center justify-between"></div>
 
             <form id="reader-comment-form" class="space-y-2.5">
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input id="reader-comment-name" type="text" placeholder="שמך" class="px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
-                <input id="reader-comment-msg" type="text" maxlength="400" required placeholder="כתוב תגובה, הערה למדנית או שאלה (עד 400 תווים)..." class="sm:col-span-2 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+              <div id="reader-comment-logged-as" class="hidden text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl inline-block"></div>
+              <div class="flex flex-col sm:flex-row gap-2">
+                <input id="reader-comment-name" type="text" placeholder="שמך" class="sm:w-44 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+                <input id="reader-comment-msg" type="text" maxlength="400" required placeholder="כתוב תגובה, הערה למדנית או שאלה (עד 400 תווים)..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
               </div>
               <div class="flex justify-end">
                 <button type="submit" class="px-5 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">פרסם תגובה</button>
@@ -3075,6 +3078,7 @@
           📢 הודעה מיוחדת מהנהלת קול הספר AI
         </div>
         <h2 id="bc-modal-title" class="font-torah text-2xl font-bold text-gold-light"></h2>
+        <img id="bc-modal-image" src="" alt="" class="hidden w-full max-h-52 object-cover rounded-2xl border border-gold/40 mx-auto" />
         <p id="bc-modal-body" class="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap"></p>
         <div class="flex flex-col gap-2 pt-1">
           <button id="btn-bc-claim-gift" type="button" class="hidden w-full py-3 rounded-2xl bg-gradient-to-l from-amber-500 via-gold to-amber-600 hover:opacity-95 text-white font-extrabold text-sm shadow-elevated transition">

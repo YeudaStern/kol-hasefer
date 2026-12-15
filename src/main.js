@@ -99,6 +99,7 @@ import {
   renderLoadingDedicationSlot,
   renderPersonalDedicationStatus,
   saveDailyDedication,
+  startAdminBroadcastPolling,
   submitAiImprovementFeedback,
   submitGuestDedication,
   submitSponsoredDonation,
@@ -1242,6 +1243,16 @@ function bindEvents() {
   document.getElementById('alon-sponsor-form')?.addEventListener('submit', submitAlonSponsorship);
   document.getElementById('btn-post-draft-export')?.addEventListener('click', exportApprovedAlonPdf);
   document.getElementById('btn-post-draft-edit')?.addEventListener('click', closeAlonPostDraftModal);
+  document.getElementById('btn-alon-fullscreen')?.addEventListener('click', () => {
+    const el = document.getElementById('alon-review-anchor');
+    if (!el) return;
+    if (!document.fullscreenElement) {
+      el.classList.add('bg-[#f8fafc]', 'p-5', 'overflow-y-auto');
+      el.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  });
 
   // Paid Timed Dedication Presets & Live Preview
   document.querySelectorAll('[data-ded-preset]').forEach((btn) => {
@@ -1332,7 +1343,7 @@ function init() {
   renderHolidayOfferBanner();
   updateDonationCostPreview();
   loadAndRenderFloatingDonation();
-  loadAndRenderAdminBroadcast();
+  startAdminBroadcastPolling();
   checkImpersonateLoginFromUrl();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);

@@ -26,7 +26,7 @@ import { renderLiveA4Canvas } from './alon-canvas-editor.js';
 import { compressImageForOcr } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { renderAlonCitiesPreview } from '../ui/parasha-bar.js';
-import { getActiveOwnerId } from './auth-billing.js';
+import { getActiveOwnerId, isUserLoggedIn } from './auth-billing.js';
 import { renderLoadingDedicationSlot } from './community-features.js';
 import { showToast } from '../ui/toast.js';
 import { addToHistory } from './history-drawer.js';
@@ -594,9 +594,11 @@ export function renderAlonBuilderUI() {
   const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
   const palette = resolveAlonPalette(cfg);
 
-  // Auto-bind Alon weekly owner ID from logged-in account!
-  if (store.authUser && (store.authUser.email || store.authUser.phone)) {
+  // Security: Auto-bind Alon weekly owner ID ONLY when actually logged in! Never leak old emails when logged out!
+  if (isUserLoggedIn() && (store.authUser.email || store.authUser.phone)) {
     cfg.ownerContact = store.authUser.email || store.authUser.phone;
+  } else {
+    cfg.ownerContact = '';
   }
   const autoBadge = document.getElementById('alon-auto-owner-badge');
   if (autoBadge) {
@@ -604,6 +606,12 @@ export function renderAlonBuilderUI() {
       ? `✓ מזוהה אוטומטית מהחשבון שלך: ${cfg.ownerContact}`
       : 'התחבר לחשבון שלך כדי לשמור את העלון השבועי אוטומטית';
   }
+  const saveBadge = document.getElementById('alon-save-mode-badge');
+  if (saveBadge) {
+    saveBadge.classList.add('hidden');
+    saveBadge.textContent = '';
+  }
+  document.getElementById('alon-returning-owner-banner')?.classList.add('hidden');
 
   loadAlonSponsorsQueue();
 

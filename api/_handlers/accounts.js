@@ -1,15 +1,11 @@
 /**
- * Persistent User Accounts & Multi-Channel OTP Auth API (Email / SMS / Voice Call).
- * Stores full user state (profile, balances, history, purchases, notifications) across sessions,
- * and supports permanent account deletion & admin management.
+ * Real Persistent User Accounts, Multi-Channel OTP Auth (Email / SMS / WhatsApp / Voice),
+ * Broadcast Popups (with optional Reward + Image), and One-Time Admin Impersonation.
+ * 100% backed by Supabase via db-store.js so state survives across all Vercel serverless lambdas!
  */
 
+import { dbDelete, dbGet, dbList, dbSet } from '../_lib/db-store.js';
 import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
-
-globalThis.__KH_ACCOUNTS = globalThis.__KH_ACCOUNTS || {};
-globalThis.__KH_AUTH_CODES = globalThis.__KH_AUTH_CODES || {};
-globalThis.__KH_BROADCASTS = globalThis.__KH_BROADCASTS || [];
-globalThis.__KH_IMPERSONATE_TOKENS = globalThis.__KH_IMPERSONATE_TOKENS || {};
 
 export function normalizeAccountKey(identifier) {
   const raw = String(identifier || '').trim();
@@ -20,17 +16,16 @@ export function normalizeAccountKey(identifier) {
   return digits ? `phone:${digits}` : `id:${raw.toLowerCase()}`;
 }
 
-export function pushUserNotification(ownerIdOrKey, notif) {
-  const accounts = globalThis.__KH_ACCOUNTS || {};
+export async function pushUserNotification(ownerIdOrKey, notif) {
+  const accounts = await dbList('account', 300);
   const entry = {
     id: `ntf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
     read: false,
     createdAt: new Date().toISOString(),
     ...notif,
   };
-  // Match by exact key, ownerId, email, or phone
   const cleanTarget = String(ownerIdOrKey || '').toLowerCase();
-  for (const acc of Object.values(accounts)) {
+  for (const acc of accounts) {
     const keys = [
       acc.accountKey,
       acc.email ? `u:${acc.email.toLowerCase()}` : '',
@@ -38,8 +33,107 @@ export function pushUserNotification(ownerIdOrKey, notif) {
     ].map((k) => String(k || '').toLowerCase());
     if (keys.includes(cleanTarget)) {
       acc.notifications = [entry, ...(acc.notifications || [])].slice(0, 50);
+      await dbSet('account', acc.accountKey, acc);
     }
   }
+}
+
+async function sendRealOtp({ identifier, channel, code }) {
+  // 1. Real Email via Resend
+  if (channel === 'email' && identifier.includes('@') && process.env.RESEND_API_KEY) {
+    try {
+      const mailResp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.EMAIL_FROM || 'קול הספר AI <onboarding@resend.dev>',
+          to: [identifier],
+          subject: `קוד התחברות לקול הספר AI: ${code}`,
+          text: `שלום,\nקוד האימות שלך להתחברות לקול הספר AI הוא: ${code}\nהקוד תקף ל-10 דקות.`,
+          html: `<div dir="rtl" style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;border:1px solid #EED9A9;border-radius:14px;">
+            <h2 style="color:#0B132B;">קוד התחברות — קול הספר AI</h2>
+            <p>קוד האימות החד-פעמי שלך:</p>
+            <div style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#C6922E;background:#0B132B;padding:14px;border-radius:10px;text-align:center;">${escapeHtml(code)}</div>
+            <p style="font-size:12px;color:#64748B;margin-top:12px;">הקוד תקף ל-10 דקות.</p>
+          </div>`,
+        }),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (mailResp.ok) return { delivered: true, provider: 'resend' };
+    } catch {
+      // fall through
+    }
+  }
+
+  // 2. Real WhatsApp via Green API (if configured)
+  if (channel === 'whatsapp' && !identifier.includes('@') && process.env.GREEN_API_ID && process.env.GREEN_API_TOKEN) {
+    try {
+      let digits = identifier.replace(/\D/g, '');
+      if (digits.startsWith('0')) digits = '972' + digits.slice(1);
+      const r = await fetch(
+        `https://api.green-api.com/waInstance${process.env.GREEN_API_ID}/sendMessage/${process.env.GREEN_API_TOKEN}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            chatId: `${digits}@c.us`,
+            message: `קול הספר AI\nקוד האימות שלך להתחברות: *${code}*\n(תקף ל-10 דקות)`,
+          }),
+          signal: AbortSignal.timeout(7000),
+        },
+      );
+      if (r.ok) return { delivered: true, provider: 'whatsapp' };
+    } catch {
+      // fall through
+    }
+  }
+
+  // 3. Real SMS via Twilio (if configured)
+  if (channel === 'sms' && !identifier.includes('@') && process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN && process.env.TWILIO_FROM_NUMBER) {
+    try {
+      let digits = identifier.replace(/\D/g, '');
+      if (digits.startsWith('0')) digits = '+972' + digits.slice(1);
+      else if (!digits.startsWith('+')) digits = '+' + digits;
+      const auth = Buffer.from(`${process.env.TWILIO_ACCOUNT_SID}:${process.env.TWILIO_AUTH_TOKEN}`).toString('base64');
+      const form = new URLSearchParams({
+        To: digits,
+        From: process.env.TWILIO_FROM_NUMBER,
+        Body: `קול הספר AI - קוד האימות שלך: ${code}`,
+      });
+      const r = await fetch(
+        `https://api.twilio.com/2010-04-01/Accounts/${process.env.TWILIO_ACCOUNT_SID}/Messages.json`,
+        {
+          method: 'POST',
+          headers: { Authorization: `Basic ${auth}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: form.toString(),
+          signal: AbortSignal.timeout(7000),
+        },
+      );
+      if (r.ok) return { delivered: true, provider: 'twilio' };
+    } catch {
+      // fall through
+    }
+  }
+
+  // 4. Real Voice Call OTP via Webhook
+  if (channel === 'call' && !identifier.includes('@') && process.env.VOICE_OTP_WEBHOOK_URL) {
+    try {
+      const vr = await fetch(process.env.VOICE_OTP_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: identifier.replace(/\D/g, ''), code }),
+        signal: AbortSignal.timeout(7000),
+      });
+      if (vr.ok) return { delivered: true, provider: 'voice_webhook' };
+    } catch {
+      // fall through
+    }
+  }
+
+  return { delivered: false, provider: 'none' };
 }
 
 export default async function handler(req, res) {
@@ -48,7 +142,7 @@ export default async function handler(req, res) {
   }
   if (req.method === 'OPTIONS') return res.status(204).end();
 
-  const rl = checkRateLimit(req, { bucket: 'accounts', maxRequests: 50, windowMs: 60_000 });
+  const rl = checkRateLimit(req, { bucket: 'accounts', maxRequests: 60, windowMs: 60_000 });
   if (!rl.allowed) {
     return res.status(429).json({ ok: false, error: 'יותר מדי בקשות. המתן מעט.' });
   }
@@ -56,7 +150,8 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     if (req.query?.action === 'broadcasts') {
       const accountKey = normalizeAccountKey(req.query?.accountKey || '');
-      const active = (globalThis.__KH_BROADCASTS || []).filter((b) => b.active !== false);
+      const all = await dbList('broadcast', 30);
+      const active = all.filter((b) => b && b.active !== false);
       return res.status(200).json({
         ok: true,
         broadcasts: active.map((b) => ({
@@ -66,10 +161,7 @@ export default async function handler(req, res) {
       });
     }
     const accountKey = normalizeAccountKey(req.query?.accountKey || req.query?.identifier || '');
-    const acc = accountKey ? globalThis.__KH_ACCOUNTS[accountKey] : null;
-    if (!acc) {
-      return res.status(200).json({ ok: true, account: null });
-    }
+    const acc = accountKey ? await dbGet('account', accountKey) : null;
     return res.status(200).json({ ok: true, account: acc });
   }
 
@@ -90,71 +182,36 @@ export default async function handler(req, res) {
 
   if (action === 'send_code') {
     const identifier = String(body.identifier || '').trim();
-    const channel = ['email', 'sms', 'call'].includes(body.channel) ? body.channel : identifier.includes('@') ? 'email' : 'sms';
+    const channel = ['email', 'sms', 'whatsapp', 'call'].includes(body.channel)
+      ? body.channel
+      : identifier.includes('@')
+        ? 'email'
+        : 'sms';
     const key = normalizeAccountKey(identifier);
     if (!key) {
       return res.status(400).json({ ok: false, error: 'אנא הזן כתובת אימייל או מספר טלפון תקין' });
     }
 
     const code = String(Math.floor(100000 + Math.random() * 900000));
-    globalThis.__KH_AUTH_CODES[key] = {
+    await dbSet('otp', key, {
       code,
       channel,
       expiresAt: Date.now() + 10 * 60 * 1000,
-    };
+      createdAt: new Date().toISOString(),
+    });
 
-    let deliveredExternally = false;
-    if (channel === 'email' && identifier.includes('@') && process.env.RESEND_API_KEY) {
-      try {
-        const mailResp = await fetch('https://api.resend.com/emails', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            from: process.env.EMAIL_FROM || 'קול הספר AI <onboarding@resend.dev>',
-            to: [identifier],
-            subject: `קוד התחברות לקול הספר AI: ${code}`,
-            text: `שלום,\nקוד האימות שלך להתחברות לקול הספר AI הוא: ${code}\nהקוד תקף ל-10 דקות.`,
-            html: `<div dir="rtl" style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;border:1px solid #EED9A9;border-radius:14px;">
-              <h2 style="color:#0B132B;">קוד התחברות — קול הספר AI</h2>
-              <p>קוד האימות החד-פעמי שלך:</p>
-              <div style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#C6922E;background:#0B132B;padding:14px;border-radius:10px;text-align:center;">${escapeHtml(code)}</div>
-              <p style="font-size:12px;color:#64748B;margin-top:12px;">הקוד תקף ל-10 דקות.</p>
-            </div>`,
-          }),
-          signal: AbortSignal.timeout(7000),
-        });
-        deliveredExternally = mailResp.ok;
-      } catch {
-        deliveredExternally = false;
-      }
-    }
+    const delivery = await sendRealOtp({ identifier, channel, code });
+    const existing = await dbGet('account', key);
 
-    if (channel === 'call' && !identifier.includes('@') && process.env.VOICE_OTP_WEBHOOK_URL) {
-      try {
-        const vr = await fetch(process.env.VOICE_OTP_WEBHOOK_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: identifier.replace(/\D/g, ''), code }),
-          signal: AbortSignal.timeout(7000),
-        });
-        deliveredExternally = vr.ok;
-      } catch {
-        deliveredExternally = false;
-      }
-    }
-
-    const existing = globalThis.__KH_ACCOUNTS[key];
     return res.status(200).json({
       ok: true,
       channel,
       existingUser: Boolean(existing),
       existingName: existing?.name || '',
-      deliveredExternally,
-      devFallback: !deliveredExternally,
-      demoCode: deliveredExternally ? undefined : code,
+      deliveredExternally: delivery.delivered,
+      provider: delivery.provider,
+      devFallback: !delivery.delivered,
+      demoCode: delivery.delivered ? undefined : code,
     });
   }
 
@@ -162,19 +219,23 @@ export default async function handler(req, res) {
     const identifier = String(body.identifier || '').trim();
     const code = String(body.code || '').trim();
     const key = normalizeAccountKey(identifier);
-    const saved = globalThis.__KH_AUTH_CODES[key];
+    const saved = await dbGet('otp', key);
 
     if (!saved || saved.expiresAt < Date.now() || saved.code !== code) {
-      return res.status(401).json({ ok: false, error: 'קוד האימות שגוי או שפג תוקפו. נסה שוב.' });
+      return res.status(401).json({ ok: false, error: 'קוד האימות שגוי או שפג תוקפו. שלח קוד חדש ונסה שוב.' });
     }
-    delete globalThis.__KH_AUTH_CODES[key];
+    await dbDelete('otp', key);
 
-    let acc = globalThis.__KH_ACCOUNTS[key];
+    let acc = await dbGet('account', key);
     if (!acc) {
       const isEmail = identifier.includes('@');
+      const cleanName = String(body.name || '').trim();
+      if (!cleanName) {
+        return res.status(400).json({ ok: false, error: 'משתמש חדש — אנא הזן שם מלא להשלמת ההרשמה.' });
+      }
       acc = {
         accountKey: key,
-        name: String(body.name || '').trim() || (isEmail ? identifier.split('@')[0] : 'לומד יקר'),
+        name: cleanName,
         email: String(body.email || (isEmail ? identifier : '')).trim(),
         phone: String(body.phone || (!isEmail ? identifier : '')).trim(),
         cardLast4: String(body.cardLast4 || '4242').replace(/\D/g, '').slice(-4) || '4242',
@@ -185,6 +246,7 @@ export default async function handler(req, res) {
         totalPaidIls: 0,
         totalGenerations: 0,
         estimatedSavedIls: 0,
+        tierOverride: '',
         history: [],
         purchaseHistory: [],
         notifications: [],
@@ -193,17 +255,16 @@ export default async function handler(req, res) {
         createdAt: new Date().toISOString(),
         lastLoginAt: new Date().toISOString(),
       };
-      globalThis.__KH_ACCOUNTS[key] = acc;
     } else {
       if (acc.banned) {
         return res.status(403).json({ ok: false, error: 'חשבון זה הושעה ע״י הנהלת המערכת. פנה לתמיכה.' });
       }
-      if (body.name && String(body.name).trim()) acc.name = String(body.name).trim();
-      if (body.email && String(body.email).trim()) acc.email = String(body.email).trim();
-      if (body.phone && String(body.phone).trim()) acc.phone = String(body.phone).trim();
+      if (body.email && String(body.email).trim() && !acc.email) acc.email = String(body.email).trim();
+      if (body.phone && String(body.phone).trim() && !acc.phone) acc.phone = String(body.phone).trim();
       acc.lastLoginAt = new Date().toISOString();
     }
 
+    await dbSet('account', key, acc);
     return res.status(200).json({ ok: true, account: acc });
   }
 
@@ -211,13 +272,13 @@ export default async function handler(req, res) {
     const key = normalizeAccountKey(body.accountKey || body.identifier || '');
     if (!key) return res.status(400).json({ ok: false, error: 'Missing accountKey' });
 
-    const prev = globalThis.__KH_ACCOUNTS[key] || {
+    const prev = (await dbGet('account', key)) || {
       accountKey: key,
       createdAt: new Date().toISOString(),
       notifications: [],
     };
     const patch = body.state || {};
-    globalThis.__KH_ACCOUNTS[key] = {
+    const updated = {
       ...prev,
       name: patch.name ?? prev.name ?? 'משתמש',
       email: patch.email ?? prev.email ?? '',
@@ -236,16 +297,18 @@ export default async function handler(req, res) {
       updatedAt: new Date().toISOString(),
     };
 
-    return res.status(200).json({ ok: true, account: globalThis.__KH_ACCOUNTS[key] });
+    await dbSet('account', key, updated);
+    return res.status(200).json({ ok: true, account: updated });
   }
 
   if (action === 'mark_notifications_read') {
     const key = normalizeAccountKey(body.accountKey || '');
-    const acc = globalThis.__KH_ACCOUNTS[key];
+    const acc = key ? await dbGet('account', key) : null;
     if (acc && Array.isArray(acc.notifications)) {
       acc.notifications.forEach((n) => {
         n.read = true;
       });
+      await dbSet('account', key, acc);
     }
     return res.status(200).json({ ok: true });
   }
@@ -253,40 +316,53 @@ export default async function handler(req, res) {
   if (action === 'claim_broadcast') {
     const broadcastId = String(body.broadcastId || '').trim();
     const accountKey = normalizeAccountKey(body.accountKey || body.clientId || '');
-    const b = (globalThis.__KH_BROADCASTS || []).find((x) => x.id === broadcastId && x.active !== false);
-    if (!b) return res.status(404).json({ ok: false, error: 'ההודעה אינה פעילה עוד' });
-    if (!b.giftMinutes || b.giftMinutes <= 0) {
-      return res.status(400).json({ ok: false, error: 'הודעה זו אינה כוללת מתנת דקות' });
+    const b = broadcastId ? await dbGet('broadcast', broadcastId) : null;
+    if (!b || b.active === false) return res.status(404).json({ ok: false, error: 'ההודעה אינה פעילה עוד' });
+
+    const rewardType = b.rewardType || (b.giftMinutes > 0 ? 'minutes' : 'none');
+    const rewardAmount = Number(b.rewardAmount ?? b.giftMinutes ?? 0);
+    if (rewardType === 'none' || rewardAmount <= 0) {
+      return res.status(400).json({ ok: false, error: 'הודעה זו אינה כוללת תגמול' });
     }
+
     b.claimedBy = Array.isArray(b.claimedBy) ? b.claimedBy : [];
     if (accountKey && b.claimedBy.includes(accountKey)) {
-      return res.status(400).json({ ok: false, error: 'כבר אספת את דקות המתנה מהודעה זו!' });
+      return res.status(400).json({ ok: false, error: 'כבר אספת את התגמול מהודעה זו!' });
     }
     if (accountKey) b.claimedBy.push(accountKey);
-    const acc = accountKey ? globalThis.__KH_ACCOUNTS[accountKey] : null;
+    await dbSet('broadcast', broadcastId, b);
+
+    const acc = accountKey ? await dbGet('account', accountKey) : null;
     if (acc) {
-      acc.minutes = (Number(acc.minutes) || 0) + Number(b.giftMinutes);
+      if (rewardType === 'pages') acc.pages = (Number(acc.pages) || 0) + rewardAmount;
+      else if (rewardType === 'alon') acc.alonCredits = (Number(acc.alonCredits) || 0) + rewardAmount;
+      else acc.minutes = (Number(acc.minutes) || 0) + rewardAmount;
+      await dbSet('account', accountKey, acc);
     }
-    return res.status(200).json({ ok: true, grantedMinutes: Number(b.giftMinutes) });
+
+    return res.status(200).json({
+      ok: true,
+      rewardType,
+      rewardAmount,
+      grantedMinutes: rewardType === 'minutes' ? rewardAmount : 0,
+    });
   }
 
   if (action === 'impersonate_login') {
     const token = String(body.token || '').trim();
-    const entry = token ? globalThis.__KH_IMPERSONATE_TOKENS[token] : null;
+    const entry = token ? await dbGet('impersonate', token) : null;
     if (!entry || entry.expiresAt < Date.now()) {
       return res.status(401).json({ ok: false, error: 'קישור הכניסה פג תוקף או אינו תקין' });
     }
-    delete globalThis.__KH_IMPERSONATE_TOKENS[token];
-    const acc = globalThis.__KH_ACCOUNTS[entry.accountKey];
+    await dbDelete('impersonate', token);
+    const acc = await dbGet('account', entry.accountKey);
     if (!acc) return res.status(404).json({ ok: false, error: 'החשבון לא נמצא' });
     return res.status(200).json({ ok: true, account: acc });
   }
 
   if (action === 'delete_account') {
     const key = normalizeAccountKey(body.accountKey || '');
-    if (key && globalThis.__KH_ACCOUNTS[key]) {
-      delete globalThis.__KH_ACCOUNTS[key];
-    }
+    if (key) await dbDelete('account', key);
     return res.status(200).json({ ok: true, deleted: true });
   }
 
