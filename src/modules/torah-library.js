@@ -60,13 +60,26 @@ function mergeServerAndLocal(serverItems) {
     if (!it || !it.id) continue;
     const prev = map.get(it.id);
     if (!prev) {
-      map.set(it.id, it);
+      const cleanComments = Array.isArray(it.recentComments)
+        ? it.recentComments.filter((c) => c && c.item_id === it.id)
+        : [];
+      map.set(it.id, {
+        ...it,
+        recentComments: cleanComments,
+        commentsCount: Math.max(Number(it.commentsCount) || 0, cleanComments.length),
+      });
     } else {
+      const mergedCommentsMap = new Map();
+      for (const c of [...(prev.recentComments || []), ...(it.recentComments || [])]) {
+        if (c && c.id && c.item_id === it.id) mergedCommentsMap.set(c.id, c);
+      }
+      const cleanComments = Array.from(mergedCommentsMap.values());
       map.set(it.id, {
         ...prev,
         ...it,
         downloads: Math.max(Number(prev.downloads) || 0, Number(it.downloads) || 0),
-        commentsCount: Math.max(Number(prev.commentsCount) || 0, Number(it.commentsCount) || 0),
+        recentComments: cleanComments,
+        commentsCount: Math.max(Number(it.commentsCount) || 0, cleanComments.length),
       });
     }
   }
@@ -255,40 +268,122 @@ function formatReaderBody(text) {
     .join('');
 }
 
+const AVATAR_PALETTES = [
+  'bg-amber-500 text-white',
+  'bg-indigo-600 text-white',
+  'bg-emerald-600 text-white',
+  'bg-rose-600 text-white',
+  'bg-sky-600 text-white',
+  'bg-purple-600 text-white',
+];
+
+function getAvatarColor(name) {
+  let h = 0;
+  for (const ch of String(name || 'ל')) h = (h * 31 + ch.charCodeAt(0)) % AVATAR_PALETTES.length;
+  return AVATAR_PALETTES[Math.abs(h) % AVATAR_PALETTES.length];
+}
+
 function renderCommentTreeHtml(comments, itemId, isMine, parentId = null, depth = 0) {
   const children = comments.filter((c) => (c.parent_id || null) === parentId);
   if (children.length === 0) return '';
+
+  const myId = getActiveOwnerId();
+  const myPhone = (store.authUser?.phone || store.kosherAuthPhone || '').replace(/\D/g, '');
+  const nowMs = Date.now();
+  const depthBorders = ['border-gold/70', 'border-indigo-400/70', 'border-emerald-400/70', 'border-amber-400/70'];
 
   return children
     .map((c, idx) => {
       const num = c.comment_number || idx + 1;
       const dt = c.created_at ? new Date(c.created_at) : new Date();
+      const ageMs = nowMs - dt.getTime();
       const timeStr = dt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
       const dateStr = dt.toLocaleDateString('he-IL');
-      const sender = escapeHtml(c.sender_name || c.senderName || 'לומד תורה');
+      const rawSender = c.sender_name || c.senderName || 'לומד תורה';
+      const sender = escapeHtml(rawSender);
+      const initial = escapeHtml(rawSender.trim().charAt(0) || 'ל');
       const body = escapeHtml(c.body_text || c.message || '');
-      const indentCls = depth > 0 ? 'mr-5 sm:mr-8 border-r-2 border-gold/60 pr-3 mt-2' : 'mt-3';
+      const isAuthor = Boolean(
+        (c.author_id && (c.author_id === myId || c.author_id === store.clientId)) ||
+        (myPhone && c.author_phone && c.author_phone === myPhone),
+      );
+      const canEdit = isAuthor && ageMs <= 60 * 1000;
+      const canDelete = isMine || (isAuthor && ageMs <= 5 * 60 * 1000);
+      const editSecLeft = canEdit ? Math.max(1, Math.ceil((60000 - ageMs) / 1000)) : 0;
+      const indentCls = depth > 0 ? `mr-4 sm:mr-8 border-r-2 ${depthBorders[depth % depthBorders.length]} pr-3 mt-2` : 'mt-3';
+      const cardBg = depth === 0 ? 'bg-white border-slate-200' : depth === 1 ? 'bg-amber-50/45 border-gold-border/80' : 'bg-indigo-50/35 border-indigo-200/70';
 
-      return `<div class="${indentCls}">
-        <div class="rounded-2xl ${depth > 0 ? 'bg-gold-soft/45' : 'bg-alabaster'} border border-slate-200/80 p-3.5 space-y-1.5 text-xs">
+      return `<div class="${indentCls}" data-cmt-wrap="${escapeHtml(c.id)}">
+        <div class="rounded-2xl ${cardBg} border p-3.5 space-y-2 text-xs shadow-xs hover:shadow-soft transition">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full ${getAvatarColor(rawSender)} font-extrabold text-[11px] flex items-center justify-center shrink-0 shadow-xs">${initial}</span>
               <span class="px-2 py-0.5 rounded-lg bg-midnight text-gold-light font-mono text-[10px] font-extrabold">#${num}</span>
               <span class="font-extrabold text-midnight">${sender}</span>
               ${c.source_type && c.source_type !== 'text' ? '<span class="text-[10px] bg-gold-soft text-gold-amber px-1.5 py-0.5 rounded font-bold">🎙 קולי</span>' : ''}
+              ${c.edited_at ? '<span class="text-[10px] text-slate-400 italic">(נערך)</span>' : ''}
             </div>
-            <div class="flex items-center gap-2.5 text-[11px] text-slate-400">
-              <span dir="ltr">${timeStr} • ${dateStr}</span>
-              <button type="button" data-reader-reply="${escapeHtml(c.id)}|${num}|${sender}" class="text-gold-amber hover:underline font-bold">↩️ השב</button>
-              ${isMine ? `<button type="button" data-reader-del-comment="${escapeHtml(c.id)}|${escapeHtml(itemId)}" class="text-red-500 hover:underline font-bold">🗑 מחק</button>` : ''}
+            <div class="flex items-center gap-2.5 text-[11px] text-slate-500">
+              <span dir="ltr" class="font-mono text-[10px]">${timeStr} • ${dateStr}</span>
+              <button type="button" data-reader-reply="${escapeHtml(c.id)}|${num}|${sender}" class="px-2 py-0.5 rounded-lg bg-gold-soft hover:bg-gold/25 text-gold-amber font-extrabold transition">↩️ השב</button>
+              ${canEdit ? `<button type="button" data-reader-edit-comment="${escapeHtml(c.id)}" class="px-2 py-0.5 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-700 font-bold transition" title="ניתן לערוך בתוך דקה מהכתיבה">✏️ ערוך (${editSecLeft}ש׳)</button>` : ''}
+              ${canDelete ? `<button type="button" data-reader-del-comment="${escapeHtml(c.id)}|${escapeHtml(itemId)}" class="px-2 py-0.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-bold transition">🗑 מחק</button>` : ''}
             </div>
           </div>
-          <p class="text-slate-700 leading-relaxed whitespace-pre-wrap">${body}</p>
+          <p class="text-slate-800 leading-relaxed whitespace-pre-wrap text-[13px] pr-9">${body}</p>
         </div>
         ${renderCommentTreeHtml(comments, itemId, isMine, c.id, Math.min(depth + 1, 3))}
       </div>`;
     })
     .join('');
+}
+
+export function toggleReaderFullscreen() {
+  const box = document.getElementById('library-reader-box');
+  if (!box) return;
+  if (!document.fullscreenElement) {
+    box.requestFullscreen?.().catch(() => {});
+  } else {
+    document.exitFullscreen?.().catch(() => {});
+  }
+}
+
+export async function editReaderCommentPrompt(commentId) {
+  if (!activeReaderItemId) return;
+  const item = libraryItems.find((i) => i.id === activeReaderItemId);
+  const cmt = item?.recentComments?.find((c) => c.id === commentId);
+  if (!cmt) return;
+
+  const nextText = window.prompt('ערוך את תגובתך (ניתן לערוך עד דקה מהכתיבה):', cmt.body_text || '');
+  if (nextText === null) return;
+  const clean = nextText.trim();
+  if (!clean) return showToast('התגובה לא יכולה להיות ריקה', 'error');
+
+  try {
+    const res = await fetch('/api/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'edit_note',
+        commentId,
+        authorId: getActiveOwnerId(),
+        authorPhone: (store.authUser?.phone || store.kosherAuthPhone || '').replace(/\D/g, ''),
+        message: clean,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'לא ניתן לערוך את התגובה');
+
+    cmt.body_text = clean;
+    cmt.edited_at = new Date().toISOString();
+    saveLocalOverlay(libraryItems);
+    const myId = getActiveOwnerId();
+    const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+    renderReaderComments(item, isMine);
+    showToast('התגובה עודכנה בהצלחה!', 'success');
+  } catch (err) {
+    showToast(err.message || 'שגיאה בעריכת התגובה', 'error');
+  }
 }
 
 export async function openLibraryReader(itemId, { justUploaded = false } = {}) {
@@ -452,11 +547,15 @@ export async function submitReaderComment(ev) {
   if (!item) return;
 
   const parentId = replyingToComment?.id || null;
+  const myId = getActiveOwnerId();
+  const myPhone = (store.authUser?.phone || store.kosherAuthPhone || '').replace(/\D/g, '');
   let newCmt = {
     id: `cmt_${Date.now().toString(36)}`,
     item_id: item.id,
     parent_id: parentId,
     comment_number: (item.recentComments?.length || 0) + 1,
+    author_id: myId,
+    author_phone: myPhone,
     sender_name: senderName,
     body_text: message,
     source_type: 'text',
@@ -471,6 +570,8 @@ export async function submitReaderComment(ev) {
         action: 'note',
         id: item.id,
         senderName,
+        authorId: myId,
+        authorPhone: myPhone,
         message,
         parentId,
       }),
@@ -478,22 +579,24 @@ export async function submitReaderComment(ev) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'שגיאה בשליחת התגובה');
     if (data.comment) newCmt = data.comment;
+    if (typeof data.commentsCount === 'number') {
+      item.commentsCount = data.commentsCount;
+    }
   } catch (err) {
     showToast(err.message || 'שגיאה בשליחת תגובה', 'error');
     return;
   }
 
-  item.recentComments = [...(item.recentComments || []), newCmt];
+  item.recentComments = [...(item.recentComments || []).filter((c) => c.item_id === item.id && c.id !== newCmt.id), newCmt];
   item.commentsCount = Math.max(Number(item.commentsCount) || 0, item.recentComments.length);
   replyingToComment = null;
   if (msgIn) msgIn.value = '';
   saveLocalOverlay(libraryItems);
   renderLibraryGrid();
 
-  const myId = getActiveOwnerId();
   const isMine = item.ownerId === myId || item.ownerId === store.clientId;
   renderReaderComments(item, isMine);
-  showToast(`תגובה #${newCmt.comment_number} פורסמה בהצלחה! המפרסם קיבל התראה באזור האישי.`, 'success');
+  showToast(`תגובה #${newCmt.comment_number} נשמרה בהצלחה! (ניתן לערוך תוך דקה ולמחוק תוך 5 דקות)`, 'success');
 }
 
 export async function deleteReaderComment(commentId, itemId) {
@@ -743,19 +846,35 @@ export async function toggleVoiceCommentRecording(itemId) {
 
 export async function deleteLibraryComment(commentId, itemId) {
   if (!window.confirm('למחוק תגובה זו?')) return;
-  const item = libraryItems.find((i) => i.id === itemId);
-  if (item) {
-    item.recentComments = (item.recentComments || []).filter((c) => c.id !== commentId);
-    item.commentsCount = Math.max(0, (Number(item.commentsCount) || 1) - 1);
-    saveLocalOverlay(libraryItems);
-    renderLibraryGrid();
+  try {
+    const res = await fetch('/api/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'delete_note',
+        commentId,
+        itemId,
+        ownerId: getActiveOwnerId(),
+        authorId: getActiveOwnerId(),
+        authorPhone: (store.authUser?.phone || store.kosherAuthPhone || '').replace(/\D/g, ''),
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      showToast(data.error || 'לא ניתן למחוק תגובה זו (ייתכן שחלפו 5 דקות)', 'error');
+      return;
+    }
+    const item = libraryItems.find((i) => i.id === itemId);
+    if (item) {
+      item.recentComments = (item.recentComments || []).filter((c) => c.id !== commentId);
+      item.commentsCount = typeof data.commentsCount === 'number' ? data.commentsCount : item.recentComments.length;
+      saveLocalOverlay(libraryItems);
+      renderLibraryGrid();
+    }
+    showToast('התגובה נמחקה.', 'info');
+  } catch {
+    showToast('שגיאה במחיקת התגובה', 'error');
   }
-  fetch('/api/library', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'delete_note', commentId, itemId }),
-  }).catch(() => {});
-  showToast('התגובה נמחקה.', 'info');
 }
 
 export async function loadMoreComments(itemId) {

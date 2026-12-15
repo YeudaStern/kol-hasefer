@@ -5,7 +5,7 @@
 
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
-import { renderAuthNavbarUI, renderPersonalAreaStats } from './auth-billing.js';
+import { getUserTierInfo, isUserLoggedIn, renderAuthNavbarUI, renderPersonalAreaStats, syncAccountToServer } from './auth-billing.js';
 
 let pendingLowBalanceCallback = null;
 
@@ -29,6 +29,7 @@ export function recordPurchase({ name, minutes = 0, pages = 0, alonIssues = 0, p
   store.purchaseHistory = [entry, ...(Array.isArray(store.purchaseHistory) ? store.purchaseHistory : [])].slice(0, 60);
 
   persistState();
+  syncAccountToServer();
   updateBalanceUI();
   renderAuthNavbarUI();
   renderPersonalAreaStats();
@@ -36,6 +37,18 @@ export function recordPurchase({ name, minutes = 0, pages = 0, alonIssues = 0, p
 }
 
 export function openCheckoutModal(name, minutes, pages, price, alonIssues = 0) {
+  // Prevent upgrading/buying the exact tier the user already holds!
+  if (isUserLoggedIn()) {
+    const cur = getUserTierInfo();
+    const isSameGilyon = cur.id === 'gilyon' && name.startsWith('גליון');
+    const isSameKuntres = cur.id === 'kuntres' && name.startsWith('קונטרס');
+    const isSameSefer = cur.id === 'sefer' && name.startsWith('ספר');
+    if (isSameGilyon || isSameKuntres || isSameSefer) {
+      showToast(`אתה כבר נמצא בדרגת ${cur.name}! תוכל לשדרג לדרגה גבוהה יותר או לטעון דקות חד-פעמיות.`, 'info');
+      return;
+    }
+  }
+
   store.activePlan = { name, minutes, pages, price, alonIssues };
 
   const titleEl = document.getElementById('modal-plan-title');

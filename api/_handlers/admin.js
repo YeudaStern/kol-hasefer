@@ -16,6 +16,23 @@ globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS || [];
 globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS || [];
 globalThis.__KH_ACCOUNTS = globalThis.__KH_ACCOUNTS || {};
 globalThis.__KH_SUB_ADMINS = globalThis.__KH_SUB_ADMINS || [];
+globalThis.__KH_BROADCASTS = globalThis.__KH_BROADCASTS || [];
+globalThis.__KH_ADMIN_UNDO_LOG = globalThis.__KH_ADMIN_UNDO_LOG || [];
+globalThis.__KH_IMPERSONATE_TOKENS = globalThis.__KH_IMPERSONATE_TOKENS || {};
+
+function pushUndoEntry(label, type, snapshot, adminName) {
+  const entry = {
+    id: `undo_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+    label,
+    type,
+    snapshot: JSON.parse(JSON.stringify(snapshot)),
+    adminName: adminName || 'מנהל',
+    reverted: false,
+    createdAt: new Date().toISOString(),
+  };
+  globalThis.__KH_ADMIN_UNDO_LOG = [entry, ...(globalThis.__KH_ADMIN_UNDO_LOG || [])].slice(0, 40);
+  return entry;
+}
 
 const ROLE_LABELS = {
   super: 'מנהל-על (גישה מלאה)',
@@ -213,6 +230,15 @@ export default async function handler(req, res) {
       libraryItems,
       libraryComments,
       subAdmins,
+      broadcasts: (globalThis.__KH_BROADCASTS || []).slice(0, 30),
+      undoLog: (globalThis.__KH_ADMIN_UNDO_LOG || []).slice(0, 25).map((u) => ({
+        id: u.id,
+        label: u.label,
+        type: u.type,
+        adminName: u.adminName,
+        reverted: u.reverted,
+        createdAt: u.createdAt,
+      })),
     });
   }
 
@@ -416,10 +442,13 @@ export default async function handler(req, res) {
       const key = String(body.accountKey || '').trim();
       const acc = globalThis.__KH_ACCOUNTS[key];
       if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
+      pushUndoEntry(`עדכון פרטי/יתרות משתמש: ${acc.name}`, 'restore_user', acc, adminSession.name);
       if (body.minutes !== undefined) acc.minutes = Math.max(0, Number(body.minutes) || 0);
       if (body.pages !== undefined) acc.pages = Math.max(0, Number(body.pages) || 0);
       if (body.alonCredits !== undefined) acc.alonCredits = Math.max(0, Number(body.alonCredits) || 0);
       if (body.totalPaidIls !== undefined) acc.totalPaidIls = Math.max(0, Number(body.totalPaidIls) || 0);
+      if (body.tierOverride !== undefined) acc.tierOverride = String(body.tierOverride || '').trim();
+      if (body.paymentMethodConnected !== undefined) acc.paymentMethodConnected = Boolean(body.paymentMethodConnected);
       if (body.banned !== undefined) acc.banned = Boolean(body.banned);
       if (body.restrictedFromPublishing !== undefined) acc.restrictedFromPublishing = Boolean(body.restrictedFromPublishing);
       return res.status(200).json({ ok: true, user: acc });
@@ -428,14 +457,33 @@ export default async function handler(req, res) {
     if (action === 'admin_delete_user') {
       const key = String(body.accountKey || '').trim();
       if (key && globalThis.__KH_ACCOUNTS[key]) {
+        const snap = globalThis.__KH_ACCOUNTS[key];
+        pushUndoEntry(`מחיקת משתמש: ${snap.name}`, 'restore_user', snap, adminSession.name);
         delete globalThis.__KH_ACCOUNTS[key];
       }
       return res.status(200).json({ ok: true });
     }
 
-    // ==================== LIBRARY & COMMENTS MODERATION ====================
+    if (action === 'admin_impersonate_user') {
+      const key = String(body.accountKey || '').trim();
+      const acc = globalThis.__KH_ACCOUNTS[key];
+      if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
+      const token = `imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      globalThis.__KH_IMPERSONATE_TOKENS[token] = {
+        accountKey: key,
+        expiresAt: Date.now() + 10 * 60 * 1000,
+      };
+      return res.status(200).json({ ok: true, token, loginUrl: `/?impersonate=${encodeURIComponent(token)}` });
+    }
+
+    // ==================== LIBRARY & COMMENTS MODERATION (WITH UNDO) ====================
     if (action === 'admin_delete_library_item') {
       const id = String(body.id || '').trim();
+      const itemSnap = (globalThis.__KH_LIBRARY_ITEMS || []).find((i) => i.id === id);
+      const cmtsSnap = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id === id);
+      if (itemSnap) {
+        pushUndoEntry(`הסרת קובץ מהאוצר: ${itemSnap.title}`, 'restore_library_item', { item: itemSnap, comments: cmtsSnap }, adminSession.name);
+      }
       globalThis.__KH_LIBRARY_ITEMS = (globalThis.__KH_LIBRARY_ITEMS || []).filter((i) => i.id !== id);
       globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id !== id);
       if (sb && id) {
@@ -450,7 +498,15 @@ export default async function handler(req, res) {
 
     if (action === 'admin_delete_library_comment') {
       const commentId = String(body.commentId || '').trim();
+      const cmtSnap = (globalThis.__KH_LIBRARY_COMMENTS || []).find((c) => c.id === commentId);
+      if (cmtSnap) {
+        pushUndoEntry(`מחיקת תגובה של ${cmtSnap.sender_name || 'לומד'}`, 'restore_library_comment', cmtSnap, adminSession.name);
+      }
       globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.id !== commentId);
+      if (cmtSnap) {
+        const it = (globalThis.__KH_LIBRARY_ITEMS || []).find((x) => x.id === cmtSnap.item_id);
+        if (it) it.commentsCount = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id === cmtSnap.item_id).length;
+      }
       if (sb && commentId) {
         await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
           method: 'DELETE',
@@ -459,6 +515,68 @@ export default async function handler(req, res) {
         }).catch(() => {});
       }
       return res.status(200).json({ ok: true });
+    }
+
+    // ==================== BROADCAST POPUPS FOR ALL USERS ====================
+    if (action === 'admin_create_broadcast') {
+      const title = String(body.title || '').trim().slice(0, 120);
+      const message = String(body.message || '').trim().slice(0, 1200);
+      const giftMinutes = Math.max(0, Math.min(5000, Number(body.giftMinutes) || 0));
+      const ctaLabel = String(body.ctaLabel || '').trim().slice(0, 60);
+      if (!title || !message) {
+        return res.status(400).json({ ok: false, error: 'יש להזין כותרת ותוכן להודעה הקופצת' });
+      }
+      const entry = {
+        id: `bc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        title,
+        message,
+        giftMinutes,
+        ctaLabel: giftMinutes > 0 ? ctaLabel || `🎁 קבל ${giftMinutes} דקות מתנה עכשיו!` : '',
+        active: true,
+        claimedBy: [],
+        createdBy: adminSession.name,
+        createdAt: new Date().toISOString(),
+      };
+      globalThis.__KH_BROADCASTS.unshift(entry);
+      pushUndoEntry(`פרסום הודעה קופצת: ${title}`, 'delete_broadcast', { id: entry.id }, adminSession.name);
+      return res.status(200).json({ ok: true, broadcast: entry });
+    }
+
+    if (action === 'admin_delete_broadcast') {
+      const id = String(body.id || '').trim();
+      const snap = (globalThis.__KH_BROADCASTS || []).find((b) => b.id === id);
+      if (snap) {
+        pushUndoEntry(`הסרת הודעה קופצת: ${snap.title}`, 'restore_broadcast', snap, adminSession.name);
+      }
+      globalThis.__KH_BROADCASTS = (globalThis.__KH_BROADCASTS || []).filter((b) => b.id !== id);
+      return res.status(200).json({ ok: true });
+    }
+
+    // ==================== UNDO / REVERT ADMIN ACTION ====================
+    if (action === 'admin_undo') {
+      const undoId = String(body.undoId || '').trim();
+      const entry = (globalThis.__KH_ADMIN_UNDO_LOG || []).find((u) => u.id === undoId && !u.reverted);
+      if (!entry) return res.status(404).json({ ok: false, error: 'פעולה לביטול לא נמצאה או שכבר שוחזרה' });
+
+      if (entry.type === 'restore_user' && entry.snapshot?.accountKey) {
+        globalThis.__KH_ACCOUNTS[entry.snapshot.accountKey] = entry.snapshot;
+      } else if (entry.type === 'restore_library_item' && entry.snapshot?.item) {
+        globalThis.__KH_LIBRARY_ITEMS = [entry.snapshot.item, ...(globalThis.__KH_LIBRARY_ITEMS || []).filter((i) => i.id !== entry.snapshot.item.id)];
+        if (Array.isArray(entry.snapshot.comments)) {
+          globalThis.__KH_LIBRARY_COMMENTS = [...(globalThis.__KH_LIBRARY_COMMENTS || []), ...entry.snapshot.comments];
+        }
+      } else if (entry.type === 'restore_library_comment' && entry.snapshot?.id) {
+        globalThis.__KH_LIBRARY_COMMENTS = [...(globalThis.__KH_LIBRARY_COMMENTS || []), entry.snapshot];
+        const it = (globalThis.__KH_LIBRARY_ITEMS || []).find((x) => x.id === entry.snapshot.item_id);
+        if (it) it.commentsCount = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id === entry.snapshot.item_id).length;
+      } else if (entry.type === 'restore_broadcast' && entry.snapshot?.id) {
+        globalThis.__KH_BROADCASTS = [entry.snapshot, ...(globalThis.__KH_BROADCASTS || []).filter((b) => b.id !== entry.snapshot.id)];
+      } else if (entry.type === 'delete_broadcast' && entry.snapshot?.id) {
+        globalThis.__KH_BROADCASTS = (globalThis.__KH_BROADCASTS || []).filter((b) => b.id !== entry.snapshot.id);
+      }
+
+      entry.reverted = true;
+      return res.status(200).json({ ok: true, undoneLabel: entry.label });
     }
 
     // ==================== SUB-ADMIN ROLES & PASSWORD ASSIGNMENT (SUPER-ADMIN ONLY) ====================

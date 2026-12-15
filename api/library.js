@@ -136,7 +136,7 @@ export default async function handler(req, res) {
       if (sb && itemId) {
         try {
           const r = await fetch(
-            `${sb.url}/rest/v1/library_comments?item_id=eq.${encodeURIComponent(itemId)}&order=created_at.desc&limit=${limit}&offset=${offset}`,
+            `${sb.url}/rest/v1/library_comments?item_id=eq.${encodeURIComponent(itemId)}&order=created_at.asc&limit=${limit}&offset=${offset}`,
             {
               headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
               signal: AbortSignal.timeout(4000),
@@ -144,14 +144,31 @@ export default async function handler(req, res) {
           );
           if (r.ok) {
             const rows = await r.json();
-            return res.status(200).json({ ok: true, comments: rows, page, hasMore: rows.length === limit });
+            // Merge with any in-memory comments for this exact itemId (deduped by id)
+            const memForItem = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === itemId);
+            const map = new Map();
+            for (const c of [...rows, ...memForItem]) {
+              if (c && c.id && c.item_id === itemId) map.set(c.id, c);
+            }
+            const merged = Array.from(map.values()).sort(
+              (a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0),
+            );
+            merged.forEach((c, i) => {
+              if (!c.comment_number) c.comment_number = i + 1;
+            });
+            return res.status(200).json({ ok: true, comments: merged, page, total: merged.length, hasMore: rows.length === limit });
           }
         } catch {
           // fallback
         }
       }
 
-      const all = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === itemId);
+      const all = globalThis.__KH_LIBRARY_COMMENTS
+        .filter((c) => c.item_id === itemId)
+        .sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+      all.forEach((c, i) => {
+        if (!c.comment_number) c.comment_number = i + 1;
+      });
       const slice = all.slice(offset, offset + limit);
       return res.status(200).json({ ok: true, comments: slice, page, total: all.length, hasMore: offset + limit < all.length });
     }
@@ -207,10 +224,14 @@ export default async function handler(req, res) {
         const hay = `${item.title} ${item.topic} ${item.summary} ${item.authorName} ${item.category} ${item.shortCode || ''}`.toLowerCase();
         return hay.includes(q);
       })
-      .map((item) => ({
-        ...item,
-        recentComments: globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === item.id).slice(0, 5),
-      }));
+      .map((item) => {
+        const itemComments = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === item.id);
+        return {
+          ...item,
+          commentsCount: Math.max(Number(item.commentsCount) || 0, itemComments.length),
+          recentComments: itemComments.slice(-5),
+        };
+      });
 
     return res.status(200).json({ ok: true, items: filtered });
   }
@@ -228,11 +249,23 @@ export default async function handler(req, res) {
     const { action } = body || {};
 
     if (action === 'publish') {
+      const ownerId = String(body.ownerId || 'anonymous').trim().slice(0, 80);
+      // Security: Check if user is banned or restricted from publishing
+      const accounts = Object.values(globalThis.__KH_ACCOUNTS || {});
+      const matchedAcc = accounts.find(
+        (a) =>
+          a.accountKey === ownerId ||
+          (a.email && `u:${a.email.toLowerCase()}` === ownerId.toLowerCase()) ||
+          (a.phone && `p:${a.phone.replace(/\D/g, '')}` === ownerId),
+      );
+      if (matchedAcc?.banned || matchedAcc?.restrictedFromPublishing) {
+        return res.status(403).json({ ok: false, error: 'חשבונך מוגבל מפרסום באוצר הקהילה. פנה לתמיכה.' });
+      }
+
       const title = String(body.title || '').trim().slice(0, 140);
       const category = String(body.category || 'סיכומי שיעורים').trim().slice(0, 40);
       const topic = String(body.topic || '').trim().slice(0, 140);
       const authorName = String(body.authorName || 'לומד תורה').trim().slice(0, 80);
-      const ownerId = String(body.ownerId || 'anonymous').trim().slice(0, 80);
       const ownerPhone = String(body.ownerPhone || '').replace(/\D/g, '').slice(0, 20);
       const visibility = body.visibility === 'private' ? 'private' : 'public';
       const summary = String(body.summary || '').trim().slice(0, 320);
@@ -369,12 +402,14 @@ export default async function handler(req, res) {
     }
 
     if (action === 'note') {
-      const noteRl = checkRateLimit(req, { bucket: 'library_notes', maxRequests: 6, windowMs: 60_000 });
+      const noteRl = checkRateLimit(req, { bucket: 'library_notes', maxRequests: 12, windowMs: 60_000 });
       if (!noteRl.allowed) {
-        return res.status(429).json({ ok: false, error: 'ניתן לשלוח עד 6 תגובות בדקה למניעת הצפה.' });
+        return res.status(429).json({ ok: false, error: 'ניתן לשלוח עד 12 תגובות בדקה למניעת הצפה.' });
       }
       const id = String(body.id || '').trim();
       const senderName = String(body.senderName || 'לומד תורה').trim().slice(0, 60);
+      const authorId = String(body.authorId || body.ownerId || '').trim().slice(0, 80);
+      const authorPhone = String(body.authorPhone || '').replace(/\D/g, '').slice(0, 20);
       const message = String(body.message || '').trim().slice(0, MAX_COMMENT_CHARS);
       if (!id || !message) {
         return res.status(400).json({ ok: false, error: 'אנא כתוב תגובה קצרה (עד 400 תווים)' });
@@ -390,18 +425,22 @@ export default async function handler(req, res) {
         item_id: id,
         parent_id: parentId,
         comment_number: commentNumber,
+        author_id: authorId,
+        author_phone: authorPhone,
         item_owner_id: target?.ownerId || '',
         item_owner_phone: target?.ownerPhone || '',
         sender_name: senderName,
         body_text: message,
-        source_type: 'text',
+        source_type: body.sourceType === 'voice_phone' ? 'voice_phone' : 'text',
         is_read_by_owner: false,
         created_at: new Date().toISOString(),
+        edited_at: null,
       };
 
       globalThis.__KH_LIBRARY_COMMENTS.push(commentObj);
+      const exactCount = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === id).length;
       if (target) {
-        target.commentsCount = Math.max((Number(target.commentsCount) || 0) + 1, commentNumber);
+        target.commentsCount = exactCount;
         if (target.ownerId && target.ownerId !== 'system_seed') {
           pushUserNotification(target.ownerId, {
             title: `תגובה חדשה (#${commentNumber}) על "${target.title}"`,
@@ -412,6 +451,18 @@ export default async function handler(req, res) {
       }
 
       if (sb) {
+        // Persist cleanly using guaranteed Supabase schema columns so insert never fails with 400!
+        const dbRow = {
+          id: commentObj.id,
+          item_id: commentObj.item_id,
+          item_owner_id: commentObj.item_owner_id,
+          item_owner_phone: commentObj.item_owner_phone,
+          sender_name: commentObj.sender_name,
+          body_text: commentObj.body_text,
+          source_type: commentObj.source_type,
+          is_read_by_owner: false,
+          created_at: commentObj.created_at,
+        };
         await fetch(`${sb.url}/rest/v1/library_comments`, {
           method: 'POST',
           headers: {
@@ -420,25 +471,109 @@ export default async function handler(req, res) {
             'Content-Type': 'application/json',
             Prefer: 'return=minimal',
           },
-          body: JSON.stringify(commentObj),
+          body: JSON.stringify(dbRow),
           signal: AbortSignal.timeout(4000),
+        }).catch(() => {});
+
+        await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: {
+            apikey: sb.key,
+            Authorization: `Bearer ${sb.key}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ comments_count: exactCount }),
+          signal: AbortSignal.timeout(3000),
         }).catch(() => {});
       }
 
-      return res.status(200).json({ ok: true, comment: commentObj });
+      return res.status(200).json({ ok: true, comment: commentObj, commentsCount: exactCount });
+    }
+
+    if (action === 'edit_note') {
+      const commentId = String(body.commentId || '').trim();
+      const authorId = String(body.authorId || '').trim();
+      const authorPhone = String(body.authorPhone || '').replace(/\D/g, '');
+      const message = String(body.message || '').trim().slice(0, MAX_COMMENT_CHARS);
+      if (!commentId || !message) {
+        return res.status(400).json({ ok: false, error: 'חסר מזהה תגובה או טקסט לעדכון' });
+      }
+      const cmt = globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
+      if (!cmt) return res.status(404).json({ ok: false, error: 'התגובה לא נמצאה' });
+
+      const isAuthor =
+        (authorId && cmt.author_id === authorId) ||
+        (authorPhone && cmt.author_phone && cmt.author_phone === authorPhone);
+      if (!isAuthor) {
+        return res.status(403).json({ ok: false, error: 'רק כותב התגובה יכול לערוך אותה' });
+      }
+
+      const ageMs = Date.now() - new Date(cmt.created_at || 0).getTime();
+      if (ageMs > 60 * 1000) {
+        return res.status(403).json({ ok: false, error: 'חלפה דקה מכתיבת התגובה — לא ניתן לערוך עוד.' });
+      }
+
+      cmt.body_text = message;
+      cmt.edited_at = new Date().toISOString();
+
+      if (sb) {
+        await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
+          method: 'PATCH',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body_text: message }),
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+
+      return res.status(200).json({ ok: true, comment: cmt });
     }
 
     if (action === 'delete_note') {
       const commentId = String(body.commentId || '').trim();
+      const itemId = String(body.itemId || '').trim();
+      const requesterId = String(body.ownerId || body.authorId || '').trim();
+      const requesterPhone = String(body.authorPhone || '').replace(/\D/g, '');
+      const cmt = globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
+
+      if (cmt) {
+        const item = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === cmt.item_id);
+        const isItemOwner = Boolean(requesterId && item && item.ownerId === requesterId);
+        const isCommentAuthor = Boolean(
+          (requesterId && cmt.author_id && cmt.author_id === requesterId) ||
+          (requesterPhone && cmt.author_phone && cmt.author_phone === requesterPhone),
+        );
+        const ageMs = Date.now() - new Date(cmt.created_at || 0).getTime();
+
+        if (!isItemOwner && !isCommentAuthor) {
+          return res.status(403).json({ ok: false, error: 'אין לך הרשאה למחוק תגובה זו' });
+        }
+        if (!isItemOwner && isCommentAuthor && ageMs > 5 * 60 * 1000) {
+          return res.status(403).json({ ok: false, error: 'חלפו 5 דקות מכתיבת התגובה — לא ניתן למחוק אותה עוד.' });
+        }
+      }
+
+      const affectedItemId = cmt?.item_id || itemId;
       globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.id !== commentId);
+      const exactCount = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === affectedItemId).length;
+      const targetItem = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === affectedItemId);
+      if (targetItem) targetItem.commentsCount = exactCount;
+
       if (sb && commentId) {
         await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
           method: 'DELETE',
           headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
           signal: AbortSignal.timeout(3000),
         }).catch(() => {});
+        if (affectedItemId) {
+          await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(affectedItemId)}`, {
+            method: 'PATCH',
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ comments_count: exactCount }),
+            signal: AbortSignal.timeout(3000),
+          }).catch(() => {});
+        }
       }
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, commentsCount: exactCount });
     }
 
     if (action === 'report') {

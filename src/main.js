@@ -46,6 +46,7 @@ import {
   deleteReaderComment,
   downloadLibraryItemPdf,
   downloadLibraryItemWord,
+  editReaderCommentPrompt,
   filterLibraryByAuthor,
   getLibraryItemById,
   handleLibraryFileImport,
@@ -61,13 +62,16 @@ import {
   submitLibraryNote,
   submitReaderComment,
   toggleLibraryItemVisibility,
+  toggleReaderFullscreen,
   toggleVoiceCommentRecording,
 } from './modules/torah-library.js';
 import {
+  checkImpersonateLoginFromUrl,
   closeAuthGateModal,
   closePersonalInboxModal,
   closeQuickTopUpModal,
   deleteUserAccountWithConfirm,
+  isUserLoggedIn,
   logoutUserAccount,
   openAuthGateModal,
   openPersonalInboxModal,
@@ -81,19 +85,26 @@ import {
 } from './modules/auth-billing.js';
 import {
   applyDedicationPreset,
+  claimAdminBroadcastGift,
   claimFloatingDonation,
   claimHolidayGift,
+  closeGuestDedicationModal,
+  dismissAdminBroadcast,
   dismissFloatingDonation,
+  loadAndRenderAdminBroadcast,
   loadAndRenderFloatingDonation,
+  openGuestDedicationModal,
   renderDedicationMarquee,
   renderHolidayOfferBanner,
   renderLoadingDedicationSlot,
   renderPersonalDedicationStatus,
   saveDailyDedication,
   submitAiImprovementFeedback,
+  submitGuestDedication,
   submitSponsoredDonation,
   updateDedicationPricePreview,
   updateDonationCostPreview,
+  updateGuestDedicationPreview,
 } from './modules/community-features.js';
 import { applyLanguage, toggleSiteLanguage } from './modules/i18n.js';
 import { bindPreGenModalEvents } from './modules/pre-gen-modal.js';
@@ -226,6 +237,15 @@ import {
 } from './services/delivery.js';
 
 function switchView(viewName) {
+  // Security: NEVER expose Personal Area to unauthenticated guests!
+  if (viewName === 'personal-area' && !isUserLoggedIn()) {
+    openAuthGateModal({
+      reason: 'כדי להיכנס לאזור האישי שלך יש להתחבר תחילה.',
+      onReady: () => openPersonalInboxModal('profile', switchView),
+    });
+    return;
+  }
+
   store.activeView = viewName;
   ['home', 'studio', 'alon-pro', 'kosher-phone', 'library', 'contact', 'pricing', 'personal-area'].forEach((v) => {
     document.getElementById(`view-${v}`)?.classList.toggle('hidden', v !== viewName);
@@ -242,6 +262,7 @@ function switchView(viewName) {
     renderAlonBuilderUI();
   }
   if (viewName === 'library') {
+    setLibraryCategory('הכל');
     loadLibraryItems();
   }
   if (viewName === 'contact') {
@@ -1052,14 +1073,36 @@ function bindEvents() {
   });
   document.getElementById('btn-claim-holiday-gift')?.addEventListener('click', claimHolidayGift);
 
-  // Top Dedication Bar CTA -> works for BOTH guests and logged-in users!
+  // Top Dedication Bar CTA -> Logged-in goes to Personal Area; Guests get dedicated Guest Modal (zero data leakage!)
   document.getElementById('btn-top-dedicate-cta')?.addEventListener('click', () => {
-    switchView('personal-area');
-    switchPersonalAreaTab('profile');
-    setTimeout(() => {
-      document.getElementById('pa-dedication-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 150);
+    if (isUserLoggedIn()) {
+      openPersonalInboxModal('profile');
+      setTimeout(() => {
+        document.getElementById('pa-dedication-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }, 150);
+    } else {
+      openGuestDedicationModal();
+    }
   });
+
+  // Guest Dedication Modal events
+  document.getElementById('btn-close-guest-ded')?.addEventListener('click', closeGuestDedicationModal);
+  document.getElementById('guest-dedication-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeGuestDedicationModal();
+  });
+  ['gd-type', 'gd-text', 'gd-qty', 'gd-unit'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', updateGuestDedicationPreview);
+    document.getElementById(id)?.addEventListener('change', updateGuestDedicationPreview);
+  });
+  document.getElementById('guest-dedication-form')?.addEventListener('submit', submitGuestDedication);
+
+  // Admin Broadcast Popup Modal events
+  document.getElementById('btn-dismiss-broadcast')?.addEventListener('click', dismissAdminBroadcast);
+  document.getElementById('btn-bc-ok')?.addEventListener('click', dismissAdminBroadcast);
+  document.getElementById('admin-broadcast-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) dismissAdminBroadcast();
+  });
+  document.getElementById('btn-bc-claim-gift')?.addEventListener('click', claimAdminBroadcastGift);
 
   // Navbar Balance Pill & Personal Area Upgrade Button -> Floating Quick Top-Up Modal
   document.getElementById('nav-balance-btn')?.addEventListener('click', openQuickTopUpModal);
@@ -1148,6 +1191,7 @@ function bindEvents() {
 
   // Library Full-Screen Reader Modal & Threaded Comments
   document.getElementById('btn-close-lib-reader')?.addEventListener('click', closeLibraryReader);
+  document.getElementById('btn-reader-fullscreen')?.addEventListener('click', toggleReaderFullscreen);
   document.getElementById('library-reader-modal')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeLibraryReader();
   });
@@ -1157,6 +1201,11 @@ function bindEvents() {
     if (repBtn) {
       const [cid, num, sender] = repBtn.getAttribute('data-reader-reply').split('|');
       setReaderReplyTarget(cid, Number(num), sender);
+      return;
+    }
+    const editBtn = e.target.closest('[data-reader-edit-comment]');
+    if (editBtn) {
+      editReaderCommentPrompt(editBtn.getAttribute('data-reader-edit-comment'));
       return;
     }
     const delBtn = e.target.closest('[data-reader-del-comment]');
@@ -1283,6 +1332,8 @@ function init() {
   renderHolidayOfferBanner();
   updateDonationCostPreview();
   loadAndRenderFloatingDonation();
+  loadAndRenderAdminBroadcast();
+  checkImpersonateLoginFromUrl();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);
   updateSavingsCalculator(document.getElementById('calc-hours-slider')?.value || 8);

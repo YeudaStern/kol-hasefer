@@ -1946,7 +1946,7 @@
                 <li>✓ תג פרופיל <strong>גליון</strong> באזור האישי</li>
               </ul>
             </div>
-            <button data-checkout="גליון — רמת בסיס|300|100|29" class="mt-7 w-full py-3 rounded-xl bg-slate-100 hover:bg-midnight hover:text-gold-light font-extrabold text-sm text-midnight transition">בחר מסלול גליון</button>
+            <button data-tier-plan="gilyon" data-checkout="גליון — רמת בסיס|300|100|29" class="mt-7 w-full py-3 rounded-xl bg-slate-100 hover:bg-midnight hover:text-gold-light font-extrabold text-sm text-midnight transition">בחר מסלול גליון</button>
           </div>
 
           <!-- TIER 2: קונטרס -->
@@ -1969,7 +1969,7 @@
                 <li>✓ שדרוג מיידי לדרגת <strong>קונטרס</strong></li>
               </ul>
             </div>
-            <button data-checkout="קונטרס — רמת ביניים|1000|400|79" class="mt-7 w-full py-3 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold text-sm transition">בחר מסלול קונטרס</button>
+            <button data-tier-plan="kuntres" data-checkout="קונטרס — רמת ביניים|1000|400|79" class="mt-7 w-full py-3 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold text-sm transition">בחר מסלול קונטרס</button>
           </div>
 
           <!-- TIER 3: ספר -->
@@ -1991,32 +1991,86 @@
                 <li>✓ שדרוג מיידי לדרגת <strong>ספר</strong> היוקרתית</li>
               </ul>
             </div>
-            <button data-checkout="ספר — רמת מוסדות ומחברים|3000|9999|189|0" class="mt-7 w-full py-3 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light font-extrabold text-sm transition">בחר מסלול ספר</button>
+            <button data-tier-plan="sefer" data-checkout="ספר — רמת מוסדות ומחברים|3000|9999|189|0" class="mt-7 w-full py-3 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light font-extrabold text-sm transition">בחר מסלול ספר</button>
           </div>
         </div>
 
-        <!-- SEPARATE PAID ADD-ON: SHABBAT ALON PRO -->
-        <div class="mt-10 dark-card-mesh text-white rounded-3xl border-2 border-gold p-7 sm:p-9 shadow-elevated">
-          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-            <div class="space-y-2 max-w-2xl">
+        <!-- SEPARATE PAID ADD-ON: SHABBAT ALON PRO + LIVE ANIMATED 3D SHOWCASE -->
+        <div class="mt-10 dark-card-mesh text-white rounded-3xl border-2 border-gold p-7 sm:p-9 shadow-elevated overflow-hidden relative">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-7 items-center">
+            <div class="lg:col-span-5 space-y-3">
               <span class="inline-block text-[11px] font-extrabold px-3 py-1 rounded-full bg-gold text-white">תוסף נפרד ומיוחד לקהילות ורבנים</span>
               <h2 class="font-torah text-3xl font-bold text-gold-light">מחולל עלון שבת PRO (3-4 עמודים מעומדים)</h2>
               <p class="text-sm text-slate-300 leading-relaxed">
-                הפקת עלון שבת שלם, מעומד ומוכן להדפסה עם טמפליטים חרדיים, הקדשה שבועית לעילוי נשמה, זמני שבת ל-4 ערים וזיכרון אוטומטי לכל שבוע.
+                הפקת עלון שבת שלם, מעומד ומוכן להדפסה עם טמפליטים חרדיים, הקדשה שבועית לעילוי נשמה, זמני שבת ל-4 ערים, חידון לילדים וזיכרון אוטומטי לכל שבוע.
               </p>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 shrink-0">
-              <div class="bg-white/10 border border-white/15 rounded-2xl p-4 text-center space-y-2">
-                <div class="text-xs font-bold text-slate-200">גיליון בודד</div>
-                <div class="text-3xl font-extrabold">₪19</div>
-                <div class="text-[11px] text-slate-300">הפקת עלון 1 מלא</div>
-                <button data-checkout="עלון שבת PRO (גיליון בודד)|0|0|19|1" class="w-full py-2 rounded-xl bg-white text-midnight font-extrabold text-xs hover:bg-gold-soft transition">רכוש גיליון</button>
+              <div class="grid grid-cols-2 gap-3 pt-2">
+                <div class="bg-white/10 border border-white/15 rounded-2xl p-3.5 text-center space-y-1.5">
+                  <div class="text-xs font-bold text-slate-200">גיליון בודד</div>
+                  <div class="text-2xl font-extrabold">₪19</div>
+                  <button data-checkout="עלון שבת PRO (גיליון בודד)|0|0|19|1" class="w-full py-2 rounded-xl bg-white text-midnight font-extrabold text-xs hover:bg-gold-soft transition">רכוש גיליון</button>
+                </div>
+                <div class="bg-gold/20 border-2 border-gold rounded-2xl p-3.5 text-center space-y-1.5">
+                  <div class="text-xs font-bold text-gold-light">מנוי חודשי (מומלץ)</div>
+                  <div class="text-2xl font-extrabold">₪49 <span class="text-[11px] font-normal">/חודש</span></div>
+                  <button data-checkout="תוסף עלון שבת PRO (4 גיליונות בחודש)|0|0|49|4" class="w-full py-2 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold text-xs transition">הפעל מנוי (4 גיליונות)</button>
+                </div>
               </div>
-              <div class="bg-gold/20 border-2 border-gold rounded-2xl p-4 text-center space-y-2">
-                <div class="text-xs font-bold text-gold-light">מנוי חודשי (מומלץ)</div>
-                <div class="text-3xl font-extrabold">₪49 <span class="text-xs font-normal">/חודש</span></div>
-                <div class="text-[11px] text-slate-200">4 גיליונות בחודש (₪12 לגיליון)</div>
-                <button data-checkout="תוסף עלון שבת PRO (4 גיליונות בחודש)|0|0|49|4" class="w-full py-2 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold text-xs transition">הפעל מנוי עלון</button>
+            </div>
+
+            <!-- Animated 3D Multi-Page Alon Showcase -->
+            <div class="lg:col-span-7 relative">
+              <div class="grid grid-cols-3 gap-3 items-end">
+                <!-- Page 1: Cover -->
+                <div class="kh-float bg-[#fcf9f2] text-midnight rounded-2xl border-2 border-gold p-3 shadow-2xl space-y-2 kh-tier-sweep-wrap" style="animation-delay:0s">
+                  <div class="bg-midnight text-gold-light rounded-xl p-2 text-center">
+                    <div class="text-[9px] font-bold">בס״ד • פרשת השבוע</div>
+                    <div class="font-torah text-sm font-bold">אור השבת</div>
+                  </div>
+                  <div class="p-1.5 rounded-lg bg-gold-soft border border-gold-border text-[9px] text-center font-bold text-midnight">🕯️ לעילוי נשמת...</div>
+                  <div class="space-y-1">
+                    <div class="h-1.5 bg-midnight/20 rounded w-4/5"></div>
+                    <div class="h-1.5 bg-midnight/15 rounded w-full"></div>
+                    <div class="h-1.5 bg-midnight/15 rounded w-3/4"></div>
+                  </div>
+                  <div class="text-[9px] font-extrabold text-gold-amber text-center">עמוד שער + מאמר ראשי</div>
+                </div>
+
+                <!-- Page 2: Halacha & Story -->
+                <div class="kh-float bg-white text-midnight rounded-2xl border-2 border-gold-light p-3 shadow-2xl space-y-2 -translate-y-2 kh-tier-sweep-wrap" style="animation-delay:0.8s">
+                  <div class="text-[10px] font-extrabold text-white bg-amber-600 rounded-lg py-1 text-center">הלכה למעשה • שו״ת</div>
+                  <div class="grid grid-cols-2 gap-1.5">
+                    <div class="space-y-1">
+                      <div class="h-1.5 bg-slate-300 rounded w-full"></div>
+                      <div class="h-1.5 bg-slate-200 rounded w-5/6"></div>
+                      <div class="h-1.5 bg-slate-200 rounded w-full"></div>
+                    </div>
+                    <div class="space-y-1">
+                      <div class="h-1.5 bg-slate-300 rounded w-full"></div>
+                      <div class="h-1.5 bg-slate-200 rounded w-4/5"></div>
+                      <div class="h-1.5 bg-slate-200 rounded w-full"></div>
+                    </div>
+                  </div>
+                  <div class="p-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[9px] font-bold text-emerald-800 text-center">✨ סיפור צדיקים וחידון לילדים</div>
+                  <div class="text-[9px] font-extrabold text-midnight text-center">2 טורים מעומדים אוטומטית</div>
+                </div>
+
+                <!-- Page 3: Shabbat Times & Export -->
+                <div class="kh-float bg-[#fcf9f2] text-midnight rounded-2xl border-2 border-gold p-3 shadow-2xl space-y-2 kh-tier-sweep-wrap" style="animation-delay:1.6s">
+                  <div class="text-[10px] font-extrabold text-gold-light bg-midnight rounded-lg py-1 text-center">🕯️ זמני שבת ל-4 ערים</div>
+                  <div class="grid grid-cols-2 gap-1 text-[8px] font-bold text-center">
+                    <div class="bg-white rounded p-1 border border-gold-border">ירושלים<br/>16:08</div>
+                    <div class="bg-white rounded p-1 border border-gold-border">בני ברק<br/>16:22</div>
+                    <div class="bg-white rounded p-1 border border-gold-border">חיפה<br/>16:15</div>
+                    <div class="bg-white rounded p-1 border border-gold-border">צפת<br/>16:10</div>
+                  </div>
+                  <div class="p-1.5 rounded-lg bg-midnight text-emerald-300 text-[9px] font-extrabold text-center">📄 PDF מוכן להדפסה 300 DPI</div>
+                </div>
+              </div>
+              <div class="mt-4 flex flex-wrap items-center justify-center gap-2 text-[11px] font-bold text-amber-200">
+                <span class="px-2.5 py-1 rounded-full bg-white/10 border border-gold/40">✨ עריכת Canva חיה</span>
+                <span class="px-2.5 py-1 rounded-full bg-white/10 border border-gold/40">🕯️ מימון ע״י תורמים</span>
+                <span class="px-2.5 py-1 rounded-full bg-white/10 border border-gold/40">📅 זיכרון אוטומטי לכל שבוע</span>
               </div>
             </div>
           </div>
@@ -2602,9 +2656,9 @@
         <div id="auth-gate-reason" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 font-semibold"></div>
 
         <form id="auth-gate-form" class="space-y-3 text-xs">
-          <div>
-            <label class="block font-bold text-midnight mb-1">שם מלא (יוצג בסרגל העליון) *</label>
-            <input id="auth-name-input" type="text" required placeholder="למשל: יהודה שטרן" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-gold focus:outline-none" />
+          <div id="auth-name-wrap" class="hidden">
+            <label class="block font-bold text-midnight mb-1">שם מלא (להרשמה ראשונית בלבד) *</label>
+            <input id="auth-name-input" type="text" placeholder="למשל: יהודה שטרן" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 focus:border-gold focus:outline-none" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -2833,15 +2887,16 @@
     </div>
 
     <!-- ==================== LIBRARY FULL-SCREEN READER & THREADED COMMENTS MODAL ==================== -->
-    <div id="library-reader-modal" class="hidden fixed inset-0 z-50 bg-midnight/85 backdrop-blur-sm items-center justify-center p-2 sm:p-5">
-      <div class="bg-white rounded-3xl w-full max-w-4xl h-[94vh] shadow-2xl border-2 border-gold/60 flex flex-col overflow-hidden">
-        <div class="px-5 py-4 bg-midnight text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
+    <div id="library-reader-modal" class="hidden fixed inset-0 z-50 bg-midnight/90 backdrop-blur-sm items-center justify-center p-1 sm:p-2">
+      <div id="library-reader-box" class="bg-white rounded-2xl w-[98vw] h-[96vh] max-w-none shadow-2xl border-2 border-gold/60 flex flex-col overflow-hidden">
+        <div class="px-5 py-3.5 bg-midnight text-white flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div class="min-w-0 flex-1">
             <h2 id="reader-title" class="font-torah text-xl sm:text-2xl font-bold text-gold-light truncate"></h2>
             <div id="reader-meta" class="text-xs text-slate-300 mt-0.5"></div>
           </div>
           <div class="flex items-center gap-2">
             <div id="reader-actions" class="flex items-center gap-1.5 flex-wrap"></div>
+            <button id="btn-reader-fullscreen" type="button" title="פתח במסך מלא לגמרי" class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-gold-light text-xs font-extrabold transition">⛶ מסך מלא</button>
             <button id="btn-close-lib-reader" type="button" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center font-bold">✕</button>
           </div>
         </div>
@@ -2954,6 +3009,78 @@
           <button id="btn-post-draft-edit" type="button" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-midnight font-bold text-xs transition">
             ✏️ אערוך עוד קצת קודם בעורך ה-A4
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== GUEST DEDICATION MODAL (ZERO PERSONAL DATA EXPOSURE) ==================== -->
+    <div id="guest-dedication-modal" class="hidden fixed inset-0 z-50 bg-midnight/75 backdrop-blur-sm items-center justify-center p-4">
+      <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border-2 border-gold space-y-4 relative kh-fade-up">
+        <button id="btn-close-guest-ded" type="button" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center font-bold">✕</button>
+        <div>
+          <span class="inline-block px-3 py-0.5 rounded-full bg-gold-soft text-gold-amber border border-gold-border text-[11px] font-extrabold">🕯️ הקדשת הלימוד והגינרוטים (ללא צורך בהתחברות)</span>
+          <h2 class="font-torah text-2xl font-bold text-midnight mt-1">הקדש את האתר לעילוי נשמת או לברכה</h2>
+        </div>
+        <form id="guest-dedication-form" class="space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-midnight mb-1">נושא ההקדשה</label>
+              <select id="gd-type" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-gold-border font-bold text-midnight">
+                <option value="לעילוי נשמת">🕯️ לעילוי נשמת</option>
+                <option value="לזיווג הגון">💍 לזיווג הגון</option>
+                <option value="לרפואה שלמה">💚 לרפואה שלמה</option>
+                <option value="להצלחה וברכה בכל">✨ להצלחה וברכה בכל</option>
+                <option value="לזרע של קיימא">🌿 לזרע של קיימא</option>
+                <option value="לפרנסה בשפע">🌾 לפרנסה בשפע</option>
+                <option value="לשמירה והגנה">🛡️ לשמירה והגנה</option>
+                <option value="להודאה לה׳">☀️ להודאה לה׳</option>
+                <option value="לזכות כלל ישראל">📖 לזכות כלל ישראל</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-midnight mb-1">שם המקדיש (אופציונלי)</label>
+              <input id="gd-donor" type="text" placeholder="שמך / אלמוני" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200" />
+            </div>
+          </div>
+          <div>
+            <label class="block font-bold text-midnight mb-1">לעילוי נשמת / לזכות מי? *</label>
+            <input id="gd-text" type="text" required placeholder="למשל: ר׳ משה בן אברהם ז״ל" class="w-full px-3 py-2.5 rounded-xl bg-alabaster border border-slate-200" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="block font-bold text-midnight mb-1">כמות</label>
+              <input id="gd-qty" type="number" min="1" max="30" value="1" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200 font-bold" />
+            </div>
+            <div>
+              <label class="block font-bold text-midnight mb-1">יחידת זמן</label>
+              <select id="gd-unit" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200 font-bold">
+                <option value="hours">שעות (₪5 לשעה)</option>
+                <option value="days" selected>ימים (₪45 ליום)</option>
+              </select>
+            </div>
+          </div>
+          <div id="gd-live-preview"></div>
+          <button id="gd-submit-btn" type="submit" class="w-full py-3 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light font-extrabold text-sm transition">
+            שלם ₪45 והפעל הקדשה ליום שלם
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- ==================== ADMIN BROADCAST ANNOUNCEMENT POPUP MODAL ==================== -->
+    <div id="admin-broadcast-modal" class="hidden fixed inset-0 z-50 bg-midnight/75 backdrop-blur-sm items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div class="relative w-full max-w-md bg-gradient-to-b from-midnight via-midnight-700 to-midnight text-white rounded-3xl border-2 border-gold shadow-2xl p-6 space-y-4 text-center kh-fade-up">
+        <button id="btn-dismiss-broadcast" type="button" aria-label="סגור" class="absolute top-4 left-4 w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 flex items-center justify-center font-bold">✕</button>
+        <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-[11px] font-extrabold">
+          📢 הודעה מיוחדת מהנהלת קול הספר AI
+        </div>
+        <h2 id="bc-modal-title" class="font-torah text-2xl font-bold text-gold-light"></h2>
+        <p id="bc-modal-body" class="text-sm text-slate-200 leading-relaxed whitespace-pre-wrap"></p>
+        <div class="flex flex-col gap-2 pt-1">
+          <button id="btn-bc-claim-gift" type="button" class="hidden w-full py-3 rounded-2xl bg-gradient-to-l from-amber-500 via-gold to-amber-600 hover:opacity-95 text-white font-extrabold text-sm shadow-elevated transition">
+            🎁 קבל דקות מתנה עכשיו!
+          </button>
+          <button id="btn-bc-ok" type="button" class="w-full py-2 text-xs text-slate-300 hover:text-white transition">הבנתי, סגור הודעה</button>
         </div>
       </div>
     </div>

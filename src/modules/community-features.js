@@ -988,6 +988,158 @@ export function claimHolidayGift() {
   showToast(`קיבלת ${offer.giftMinutes} דקות תמלול מתנה לכבוד ${offer.title}!`, 'success');
 }
 
+/* ==================== 7. GUEST DEDICATION MODAL & ADMIN BROADCAST POPUPS ==================== */
+
+export function openGuestDedicationModal() {
+  const modal = document.getElementById('guest-dedication-modal');
+  if (!modal) return;
+  updateGuestDedicationPreview();
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+export function closeGuestDedicationModal() {
+  const modal = document.getElementById('guest-dedication-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
+export function updateGuestDedicationPreview() {
+  const type = document.getElementById('gd-type')?.value || 'לעילוי נשמת';
+  const text = document.getElementById('gd-text')?.value?.trim() || 'ר׳ משה בן אברהם ז״ל';
+  const unit = document.getElementById('gd-unit')?.value || 'days';
+  const qty = Number(document.getElementById('gd-qty')?.value) || 1;
+  const calc = calculateDedicationPrice(unit, qty);
+
+  const prevEl = document.getElementById('gd-live-preview');
+  if (prevEl) {
+    prevEl.innerHTML = `
+      <div class="kh-dedication-bar rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5">
+        ${getTopicAnimatedIconSvg(type)}
+        <span class="kh-gold-3d-text font-torah text-sm font-bold leading-snug">
+          הלימוד והגינרוטים היום מוקדשים ${escapeHtml(type)} ${escapeHtml(text)}
+        </span>
+      </div>`;
+  }
+  const btn = document.getElementById('gd-submit-btn');
+  if (btn) btn.textContent = `שלם ₪${calc.price} והפעל הקדשה ל-${calc.label}`;
+}
+
+export async function submitGuestDedication(ev) {
+  ev?.preventDefault();
+  const type = document.getElementById('gd-type')?.value || 'לעילוי נשמת';
+  const text = document.getElementById('gd-text')?.value?.trim() || '';
+  const donorName = document.getElementById('gd-donor')?.value?.trim() || 'נדבן';
+  const unit = document.getElementById('gd-unit')?.value || 'days';
+  const qty = Number(document.getElementById('gd-qty')?.value) || 1;
+  if (!text) return showToast('אנא הזן את פרטי ההקדשה', 'error');
+
+  const calc = calculateDedicationPrice(unit, qty);
+  try {
+    const res = await fetch('/api/donations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'dedicate',
+        ownerId: getActiveOwnerId(),
+        donorName,
+        dedicationType: type,
+        dedicationText: text,
+        durationHours: calc.hours,
+        durationLabel: calc.label,
+        priceIls: calc.price,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok && Array.isArray(data.dedications)) {
+      activeServerDedications = data.dedications;
+    }
+  } catch {
+    // offline safe
+  }
+
+  closeGuestDedicationModal();
+  renderDedicationMarquee();
+  showToast(`תזכו למצוות! ההקדשה (${type} ${text}) עלתה לאוויר ל-${calc.label}!`, 'success');
+}
+
+let activeBroadcastId = null;
+
+export function dismissAdminBroadcast() {
+  const modal = document.getElementById('admin-broadcast-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+  if (activeBroadcastId) {
+    try {
+      const seen = JSON.parse(sessionStorage.getItem('kh_seen_broadcasts') || '[]');
+      if (!seen.includes(activeBroadcastId)) {
+        seen.push(activeBroadcastId);
+        sessionStorage.setItem('kh_seen_broadcasts', JSON.stringify(seen));
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
+
+export async function loadAndRenderAdminBroadcast() {
+  try {
+    const key = store.authUser?.accountKey || store.authUser?.email || store.authUser?.phone || store.clientId;
+    const res = await fetch(`/api/accounts?action=broadcasts&accountKey=${encodeURIComponent(key)}`);
+    const data = await res.json().catch(() => ({}));
+    const list = Array.isArray(data.broadcasts) ? data.broadcasts : [];
+    const seen = JSON.parse(sessionStorage.getItem('kh_seen_broadcasts') || '[]');
+    const next = list.find((b) => !seen.includes(b.id) && !b.claimedByMe);
+    if (!next) return;
+
+    activeBroadcastId = next.id;
+    const modal = document.getElementById('admin-broadcast-modal');
+    const titleEl = document.getElementById('bc-modal-title');
+    const bodyEl = document.getElementById('bc-modal-body');
+    const giftBtn = document.getElementById('btn-bc-claim-gift');
+    if (!modal) return;
+
+    if (titleEl) titleEl.textContent = next.title || 'הודעה מיוחדת מהנהלת קול הספר AI';
+    if (bodyEl) bodyEl.textContent = next.message || '';
+    if (giftBtn) {
+      if (next.giftMinutes && Number(next.giftMinutes) > 0) {
+        giftBtn.classList.remove('hidden');
+        giftBtn.textContent = next.ctaLabel || `🎁 קבל ${next.giftMinutes} דקות מתנה עכשיו!`;
+        giftBtn.setAttribute('data-bc-id', next.id);
+      } else {
+        giftBtn.classList.add('hidden');
+      }
+    }
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+  } catch {
+    // ignore
+  }
+}
+
+export async function claimAdminBroadcastGift() {
+  const btn = document.getElementById('btn-bc-claim-gift');
+  const id = btn?.getAttribute('data-bc-id');
+  if (!id) return;
+  try {
+    const key = store.authUser?.accountKey || store.authUser?.email || store.authUser?.phone || store.clientId;
+    const res = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'claim_broadcast', broadcastId: id, accountKey: key }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'לא ניתן לאסוף את המתנה');
+    store.minutes = (Number(store.minutes) || 0) + Number(data.grantedMinutes || 0);
+    persistState();
+    updateBalanceUI();
+    dismissAdminBroadcast();
+    showToast(`🎉 קיבלת ${data.grantedMinutes} דקות מתנה לחשבונך!`, 'success');
+  } catch (err) {
+    showToast(err.message || 'שגיאה בקבלת המתנה', 'error');
+  }
+}
+
 /* ==================== 6. POST-GENERATION AI FEEDBACK & LEARNING ==================== */
 
 export function showPostGenerationAssistBar() {

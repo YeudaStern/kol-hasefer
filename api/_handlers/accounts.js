@@ -8,10 +8,13 @@ import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
 
 globalThis.__KH_ACCOUNTS = globalThis.__KH_ACCOUNTS || {};
 globalThis.__KH_AUTH_CODES = globalThis.__KH_AUTH_CODES || {};
+globalThis.__KH_BROADCASTS = globalThis.__KH_BROADCASTS || [];
+globalThis.__KH_IMPERSONATE_TOKENS = globalThis.__KH_IMPERSONATE_TOKENS || {};
 
 export function normalizeAccountKey(identifier) {
   const raw = String(identifier || '').trim();
   if (!raw) return '';
+  if (/^(email|phone|id):/i.test(raw)) return raw.toLowerCase();
   if (raw.includes('@')) return `email:${raw.toLowerCase()}`;
   const digits = raw.replace(/\D/g, '');
   return digits ? `phone:${digits}` : `id:${raw.toLowerCase()}`;
@@ -51,6 +54,17 @@ export default async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
+    if (req.query?.action === 'broadcasts') {
+      const accountKey = normalizeAccountKey(req.query?.accountKey || '');
+      const active = (globalThis.__KH_BROADCASTS || []).filter((b) => b.active !== false);
+      return res.status(200).json({
+        ok: true,
+        broadcasts: active.map((b) => ({
+          ...b,
+          claimedByMe: Boolean(accountKey && Array.isArray(b.claimedBy) && b.claimedBy.includes(accountKey)),
+        })),
+      });
+    }
     const accountKey = normalizeAccountKey(req.query?.accountKey || req.query?.identifier || '');
     const acc = accountKey ? globalThis.__KH_ACCOUNTS[accountKey] : null;
     if (!acc) {
@@ -118,6 +132,20 @@ export default async function handler(req, res) {
       }
     }
 
+    if (channel === 'call' && !identifier.includes('@') && process.env.VOICE_OTP_WEBHOOK_URL) {
+      try {
+        const vr = await fetch(process.env.VOICE_OTP_WEBHOOK_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ phone: identifier.replace(/\D/g, ''), code }),
+          signal: AbortSignal.timeout(7000),
+        });
+        deliveredExternally = vr.ok;
+      } catch {
+        deliveredExternally = false;
+      }
+    }
+
     const existing = globalThis.__KH_ACCOUNTS[key];
     return res.status(200).json({
       ok: true,
@@ -125,6 +153,7 @@ export default async function handler(req, res) {
       existingUser: Boolean(existing),
       existingName: existing?.name || '',
       deliveredExternally,
+      devFallback: !deliveredExternally,
       demoCode: deliveredExternally ? undefined : code,
     });
   }
@@ -219,6 +248,38 @@ export default async function handler(req, res) {
       });
     }
     return res.status(200).json({ ok: true });
+  }
+
+  if (action === 'claim_broadcast') {
+    const broadcastId = String(body.broadcastId || '').trim();
+    const accountKey = normalizeAccountKey(body.accountKey || body.clientId || '');
+    const b = (globalThis.__KH_BROADCASTS || []).find((x) => x.id === broadcastId && x.active !== false);
+    if (!b) return res.status(404).json({ ok: false, error: 'ההודעה אינה פעילה עוד' });
+    if (!b.giftMinutes || b.giftMinutes <= 0) {
+      return res.status(400).json({ ok: false, error: 'הודעה זו אינה כוללת מתנת דקות' });
+    }
+    b.claimedBy = Array.isArray(b.claimedBy) ? b.claimedBy : [];
+    if (accountKey && b.claimedBy.includes(accountKey)) {
+      return res.status(400).json({ ok: false, error: 'כבר אספת את דקות המתנה מהודעה זו!' });
+    }
+    if (accountKey) b.claimedBy.push(accountKey);
+    const acc = accountKey ? globalThis.__KH_ACCOUNTS[accountKey] : null;
+    if (acc) {
+      acc.minutes = (Number(acc.minutes) || 0) + Number(b.giftMinutes);
+    }
+    return res.status(200).json({ ok: true, grantedMinutes: Number(b.giftMinutes) });
+  }
+
+  if (action === 'impersonate_login') {
+    const token = String(body.token || '').trim();
+    const entry = token ? globalThis.__KH_IMPERSONATE_TOKENS[token] : null;
+    if (!entry || entry.expiresAt < Date.now()) {
+      return res.status(401).json({ ok: false, error: 'קישור הכניסה פג תוקף או אינו תקין' });
+    }
+    delete globalThis.__KH_IMPERSONATE_TOKENS[token];
+    const acc = globalThis.__KH_ACCOUNTS[entry.accountKey];
+    if (!acc) return res.status(404).json({ ok: false, error: 'החשבון לא נמצא' });
+    return res.status(200).json({ ok: true, account: acc });
   }
 
   if (action === 'delete_account') {
