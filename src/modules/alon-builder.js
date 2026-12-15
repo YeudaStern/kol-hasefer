@@ -403,7 +403,7 @@ export async function loadAlonSponsorsQueue() {
     sel.innerHTML = registeredAlonim
       .map(
         (a) =>
-          `<option value="${a.alonId}">${String(a.newsletterName).replace(/</g, '&lt;')} — ${String(a.communityName || '').replace(/</g, '&lt;')}</option>`,
+          `<option value="${a.alonId}">${String(a.newsletterName).replace(/</g, '&lt;')} - ${String(a.communityName || '').replace(/</g, '&lt;')}</option>`,
       )
       .join('');
     if (prev && registeredAlonim.some((a) => a.alonId === prev)) sel.value = prev;

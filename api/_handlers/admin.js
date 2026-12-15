@@ -42,18 +42,35 @@ function getAdminPassword() {
   return process.env.ADMIN_PASSWORD || 'yehuda2026';
 }
 
+function getOwnerEmail() {
+  return String(process.env.OWNER_EMAIL || 'y0584767@gmail.com').trim().toLowerCase();
+}
+
+function isProtectedOwnerAccount(accOrKey) {
+  const ownerEmail = getOwnerEmail();
+  if (!ownerEmail) return false;
+  if (typeof accOrKey === 'string') {
+    return accOrKey.toLowerCase().includes(ownerEmail);
+  }
+  return (
+    String(accOrKey?.email || '').toLowerCase() === ownerEmail ||
+    String(accOrKey?.accountKey || '').toLowerCase().includes(ownerEmail)
+  );
+}
+
 async function resolveAdminSession(req, body) {
   const provided = String(
-    req.headers['x-admin-password'] || body?.password || req.query?.password || '',
+    req.headers['x-admin-password'] || req.headers['x-admin-key'] || body?.password || req.query?.password || '',
   ).trim();
   if (!provided) return null;
 
   if (provided === getAdminPassword()) {
     return {
+      isOwner: true,
       isSuper: true,
-      role: 'super',
-      roleLabel: ROLE_LABELS.super,
-      name: 'יהודה שטרן (מנהל-על)',
+      role: 'owner',
+      roleLabel: 'Super Owner (בעלים ראשי)',
+      name: 'יהודה שטרן',
     };
   }
 
@@ -61,6 +78,7 @@ async function resolveAdminSession(req, body) {
   const sub = subAdmins.find((a) => a.password === provided);
   if (sub) {
     return {
+      isOwner: false,
       isSuper: sub.role === 'super',
       role: sub.role,
       roleLabel: ROLE_LABELS[sub.role] || sub.role,
@@ -140,7 +158,7 @@ export default async function handler(req, res) {
           inquiries = await inqRes.json();
           supabaseTablesReady = true;
         } else {
-          supabaseError = `טבלאות Supabase טרם הורצו (${inqRes.status}) — הרץ את supabase-schema.sql`;
+          supabaseError = `טבלאות Supabase טרם הורצו (${inqRes.status}) - הרץ את supabase-schema.sql`;
         }
         if (logRes.ok) usageLogs = await logRes.json();
         if (libRes.ok) {
@@ -176,43 +194,62 @@ export default async function handler(req, res) {
       if (item.ownerId && item.ownerId !== 'system_seed') uniqueUsers.add(item.ownerId);
     }
 
-    const [users, kvComments, broadcasts, rawSubAdmins, undoEntries] = await Promise.all([
+    const [rawUsers, kvItems, kvComments, broadcasts, rawSubAdmins, undoEntries] = await Promise.all([
       dbList('account', 300),
+      dbList('lib_item', 200),
       dbList('cmt', 300),
-      dbList('broadcast', 40),
+      dbList('broadcast', 50),
       adminSession.isSuper ? dbList('subadmin', 50) : Promise.resolve([]),
       dbList('undo', 30),
     ]);
 
-    // Fetch live library items & comments directly from Supabase so Dashboard is ALWAYS 100% synced!
-    let liveLibItems = [...(globalThis.__KH_LIBRARY_ITEMS || [])];
+    // Super-Owner privacy: non-owner sub-admins NEVER see or access the Super-Owner's personal account!
+    const users = adminSession.isOwner
+      ? rawUsers
+      : rawUsers.filter((u) => !isProtectedOwnerAccount(u));
+
+    // Fetch live library items & comments directly from Supabase + KV + memory so Dashboard NEVER misses files!
+    const SEED_DEFAULTS = [
+      { id: 'lib_seed_1', shortCode: 1024, title: 'סיכום סוגיית בורר בשבת - שיעור כללי (שיטת הרמב״ם והרשב״א)', category: 'גמרא ועיון', topic: 'שבת, בורר, מוקצה', authorName: 'הרב משה לוי (כולל אברכים)', ownerId: 'system_seed', visibility: 'public', downloads: 42, createdAt: '2026-04-10T10:00:00.000Z' },
+      { id: 'lib_seed_2', shortCode: 1025, title: 'עלון שבת "אור התורה" - פרשת השבוע והלכות שבת למשפחה', category: 'עלוני שבת', topic: 'פרשת השבוע, הלכה למעשה', authorName: 'מערכת קול הספר', ownerId: 'system_seed', visibility: 'public', downloads: 89, createdAt: '2026-04-12T08:00:00.000Z' },
+      { id: 'lib_seed_3', shortCode: 1026, title: 'מראי מקומות וביאורים בהלכות ברכת הנהנין (סדר קדימה)', category: 'הלכה למעשה', topic: 'ברכות, שולחן ערוך', authorName: 'הרב דוד כהן', ownerId: 'system_seed', visibility: 'public', downloads: 31, createdAt: '2026-04-14T14:00:00.000Z' },
+    ];
+    const itemMap = new Map();
+    for (const it of [...SEED_DEFAULTS, ...(globalThis.__KH_LIBRARY_ITEMS || []), ...kvItems]) {
+      if (it && it.id) itemMap.set(it.id, it);
+    }
     let liveLibComments = [...kvComments];
     if (sb) {
       try {
         const [liRes, lcRes] = await Promise.all([
-          fetch(`${sb.url}/rest/v1/library_items?select=*&order=created_at.desc&limit=120`, {
+          fetch(`${sb.url}/rest/v1/library_items?select=*&order=created_at.desc&limit=150`, {
             headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
             signal: AbortSignal.timeout(4000),
           }),
-          fetch(`${sb.url}/rest/v1/library_comments?select=*&order=created_at.desc&limit=200`, {
+          fetch(`${sb.url}/rest/v1/library_comments?select=*&order=created_at.desc&limit=250`, {
             headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
             signal: AbortSignal.timeout(4000),
           }),
         ]);
         if (liRes.ok) {
           const rows = await liRes.json();
-          if (Array.isArray(rows) && rows.length > 0) {
-            liveLibItems = rows.map((row) => ({
-              id: row.id,
-              shortCode: row.short_code || 1000,
-              title: row.title,
-              category: row.category,
-              authorName: row.author_name || 'לומד תורה',
-              ownerId: row.owner_id || '',
-              downloads: Number(row.downloads) || 0,
-              commentsCount: Number(row.comments_count) || 0,
-              createdAt: row.created_at,
-            }));
+          if (Array.isArray(rows)) {
+            for (const row of rows) {
+              itemMap.set(row.id, {
+                ...(itemMap.get(row.id) || {}),
+                id: row.id,
+                shortCode: row.short_code || 1000,
+                title: row.title,
+                category: row.category,
+                topic: row.topic || '',
+                authorName: row.author_name || 'לומד תורה',
+                ownerId: row.owner_id || '',
+                visibility: row.visibility || 'public',
+                downloads: Number(row.downloads) || 0,
+                commentsCount: Number(row.comments_count) || 0,
+                createdAt: row.created_at,
+              });
+            }
           }
         }
         if (lcRes.ok) {
@@ -232,11 +269,86 @@ export default async function handler(req, res) {
       }
     }
 
-    // Recompute exact comment count per item for accuracy
-    liveLibItems = liveLibItems.map((it) => ({
-      ...it,
-      commentsCount: liveLibComments.filter((c) => c.item_id === it.id).length,
-    }));
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+    const liveLibItems = Array.from(itemMap.values())
+      .map((it) => {
+        const cmts = liveLibComments.filter((c) => c.item_id === it.id);
+        const lastAct = cmts.length
+          ? new Date(cmts[0].created_at || 0).getTime()
+          : new Date(it.createdAt || 0).getTime();
+        return {
+          ...it,
+          commentsCount: cmts.length,
+          coldThread: nowMs - lastAct > SEVEN_DAYS_MS,
+          lastActivityAt: new Date(lastAct).toISOString(),
+        };
+      })
+      .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+    // Online vs Offline users (active in last 5 minutes)
+    const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+    const usersWithStatus = users.map((u) => {
+      const lastSeen = new Date(u.lastSeenAt || u.lastLoginAt || 0).getTime();
+      const online = nowMs - lastSeen <= ONLINE_WINDOW_MS;
+      return { ...u, online };
+    });
+    const onlineUsersCount = usersWithStatus.filter((u) => u.online).length;
+    const offlineUsersCount = Math.max(0, usersWithStatus.length - onlineUsersCount);
+
+    // Tier distribution & Real Company Finance Metrics
+    const tierDist = { gilyon: 0, kuntres: 0, sefer: 0 };
+    const transactions = [];
+    let revPlans = 0;
+    let revDedications = 0;
+    let revMinutes = 0;
+    let payingUsers = 0;
+
+    for (const u of usersWithStatus) {
+      const paid = Number(u.totalPaidIls) || 0;
+      if (paid > 0) payingUsers++;
+      const t = u.tierOverride || (paid >= 180 || (u.pages || 0) >= 9000 ? 'sefer' : paid >= 70 || (u.minutes || 0) >= 400 ? 'kuntres' : 'gilyon');
+      if (tierDist[t] !== undefined) tierDist[t]++;
+
+      for (const p of u.purchaseHistory || []) {
+        const amt = Number(p.price) || 0;
+        if (String(p.name || '').includes('הקדש') || String(p.name || '').includes('תרומ')) revDedications += amt;
+        else if (String(p.name || '').includes('חד-פעמי')) revMinutes += amt;
+        else revPlans += amt;
+        transactions.push({
+          id: p.id || '',
+          userName: u.name,
+          item: p.name || 'רכישה',
+          amount: amt,
+          date: p.purchasedAt || u.createdAt,
+        });
+      }
+    }
+    transactions.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
+    const totalRevenueIls = revPlans + revDedications + revMinutes;
+    const estApiCostIls = Math.round(usageLogs.length * 0.08);
+    const estInfraCostIls = sb ? 92 : 0;
+    const totalExpensesIls = estApiCostIls + estInfraCostIls;
+    const netProfitIls = totalRevenueIls - totalExpensesIls;
+
+    const dailyTrend = [];
+    for (let d = 6; d >= 0; d--) {
+      const dt = new Date(nowMs - d * 86400 * 1000);
+      const isoDay = dt.toISOString().slice(0, 10);
+      const label = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      const count = usageLogs.filter((l) => String(l.created_at || '').startsWith(isoDay)).length;
+      dailyTrend.push({ label, count });
+    }
+    const peakBuckets = [
+      { label: 'לילה (00-06)', count: 0 },
+      { label: 'בוקר (06-12)', count: 0 },
+      { label: 'צהריים (12-18)', count: 0 },
+      { label: 'ערב (18-24)', count: 0 },
+    ];
+    for (const l of usageLogs) {
+      const hr = new Date(l.created_at || 0).getHours();
+      peakBuckets[Math.min(3, Math.floor(hr / 6))].count++;
+    }
 
     const subAdmins = adminSession.isSuper
       ? rawSubAdmins.map((a) => ({
@@ -258,30 +370,50 @@ export default async function handler(req, res) {
         supabaseEnv: Boolean(sb),
         supabaseTablesReady,
         supabaseError,
-        resendEmail: isEmailConfigured(),
-        whatsappSms: Boolean(process.env.GREEN_API_ID || process.env.TWILIO_ACCOUNT_SID),
+        brevoEmail: Boolean(process.env.BREVO_API_KEY),
+        resendEmail: Boolean(process.env.RESEND_API_KEY),
+        whatsappSms: Boolean(process.env.GREEN_API_ID || process.env.TWILIO_ACCOUNT_SID || process.env.BREVO_SMS_ENABLED === 'true'),
         voiceOtp: Boolean(process.env.VOICE_OTP_WEBHOOK_URL),
         inboundEmail: Boolean(process.env.INBOUND_EMAIL_SECRET),
       },
       metrics: {
-        usersCount: users.length,
+        usersCount: usersWithStatus.length,
+        onlineUsersCount,
+        offlineUsersCount,
+        payingUsers,
         totalGenerations: usageLogs.length,
         todayGenerations: todayGens,
         errorCount,
         libraryCount: liveLibItems.length,
         commentsCount: liveLibComments.length,
+        coldThreadsCount: liveLibItems.filter((i) => i.coldThread).length,
         openInquiries: inquiries.filter((i) => i.status === 'open').length,
         totalInquiries: inquiries.length,
         taskBreakdown,
+        tierDist,
+        dailyTrend,
+        peakBuckets,
+      },
+      finance: {
+        totalRevenueIls,
+        revPlans,
+        revMinutes,
+        revDedications,
+        estApiCostIls,
+        estInfraCostIls,
+        totalExpensesIls,
+        netProfitIls,
+        marginPct: totalRevenueIls > 0 ? Math.round((netProfitIls / totalRevenueIls) * 100) : 0,
+        transactions: transactions.slice(0, 50),
       },
       inquiries,
       aiFeedback,
       sponsoredPools,
-      users,
-      libraryItems: liveLibItems.slice(0, 100),
-      libraryComments: liveLibComments.slice(0, 150),
+      users: usersWithStatus,
+      libraryItems: liveLibItems.slice(0, 120),
+      libraryComments: liveLibComments.slice(0, 200),
       subAdmins,
-      broadcasts: broadcasts.slice(0, 30),
+      broadcasts: broadcasts.slice(0, 40),
       undoLog: undoEntries.slice(0, 25).map((u) => ({
         id: u.id,
         label: u.label,
@@ -479,8 +611,14 @@ export default async function handler(req, res) {
 
     if (action === 'admin_update_user') {
       const key = String(body.accountKey || '').trim();
+      if (!adminSession.isOwner && isProtectedOwnerAccount(key)) {
+        return res.status(403).json({ ok: false, error: 'אין הרשאה לשנות את הגדרות הבעלים הראשי של האתר.' });
+      }
       const acc = await dbGet('account', key);
       if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
+      if (!adminSession.isOwner && isProtectedOwnerAccount(acc)) {
+        return res.status(403).json({ ok: false, error: 'אין הרשאה לשנות את הגדרות הבעלים הראשי של האתר.' });
+      }
       await pushUndoEntry(`עדכון פרטי/יתרות משתמש: ${acc.name}`, 'restore_user', acc, adminSession.name);
       if (body.minutes !== undefined) acc.minutes = Math.max(0, Number(body.minutes) || 0);
       if (body.pages !== undefined) acc.pages = Math.max(0, Number(body.pages) || 0);
@@ -496,8 +634,14 @@ export default async function handler(req, res) {
 
     if (action === 'admin_delete_user') {
       const key = String(body.accountKey || '').trim();
+      if (!adminSession.isOwner && isProtectedOwnerAccount(key)) {
+        return res.status(403).json({ ok: false, error: 'לא ניתן למחוק את הבעלים הראשי של האתר!' });
+      }
       const snap = key ? await dbGet('account', key) : null;
       if (snap) {
+        if (!adminSession.isOwner && isProtectedOwnerAccount(snap)) {
+          return res.status(403).json({ ok: false, error: 'לא ניתן למחוק את הבעלים הראשי של האתר!' });
+        }
         await pushUndoEntry(`מחיקת משתמש: ${snap.name}`, 'restore_user', snap, adminSession.name);
         await dbDelete('account', key);
       }
@@ -506,6 +650,9 @@ export default async function handler(req, res) {
 
     if (action === 'admin_impersonate_user') {
       const key = String(body.accountKey || '').trim();
+      if (!adminSession.isOwner && isProtectedOwnerAccount(key)) {
+        return res.status(403).json({ ok: false, error: 'אין הרשאה להיכנס לחשבון הבעלים הראשי!' });
+      }
       const acc = key ? await dbGet('account', key) : null;
       if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
       const token = `imp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
@@ -526,6 +673,7 @@ export default async function handler(req, res) {
         await pushUndoEntry(`הסרת קובץ מהאוצר: ${itemSnap.title}`, 'restore_library_item', { item: itemSnap, comments: cmtsSnap }, adminSession.name);
       }
       globalThis.__KH_LIBRARY_ITEMS = (globalThis.__KH_LIBRARY_ITEMS || []).filter((i) => i.id !== id);
+      if (id) await dbDelete('lib_item', id);
       for (const c of cmtsSnap) await dbDelete('cmt', c.id);
       if (sb && id) {
         await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(id)}`, {
@@ -555,13 +703,17 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // ==================== BROADCAST POPUPS FOR ALL USERS (REWARD + IMAGE + LIVE SYNC) ====================
+    // ==================== BROADCAST POPUPS FOR ALL USERS (THEME + HEADER + REWARD + IMAGE + HISTORY) ====================
     if (action === 'admin_create_broadcast') {
+      const badgeTitle = String(body.badgeTitle || '📢 הודעה מיוחדת מהנהלת קול הספר AI').trim().slice(0, 80);
       const title = String(body.title || '').trim().slice(0, 120);
       const message = String(body.message || '').trim().slice(0, 1200);
+      const bgTheme = ['royal-gold', 'emerald', 'burgundy', 'indigo', 'light-cream'].includes(body.bgTheme)
+        ? body.bgTheme
+        : 'royal-gold';
       const rewardType = ['none', 'minutes', 'pages', 'alon'].includes(body.rewardType) ? body.rewardType : 'none';
       const rewardAmount = rewardType === 'none' ? 0 : Math.max(1, Math.min(5000, Number(body.rewardAmount ?? body.giftMinutes) || 0));
-      const imageUrl = String(body.imageUrl || '').trim().slice(0, 180000); // supports URL or small compressed dataUrl
+      const imageUrl = String(body.imageUrl || '').trim().slice(0, 180000);
       const ctaLabel = String(body.ctaLabel || '').trim().slice(0, 60);
       if (!title || !message) {
         return res.status(400).json({ ok: false, error: 'יש להזין כותרת ותוכן להודעה הקופצת' });
@@ -573,8 +725,10 @@ export default async function handler(req, res) {
       };
       const entry = {
         id: `bc_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        badgeTitle,
         title,
         message,
+        bgTheme,
         imageUrl,
         rewardType,
         rewardAmount,
@@ -595,7 +749,10 @@ export default async function handler(req, res) {
       const snap = id ? await dbGet('broadcast', id) : null;
       if (snap) {
         await pushUndoEntry(`הסרת הודעה קופצת: ${snap.title}`, 'restore_broadcast', snap, adminSession.name);
-        await dbDelete('broadcast', id);
+        // Mark inactive so it stops popping for users, while keeping it in Dashboard History for Edit & Resend!
+        snap.active = false;
+        snap.recalledAt = new Date().toISOString();
+        await dbSet('broadcast', id, snap);
       }
       return res.status(200).json({ ok: true });
     }

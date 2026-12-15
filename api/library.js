@@ -216,8 +216,20 @@ export default async function handler(req, res) {
       }
     }
 
+    const kvItems = await dbList('lib_item', 200);
+    const mergedItemsMap = new Map();
+    for (const it of [...globalThis.__KH_LIBRARY_ITEMS, ...kvItems, ...items]) {
+      if (it && it.id) mergedItemsMap.set(it.id, { ...(mergedItemsMap.get(it.id) || {}), ...it });
+    }
+    const allItems = Array.from(mergedItemsMap.values()).sort(
+      (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0),
+    );
+
     const allComments = await getAllPersistedComments();
-    const filtered = items
+    const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+    const nowMs = Date.now();
+
+    const filtered = allItems
       .filter((item) => {
         // Enforce private item isolation!
         if (item.visibility === 'private' && (!ownerId || item.ownerId !== ownerId)) return false;
@@ -228,11 +240,17 @@ export default async function handler(req, res) {
       })
       .map((item) => {
         const itemComments = allComments.filter((c) => c.item_id === item.id);
+        const lastCmtTime = itemComments.length
+          ? new Date(itemComments[itemComments.length - 1].created_at || 0).getTime()
+          : new Date(item.createdAt || 0).getTime();
+        // Smart cold-thread optimization: if no activity for 7+ days, skip hydrating comment previews on list view!
+        const isColdThread = nowMs - lastCmtTime > SEVEN_DAYS_MS;
         return {
           ...item,
-          // Exact real count of persisted comments for THIS item only (zero phantom counts!)
           commentsCount: itemComments.length,
-          recentComments: itemComments.slice(-5),
+          coldThread: isColdThread,
+          lastActivityAt: new Date(lastCmtTime).toISOString(),
+          recentComments: isColdThread ? [] : itemComments.slice(-3),
         };
       });
 
@@ -302,6 +320,7 @@ export default async function handler(req, res) {
       };
 
       globalThis.__KH_LIBRARY_ITEMS = [newItem, ...globalThis.__KH_LIBRARY_ITEMS].slice(0, 300);
+      await dbSet('lib_item', newItem.id, newItem);
 
       if (sb) {
         await fetch(`${sb.url}/rest/v1/library_items`, {
@@ -357,20 +376,31 @@ export default async function handler(req, res) {
     if (action === 'delete') {
       const id = String(body.id || '').trim();
       const ownerId = String(body.ownerId || '').trim();
-      const target = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === id);
+      const target = (await dbGet('lib_item', id)) || globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === id);
       if (target && target.ownerId !== ownerId) {
         return res.status(403).json({ ok: false, error: 'ניתן למחוק רק מסמכים שאתה העלית' });
       }
+      // Cascade delete: remove the item AND automatically delete ALL its comments everywhere!
+      await dbDelete('lib_item', id);
+      const itemComments = (await getAllPersistedComments()).filter((c) => c.item_id === id);
+      for (const c of itemComments) {
+        await dbDelete('cmt', c.id);
+      }
       globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS.filter((i) => i.id !== id);
       globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id !== id);
-      if (sb && id && ownerId) {
-        await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(id)}&owner_id=eq.${encodeURIComponent(ownerId)}`, {
+      if (sb && id) {
+        await fetch(`${sb.url}/rest/v1/library_comments?item_id=eq.${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+        await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(id)}`, {
           method: 'DELETE',
           headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
           signal: AbortSignal.timeout(3000),
         }).catch(() => {});
       }
-      return res.status(200).json({ ok: true });
+      return res.status(200).json({ ok: true, deletedCommentsCount: itemComments.length });
     }
 
     if (action === 'download') {
@@ -545,7 +575,7 @@ export default async function handler(req, res) {
 
       const ageMs = Date.now() - new Date(cmt.created_at || 0).getTime();
       if (ageMs > 60 * 1000) {
-        return res.status(403).json({ ok: false, error: 'חלפה דקה מכתיבת התגובה — לא ניתן לערוך עוד.' });
+        return res.status(403).json({ ok: false, error: 'חלפה דקה מכתיבת התגובה - לא ניתן לערוך עוד.' });
       }
 
       cmt.body_text = message;
@@ -589,7 +619,7 @@ export default async function handler(req, res) {
           return res.status(403).json({ ok: false, error: 'אין לך הרשאה למחוק תגובה זו' });
         }
         if (!isItemOwner && isCommentAuthor && ageMs > 5 * 60 * 1000) {
-          return res.status(403).json({ ok: false, error: 'חלפו 5 דקות מכתיבת התגובה — לא ניתן למחוק אותה עוד.' });
+          return res.status(403).json({ ok: false, error: 'חלפו 5 דקות מכתיבת התגובה - לא ניתן למחוק אותה עוד.' });
         }
       }
 

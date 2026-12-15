@@ -168,7 +168,7 @@ export function renderLibraryGrid() {
   if (filtered.length === 0) {
     grid.innerHTML = `<div class="col-span-full bg-white rounded-3xl border border-slate-200 p-10 text-center space-y-2">
       <div class="font-torah text-xl font-bold text-midnight">לא נמצאו מסמכים בקטגוריה זו</div>
-      <p class="text-xs text-slate-500">ניתן להעלות שיעור, סיכום או עלון שבת — לאוצר האישי (פרטי) או לפרסום לכולם!</p>
+      <p class="text-xs text-slate-500">ניתן להעלות שיעור, סיכום או עלון שבת - לאוצר האישי (פרטי) או לפרסום לכולם!</p>
     </div>`;
     return;
   }

@@ -68,20 +68,28 @@ import {
 import {
   checkImpersonateLoginFromUrl,
   closeAuthGateModal,
+  closeForgotPassword,
   closePersonalInboxModal,
   closeQuickTopUpModal,
   deleteUserAccountWithConfirm,
   isUserLoggedIn,
   logoutUserAccount,
   openAuthGateModal,
+  openForgotPassword,
   openPersonalInboxModal,
   openQuickTopUpModal,
   renderAuthNavbarUI,
   renderPersonalHistoryTab,
   requestAuthLoginCode,
+  requestForgotPasswordCode,
   savePersonalProfileEdit,
-  submitAuthAndMockBilling,
+  startPresenceHeartbeat,
+  submitForgotPasswordReset,
+  submitLoginForm,
+  submitRegisterForm,
+  switchAuthModalTab,
   switchPersonalAreaTab,
+  toggleLoginMethod,
 } from './modules/auth-billing.js';
 import {
   applyDedicationPreset,
@@ -1019,10 +1027,22 @@ function bindEvents() {
     submitLibraryNote(id, sender, msg);
   });
 
-  // Auth Gate, Full Personal Area, Language Toggle, Pre-Gen Modal
+  // Auth Gate (Two-Tab Login / Register / Forgot Password), Full Personal Area, Language Toggle, Pre-Gen Modal
   document.getElementById('btn-open-auth-gate')?.addEventListener('click', () => openAuthGateModal());
   document.getElementById('btn-close-auth-gate')?.addEventListener('click', closeAuthGateModal);
-  document.getElementById('auth-gate-form')?.addEventListener('submit', submitAuthAndMockBilling);
+  document.getElementById('auth-gate-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeAuthGateModal();
+  });
+  document.querySelectorAll('[data-auth-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchAuthModalTab(btn.getAttribute('data-auth-tab')));
+  });
+  document.getElementById('auth-login-form')?.addEventListener('submit', submitLoginForm);
+  document.getElementById('auth-register-form')?.addEventListener('submit', submitRegisterForm);
+  document.getElementById('btn-toggle-login-method')?.addEventListener('click', () => toggleLoginMethod());
+  document.getElementById('btn-open-forgot-pwd')?.addEventListener('click', openForgotPassword);
+  document.getElementById('btn-cancel-forgot')?.addEventListener('click', closeForgotPassword);
+  document.getElementById('btn-send-reset-code')?.addEventListener('click', requestForgotPasswordCode);
+  document.getElementById('auth-forgot-form')?.addEventListener('submit', submitForgotPasswordReset);
   document.getElementById('btn-auth-logout')?.addEventListener('click', logoutUserAccount);
   document.getElementById('btn-open-personal-inbox')?.addEventListener('click', () => openPersonalInboxModal('inbox'));
   document.getElementById('btn-open-pa-from-name')?.addEventListener('click', () => openPersonalInboxModal('profile'));
@@ -1344,6 +1364,7 @@ function init() {
   updateDonationCostPreview();
   loadAndRenderFloatingDonation();
   startAdminBroadcastPolling();
+  startPresenceHeartbeat();
   checkImpersonateLoginFromUrl();
   renderHistoryDrawer();
   selectPronunciation(store.pronunciation);

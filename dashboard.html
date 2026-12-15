@@ -1,902 +1,1490 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="he" dir="rtl">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>קול הספר AI — חדר בקרה וניהול</title>
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>קול הספר AI | חדר בקרה וניהול מערכת</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&family=Heebo:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
       tailwind.config = {
         theme: {
           extend: {
             colors: {
-              midnight: { DEFAULT: "#070D1F", 800: "#0B132B", 700: "#1C2541" },
-              gold: { DEFAULT: "#C6922E", light: "#F6D587", soft: "#FDF8EE" },
+              midnight: { DEFAULT: '#070D1F', 800: '#0B132B', 700: '#121D3D', 600: '#1A2850' },
+              gold: { DEFAULT: '#C6922E', light: '#F6D587', amber: '#D4A034' },
             },
             fontFamily: {
-              sans: ["Heebo", "sans-serif"],
-              torah: ['"Frank Ruhl Libre"', "serif"],
+              sans: ['Heebo', 'sans-serif'],
+              torah: ['Frank Ruhl Libre', 'serif'],
             },
           },
         },
       };
     </script>
+    <style>
+      body { font-family: 'Heebo', sans-serif; background: #070D1F; color: #f8fafc; }
+      .glass-card {
+        background: linear-gradient(160deg, rgba(18, 29, 61, 0.92), rgba(11, 19, 43, 0.96));
+        border: 1px solid rgba(198, 146, 46, 0.22);
+        box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+      }
+      .glass-card:hover { border-color: rgba(246, 213, 135, 0.36); }
+      .sidebar-btn { transition: all 0.18s ease; }
+      .sidebar-btn.active {
+        background: linear-gradient(135deg, #C6922E 0%, #9E6E1A 100%);
+        color: #070D1F;
+        box-shadow: 0 6px 20px -4px rgba(198, 146, 46, 0.55);
+        font-weight: 900;
+      }
+      .sidebar-btn:not(.active):hover {
+        background: rgba(255, 255, 255, 0.06);
+        color: #F6D587;
+      }
+      ::-webkit-scrollbar { width: 7px; height: 7px; }
+      ::-webkit-scrollbar-track { background: #070D1F; }
+      ::-webkit-scrollbar-thumb { background: #1E2E5C; border-radius: 99px; }
+      ::-webkit-scrollbar-thumb:hover { background: #C6922E; }
+    </style>
   </head>
-  <body class="min-h-screen bg-midnight text-slate-100 font-sans antialiased">
-    <!-- ==================== LOGIN SCREEN ==================== -->
-    <main id="login-screen" class="min-h-screen flex items-center justify-center p-4">
-      <div class="w-full max-w-md bg-midnight-800 border border-gold/40 rounded-3xl p-8 shadow-2xl space-y-6">
-        <div class="text-center space-y-3">
-          <img src="/favicon.svg" alt="קול הספר AI" class="w-16 h-16 mx-auto drop-shadow-lg" />
-          <h1 class="font-torah text-3xl font-bold text-gold-light">מרכז ניהול — קול הספר AI</h1>
-          <p class="text-xs text-slate-400">כניסה מאובטחת למנהל-על ומנהלי משנה</p>
+  <body class="min-h-screen overflow-x-hidden">
+    <!-- ==================== LOGIN GATE ==================== -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-[radial-gradient(circle_at_top,_#162447_0%,_#070D1F_70%)]">
+      <div class="glass-card rounded-3xl max-w-md w-full p-7 sm:p-8 space-y-5">
+        <div class="text-center space-y-2">
+          <div class="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-br from-gold to-amber-700 text-midnight text-3xl shadow-lg">👑</div>
+          <h1 class="font-torah text-3xl font-bold text-gold-light">קול הספר AI</h1>
+          <p class="text-xs text-slate-400">מרכז השליטה והבקרה למנהלים (RTL Command Center)</p>
         </div>
-
-        <form id="login-form" class="space-y-4">
+        <form id="admin-login-form" class="space-y-3.5">
           <div>
-            <label for="pwd-input" class="block text-xs font-bold text-slate-300 mb-1.5">סיסמת מנהל</label>
-            <input id="pwd-input" type="password" dir="ltr" required placeholder="••••••••••" class="w-full px-4 py-3 rounded-xl bg-midnight border border-slate-700 text-white text-center text-sm focus:border-gold focus:outline-none" />
+            <label class="block text-xs font-bold text-slate-300 mb-1.5">סיסמת בעלים או מנהל מערכת:</label>
+            <input id="admin-pwd-input" type="password" dir="ltr" required placeholder="••••••••" class="w-full px-4 py-3 rounded-xl bg-midnight border border-slate-700 text-white text-center font-mono text-base focus:border-gold focus:outline-none" />
           </div>
-          <div id="login-err" class="hidden text-xs text-red-400 font-bold text-center"></div>
-          <button type="submit" class="w-full py-3 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold text-sm transition">
+          <div id="login-error" class="hidden text-xs text-red-400 font-bold text-center"></div>
+          <button id="btn-admin-login-submit" type="submit" class="w-full py-3 rounded-xl bg-gradient-to-l from-gold to-amber-600 hover:opacity-95 text-midnight font-extrabold text-sm transition shadow-lg">
             כניסה לחדר הבקרה
           </button>
         </form>
-
         <div class="text-center pt-2 border-t border-slate-800">
           <a href="/" class="text-xs text-slate-400 hover:text-gold-light transition">← חזרה לאתר הראשי</a>
         </div>
       </div>
-    </main>
-
-    <!-- ==================== EXECUTIVE TABBED DASHBOARD ==================== -->
-    <div id="dash-app" class="hidden min-h-screen flex flex-col">
-      <!-- Top Header -->
-      <header class="sticky top-0 z-30 bg-midnight-800/95 backdrop-blur border-b border-gold/30">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3">
-            <img src="/favicon.svg" alt="קול הספר AI" class="w-9 h-9" />
-            <div>
-              <div class="flex items-center gap-2 flex-wrap">
-                <div class="font-torah text-xl font-bold text-gold-light leading-none">קול הספר AI — חדר בקרה</div>
-                <span id="admin-role-badge" class="px-2.5 py-0.5 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-[10px] font-extrabold">מנהל-על</span>
-              </div>
-              <div id="last-sync-label" class="text-[11px] text-slate-400 mt-0.5">מתחבר לשרת...</div>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <a href="/" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-slate-200 transition">לאתר</a>
-            <button id="btn-refresh" type="button" class="px-3.5 py-1.5 rounded-xl bg-gold hover:bg-amber-500 text-midnight text-xs font-extrabold transition">רענן</button>
-            <button id="btn-logout" type="button" class="px-3 py-1.5 rounded-xl bg-red-600/20 hover:bg-red-600/40 border border-red-500/40 text-red-300 text-xs font-bold transition">התנתק</button>
-          </div>
-        </div>
-
-        <!-- Tab Navigation Bar -->
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 border-t border-slate-800/80 flex items-center gap-1.5 overflow-x-auto">
-          <button type="button" data-dash-tab="overview" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gold text-midnight whitespace-nowrap transition">📊 סקירה וחזרה לאחור</button>
-          <button type="button" data-dash-tab="users" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition">👥 ניהול משתמשים</button>
-          <button type="button" data-dash-tab="broadcasts" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition">📢 הודעות קופצות לכולם</button>
-          <button type="button" data-dash-tab="inquiries" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition">💬 פניות ותמיכה</button>
-          <button type="button" data-dash-tab="library" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition">📚 אוצר ותגובות</button>
-          <button type="button" data-dash-tab="ai-admins" class="dash-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition">🧠 כללי AI ומנהלים</button>
-        </div>
-      </header>
-
-      <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 flex-1">
-        <!-- ==================== TAB 1: OVERVIEW & UNDO LOG ==================== -->
-        <section id="dash-panel-overview" class="dash-panel space-y-6">
-          <div class="bg-midnight-800 rounded-2xl border border-slate-800 p-4 space-y-3">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="text-xs font-extrabold text-gold-light uppercase tracking-wider">מצב שירותי מערכת וחיבור Supabase בזמן אמת</h2>
-              <div id="services-chips" class="flex flex-wrap gap-2"></div>
-            </div>
-            <div id="supabase-warning" class="hidden p-3 rounded-xl bg-amber-500/15 border border-amber-400/40 text-xs text-amber-200"></div>
-          </div>
-
-          <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3">
-            <div class="bg-midnight-800 border border-gold/40 rounded-2xl p-4"><div class="text-[11px] text-gold-light font-semibold">משתמשים</div><div id="kpi-users" class="text-3xl font-extrabold text-white mt-1">0</div></div>
-            <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4"><div class="text-[11px] text-slate-400 font-semibold">גינרוטים היום</div><div id="kpi-gens-today" class="text-3xl font-extrabold text-white mt-1">0</div></div>
-            <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4"><div class="text-[11px] text-slate-400 font-semibold">סה״כ גינרוטים</div><div id="kpi-gens-total" class="text-3xl font-extrabold text-gold-light mt-1">0</div></div>
-            <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4"><div class="text-[11px] text-slate-400 font-semibold">מסמכים באוצר</div><div id="kpi-lib" class="text-3xl font-extrabold text-emerald-400 mt-1">0</div></div>
-            <div class="bg-midnight-800 border border-slate-800 rounded-2xl p-4"><div class="text-[11px] text-slate-400 font-semibold">תגובות באוצר</div><div id="kpi-comments" class="text-3xl font-extrabold text-sky-400 mt-1">0</div></div>
-            <div class="bg-midnight-800 border border-amber-500/40 rounded-2xl p-4"><div class="text-[11px] text-amber-300 font-semibold">פניות פתוחות</div><div id="kpi-open-inq" class="text-3xl font-extrabold text-amber-400 mt-1">0</div></div>
-            <div class="bg-midnight-800 border border-red-500/30 rounded-2xl p-4"><div class="text-[11px] text-red-300 font-semibold">שגיאות שרת</div><div id="kpi-errors" class="text-3xl font-extrabold text-red-400 mt-1">0</div></div>
-          </div>
-
-          <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <!-- Undo / Revert Log -->
-            <div class="bg-midnight-800 rounded-3xl border border-gold/40 p-5 space-y-3">
-              <div>
-                <h3 class="font-torah text-xl font-bold text-gold-light">↩️ היסטוריית פעולות וחזרה לאחור (Undo)</h3>
-                <p class="text-xs text-slate-400">כל מחיקה או עריכה שביצעת בדשבורד ניתנת לשחזור בלחיצה אחת</p>
-              </div>
-              <div id="undo-log-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
-            </div>
-
-            <!-- Active Sponsored Pools -->
-            <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
-              <h3 class="font-torah text-xl font-bold text-gold-light">🕯️ תרומות דקות / דפים פעילות</h3>
-              <div id="pools-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 2: USERS TABLE + INSPECTOR MODAL ==================== -->
-        <section id="dash-panel-users" class="dash-panel hidden space-y-5">
-          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 class="font-torah text-2xl font-bold text-gold-light">👥 ניהול משתמשים (לחץ על משתמש לשליטה מלאה)</h2>
-                <p class="text-xs text-slate-400">הוספת משתמש חדש דורשת רק שם + אימייל או טלפון. לחיצה על שורה פותחת חלון שליטה מלא.</p>
-              </div>
-              <input id="users-search" type="search" placeholder="חפש משתמש לפי שם, מייל או טלפון..." class="px-3.5 py-2 rounded-xl bg-midnight border border-slate-700 text-xs text-white w-64 focus:border-gold focus:outline-none" />
-            </div>
-
-            <!-- Clean Add User Form (Name + Email or Phone ONLY!) -->
-            <form id="admin-add-user-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2.5 bg-midnight p-4 rounded-2xl border border-slate-800 text-xs">
-              <input id="au-name" type="text" required placeholder="שם מלא *" class="px-3 py-2.5 rounded-xl bg-midnight-800 border border-slate-700 text-white focus:border-gold focus:outline-none" />
-              <input id="au-email" type="email" dir="ltr" placeholder="אימייל" class="px-3 py-2.5 rounded-xl bg-midnight-800 border border-slate-700 text-white text-right focus:border-gold focus:outline-none" />
-              <input id="au-phone" type="tel" dir="ltr" placeholder="טלפון" class="px-3 py-2.5 rounded-xl bg-midnight-800 border border-slate-700 text-white text-right focus:border-gold focus:outline-none" />
-              <button type="submit" class="px-4 py-2.5 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold transition">+ הוסף משתמש חדש</button>
-            </form>
-
-            <!-- Structured Users Table -->
-            <div class="overflow-x-auto rounded-2xl border border-slate-800">
-              <table class="w-full text-right border-collapse text-xs">
-                <thead class="bg-midnight text-[11px] text-slate-400 font-bold border-b border-slate-800">
-                  <tr>
-                    <th class="p-3.5">שם וסטטוס</th>
-                    <th class="p-3.5">מייל / טלפון</th>
-                    <th class="p-3.5">דרגה</th>
-                    <th class="p-3.5">יתרת דקות / דפים / עלונים</th>
-                    <th class="p-3.5">אמצעי תשלום</th>
-                    <th class="p-3.5">קבצים / רכישות</th>
-                    <th class="p-3.5">פעולות</th>
-                  </tr>
-                </thead>
-                <tbody id="admin-users-tbody" class="divide-y divide-slate-800"></tbody>
-              </table>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 3: BROADCAST POPUPS FOR ALL USERS ==================== -->
-        <section id="dash-panel-broadcasts" class="dash-panel hidden space-y-5">
-          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <form id="broadcast-create-form" class="lg:col-span-6 bg-midnight-800 rounded-3xl border border-gold/40 p-5 sm:p-6 space-y-3.5 text-xs">
-              <div>
-                <h2 class="font-torah text-2xl font-bold text-gold-light">📢 שליחת הודעה קופצת מיידית לכל המשתמשים</h2>
-                <p class="text-slate-400 mt-0.5">קופצת מיד אצל כל הגולשים באתר — בחר הודעה רגילה או עם תגמול מתוך רשימה + תמונה!</p>
-              </div>
-              <div>
-                <label class="block font-bold text-slate-300 mb-1">כותרת ההודעה *</label>
-                <input id="bc-title" type="text" required placeholder="למשל: מתנת ראש חודש לכל לומדי קול הספר!" class="w-full px-3.5 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none" />
-              </div>
-              <div>
-                <label class="block font-bold text-slate-300 mb-1">תוכן ההודעה *</label>
-                <textarea id="bc-msg" rows="3" required placeholder="כתוב כאן את המבצע, העדכון או ההודעה..." class="w-full px-3.5 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none"></textarea>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block font-bold text-slate-300 mb-1">סוג הודעה / תגמול</label>
-                  <select id="bc-reward-type" class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
-                    <option value="none">📢 הודעה רגילה (ללא כפתור תגמול)</option>
-                    <option value="minutes">🎁 תגמול: דקות תמלול מתנה</option>
-                    <option value="pages">🎁 תגמול: דפי כתב יד מתנה</option>
-                    <option value="alon">🎁 תגמול: גיליונות עלון שבת מתנה</option>
-                  </select>
-                </div>
-                <div id="bc-reward-amt-wrap" class="hidden">
-                  <label class="block font-bold text-slate-300 mb-1">כמות התגמול לכל לוחץ</label>
-                  <input id="bc-reward-amount" type="number" min="1" max="5000" value="20" class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white font-bold" />
-                </div>
-              </div>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block font-bold text-slate-300 mb-1">הוסף תמונה להודעה (העלאה או קישור)</label>
-                  <input id="bc-img-file" type="file" accept="image/*" class="w-full text-[11px] text-slate-300 file:ml-2 file:px-2.5 file:py-1.5 file:rounded-lg file:border-0 file:bg-gold/20 file:text-gold-light file:font-bold" />
-                </div>
-                <div>
-                  <label class="block font-bold text-slate-300 mb-1">או קישור ישיר לתמונה (אופציונלי)</label>
-                  <input id="bc-img-url" type="url" dir="ltr" placeholder="https://..." class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white text-right" />
-                </div>
-              </div>
-              <div id="bc-cta-wrap" class="hidden">
-                <label class="block font-bold text-slate-300 mb-1">טקסט לכפתור התגמול (אופציונלי — נוצר אוטומטית)</label>
-                <input id="bc-cta" type="text" placeholder="למשל: 🎁 קבל 20 דקות מתנה עכשיו!" class="w-full px-3.5 py-2 rounded-xl bg-midnight border border-slate-700 text-white" />
-              </div>
-              <button type="submit" class="w-full py-3 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold text-sm transition">
-                🚀 פרסם הודעה קופצת לכולם עכשיו
-              </button>
-            </form>
-
-            <div class="lg:col-span-6 space-y-4">
-              <!-- Live Popup Preview -->
-              <div class="bg-midnight-800 rounded-3xl border border-gold/40 p-5 space-y-3">
-                <div class="text-xs font-extrabold text-gold-light">👁️ תצוגה מקדימה חיה של ההודעה הקופצת באתר:</div>
-                <div id="bc-live-preview" class="bg-gradient-to-b from-midnight via-midnight-700 to-midnight rounded-2xl border-2 border-gold p-5 text-center space-y-3"></div>
-              </div>
-
-              <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
-                <h3 class="font-torah text-xl font-bold text-white">הודעות קופצות פעילות (ניתן למחוק לכולם בכל רגע)</h3>
-                <div id="broadcasts-list" class="space-y-2.5 max-h-72 overflow-y-auto text-xs"></div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 4: CONTACT INQUIRIES ==================== -->
-        <section id="dash-panel-inquiries" class="dash-panel hidden bg-midnight-800 rounded-3xl border border-slate-800 overflow-hidden">
-          <div class="p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 class="font-torah text-2xl font-bold text-white">💬 פניות משתמשים (מענה ישיר למייל + לאזור האישי)</h2>
-            </div>
-            <input id="inq-filter" type="search" placeholder="סנן לפי שם, מייל או נושא..." class="px-3.5 py-2 rounded-xl bg-midnight border border-slate-700 text-xs text-white w-64 focus:border-gold focus:outline-none" />
-          </div>
-          <div class="overflow-x-auto">
-            <table class="w-full text-right border-collapse">
-              <thead class="bg-midnight text-[11px] text-slate-400 font-bold border-b border-slate-800">
-                <tr>
-                  <th class="p-3.5">משתמש / מייל / טלפון</th>
-                  <th class="p-3.5">נושא ותוכן הפנייה</th>
-                  <th class="p-3.5">סטטוס</th>
-                  <th class="p-3.5">תגובה חוזרת</th>
-                </tr>
-              </thead>
-              <tbody id="inq-tbody" class="divide-y divide-slate-800"></tbody>
-            </table>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 5: LIBRARY & COMMENTS MODERATION ==================== -->
-        <section id="dash-panel-library" class="dash-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
-            <h3 class="font-torah text-xl font-bold text-emerald-400">📚 קבצי אוצר הקהילה (הסרה עם אפשרות שחזור)</h3>
-            <div id="admin-lib-items-list" class="space-y-2 max-h-[540px] overflow-y-auto text-xs"></div>
-          </div>
-          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
-            <h3 class="font-torah text-xl font-bold text-sky-400">💬 תגובות האוצר (מחיקה עם אפשרות שחזור)</h3>
-            <div id="admin-lib-comments-list" class="space-y-2 max-h-[540px] overflow-y-auto text-xs"></div>
-          </div>
-        </section>
-
-        <!-- ==================== TAB 6: AI RULES & SUB-ADMINS ==================== -->
-        <section id="dash-panel-ai-admins" class="dash-panel hidden grid grid-cols-1 lg:grid-cols-2 gap-5">
-          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
-            <h3 class="font-torah text-xl font-bold text-gold-light">🧠 כללי למידה של ה-AI</h3>
-            <form id="add-ai-rule-form" class="flex items-center gap-2">
-              <input id="new-ai-rule-input" type="text" placeholder="הוסף כלל חדש שה-AI יישם תמיד..." class="flex-1 px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-xs text-white focus:border-gold focus:outline-none" />
-              <button type="submit" class="px-3.5 py-2 rounded-xl bg-gold hover:bg-amber-500 text-midnight text-xs font-extrabold shrink-0">הוסף כלל</button>
-            </form>
-            <div id="ai-feedback-list" class="space-y-2 max-h-96 overflow-y-auto text-xs"></div>
-          </div>
-
-          <div id="sub-admins-section" class="bg-midnight-800 rounded-3xl border-2 border-gold/40 p-5 space-y-4">
-            <div>
-              <h3 class="font-torah text-xl font-bold text-gold-light">👑 מנהלי משנה פעילים</h3>
-              <p class="text-xs text-slate-400">ניתן לשדרג כל משתמש למנהל ישירות מתוך טבלת המשתמשים, או להסיר כאן הרשאות.</p>
-            </div>
-            <div id="sub-admins-list" class="space-y-2 text-xs"></div>
-          </div>
-        </section>
-      </main>
     </div>
 
-    <!-- ==================== FULL USER INSPECTOR MODAL ==================== -->
-    <div id="user-inspector-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm items-center justify-center p-3">
-      <div class="bg-midnight-800 border-2 border-gold/60 rounded-3xl max-w-3xl w-full max-h-[92vh] overflow-y-auto p-6 space-y-5 shadow-2xl text-xs">
-        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
-          <div>
-            <h2 id="ui-name" class="font-torah text-2xl font-bold text-gold-light"></h2>
-            <div id="ui-contact" class="text-slate-400 mt-0.5" dir="ltr"></div>
+    <!-- ==================== EXECUTIVE COMMAND CENTER ==================== -->
+    <div id="dashboard-screen" class="hidden min-h-screen flex">
+      <!-- Mobile Sidebar Backdrop -->
+      <div id="sidebar-backdrop" class="hidden fixed inset-0 bg-black/70 z-40 lg:hidden"></div>
+
+      <!-- RIGHT VERTICAL SIDEBAR (RTL Start) -->
+      <aside id="admin-sidebar" class="fixed lg:sticky top-0 right-0 z-50 h-screen w-64 shrink-0 bg-midnight-800 border-l border-gold/20 flex flex-col transition-transform duration-200 translate-x-full lg:translate-x-0">
+        <!-- Brand Header -->
+        <div class="p-4 border-b border-slate-800/80 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-gold to-amber-700 text-midnight flex items-center justify-center font-extrabold text-lg shadow-md shrink-0">📖</div>
+            <div class="min-w-0">
+              <div class="font-torah text-lg font-bold text-gold-light leading-tight truncate">קול הספר AI</div>
+              <div class="text-[10px] font-bold text-slate-400 tracking-wide uppercase">ANALYTICS &amp; OPS</div>
+            </div>
           </div>
-          <button id="btn-close-ui" type="button" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold">✕</button>
+          <button id="btn-close-sidebar" type="button" class="lg:hidden w-8 h-8 rounded-lg bg-slate-800 text-slate-300 flex items-center justify-center">✕</button>
         </div>
 
-        <!-- Account Summary Chips -->
-        <div id="ui-summary-grid" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5"></div>
+        <!-- Navigation Menu -->
+        <nav class="flex-1 overflow-y-auto p-3 space-y-1.5 text-xs font-bold">
+          <button type="button" data-dash-tab="overview" class="sidebar-btn active w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-right">
+            <span class="flex items-center gap-2.5"><span>📊</span><span>דשבורד ראשי</span></span>
+            <span class="px-1.5 py-0.5 rounded-md bg-black/20 text-[10px]">חי</span>
+          </button>
+          <button type="button" data-dash-tab="users" class="sidebar-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 text-right">
+            <span class="flex items-center gap-2.5"><span>👥</span><span>משתמשים</span></span>
+            <span id="nav-badge-users" class="px-2 py-0.5 rounded-full bg-slate-800 text-gold-light text-[10px]">0</span>
+          </button>
+          <button type="button" data-dash-tab="finance" class="sidebar-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 text-right">
+            <span class="flex items-center gap-2.5"><span>💰</span><span>כספים וניהול פיננסי</span></span>
+            <span id="nav-badge-rev" class="px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-700/40 text-[10px]">₪0</span>
+          </button>
+          <button type="button" data-dash-tab="library" class="sidebar-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 text-right">
+            <span class="flex items-center gap-2.5"><span>📚</span><span>אוצר ותגובות</span></span>
+            <span id="nav-badge-lib" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[10px]">0</span>
+          </button>
+          <button type="button" data-dash-tab="broadcasts" class="sidebar-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 text-right">
+            <span class="flex items-center gap-2.5"><span>📢</span><span>שידורים והודעות</span></span>
+            <span id="nav-badge-bc" class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 text-[10px]">0</span>
+          </button>
+          <button type="button" data-dash-tab="inquiries" class="sidebar-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 text-right">
+            <span class="flex items-center gap-2.5"><span>💬</span><span>פניות ותמיכה</span></span>
+            <span id="nav-badge-inq" class="px-2 py-0.5 rounded-full bg-amber-950 text-amber-300 text-[10px]">0</span>
+          </button>
+          <button type="button" data-dash-tab="ai-admins" class="sidebar-btn w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-slate-300 text-right">
+            <span class="flex items-center gap-2.5"><span>🧠</span><span>מרכז AI ומנהלים</span></span>
+            <span class="px-1.5 py-0.5 rounded-md bg-indigo-950 text-indigo-300 text-[10px]">AI</span>
+          </button>
+        </nav>
 
-        <!-- Edit Balances, Tier & Restrictions -->
-        <form id="ui-edit-form" class="bg-midnight rounded-2xl border border-slate-800 p-4 space-y-3">
-          <div class="font-extrabold text-gold-light">עריכת דרגה, יתרות והגבלות</div>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            <div>
-              <label class="block text-slate-400 mb-1">דרגה ידנית</label>
-              <select id="ui-tier" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold">
-                <option value="">אוטומטי לפי תשלום</option>
-                <option value="gilyon">גליון (רמת בסיס)</option>
-                <option value="kuntres">קונטרס (רמת ביניים)</option>
-                <option value="sefer">ספר (מוסדות ומחברים)</option>
-              </select>
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-1">יתרת דקות</label>
-              <input id="ui-minutes" type="number" min="0" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold" />
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-1">יתרת דפים</label>
-              <input id="ui-pages" type="number" min="0" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold" />
-            </div>
-            <div>
-              <label class="block text-slate-400 mb-1">קרדיט עלונים</label>
-              <input id="ui-alons" type="number" min="0" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold" />
+        <!-- Sidebar Footer -->
+        <div class="p-3 border-t border-slate-800/80 space-y-2 text-xs">
+          <div id="sidebar-role-card" class="p-2.5 rounded-xl bg-midnight border border-gold/25 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div id="admin-role-badge" class="font-extrabold text-gold-light truncate">Owner 👑</div>
+              <div class="text-[10px] text-slate-400">הגנת סופר-בעלים פעילה</div>
             </div>
           </div>
-          <div class="flex flex-wrap items-center gap-4 pt-1">
-            <label class="inline-flex items-center gap-1.5 cursor-pointer"><input id="ui-pay-active" type="checkbox" class="accent-amber-500" /> אמצעי תשלום פעיל</label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer text-amber-300"><input id="ui-restrict-pub" type="checkbox" class="accent-amber-500" /> הגבל פרסום באוצר</label>
-            <label class="inline-flex items-center gap-1.5 cursor-pointer text-red-400"><input id="ui-banned" type="checkbox" class="accent-red-500" /> חסום חשבון</label>
+          <div class="grid grid-cols-2 gap-1.5">
+            <a href="/" class="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-center text-[11px] font-bold text-slate-200 transition">לאתר</a>
+            <button id="btn-logout" type="button" class="py-2 rounded-xl bg-red-950/70 hover:bg-red-900 text-red-200 text-[11px] font-bold transition">יציאה</button>
           </div>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-800">
-            <button type="submit" class="px-4 py-2 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold transition">💾 שמור שינויים למשתמש</button>
-            <div class="flex items-center gap-2">
-              <button id="btn-ui-impersonate" type="button" class="px-3.5 py-2 rounded-xl bg-sky-600/25 hover:bg-sky-600/45 border border-sky-500/40 text-sky-200 font-extrabold transition">🔑 כנס לחשבון כמשתמש</button>
-              <button id="btn-ui-delete" type="button" class="px-3.5 py-2 rounded-xl bg-red-600/25 hover:bg-red-600/45 border border-red-500/40 text-red-200 font-extrabold transition">🗑 מחק משתמש</button>
-            </div>
-          </div>
-        </form>
+        </div>
+      </aside>
 
-        <!-- Promote User to Admin Role (Super-Admin Only) -->
-        <form id="ui-promote-form" class="hidden bg-midnight rounded-2xl border border-gold/40 p-4 space-y-2.5">
-          <div class="font-extrabold text-gold-light">👑 שדרג משתמש זה לדרגת מנהל והקצה סיסמה</div>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <select id="ui-promote-role" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold">
-              <option value="support">מנהל תמיכה ומשתמשים</option>
-              <option value="content">מנהל תוכן ואוצר</option>
-              <option value="billing">מנהל כספים וחבילות</option>
-              <option value="super">מנהל-על (גישה מלאה)</option>
+      <!-- MAIN CONTENT AREA -->
+      <div class="flex-1 min-w-0 flex flex-col">
+        <!-- Top Utility Bar -->
+        <header class="sticky top-0 z-30 bg-midnight/90 backdrop-blur-md border-b border-slate-800/90 px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+          <div class="flex items-center gap-3 min-w-0">
+            <button id="btn-open-sidebar" type="button" class="lg:hidden w-9 h-9 rounded-xl bg-midnight-700 border border-gold/30 text-gold-light flex items-center justify-center text-lg">☰</button>
+            <div class="min-w-0">
+              <h2 id="active-page-title" class="text-base sm:text-xl font-extrabold text-white truncate">📊 דשבורד ראשי</h2>
+              <div class="text-[11px] text-slate-400 flex items-center gap-2">
+                <span>עודכן: <span id="last-updated-time" class="font-mono text-slate-300">--:--:--</span></span>
+                <span>•</span>
+                <span class="hidden sm:inline">מתרענן אוטומטית כל 15 שניות</span>
+              </div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="top-owner-pill" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-midnight-700 border border-gold/40 text-gold-light text-xs font-extrabold">👑 Owner</span>
+            <button id="btn-refresh" type="button" class="px-3.5 py-2 rounded-xl bg-gradient-to-l from-emerald-500 to-teal-600 hover:opacity-95 text-midnight font-extrabold text-xs transition flex items-center gap-1.5 shadow-md">
+              <span>🔄</span><span>רענן</span>
+            </button>
+          </div>
+        </header>
+
+        <main class="flex-1 p-4 sm:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
+          <!-- ==================== TAB 1: EXECUTIVE OVERVIEW ==================== -->
+          <section id="tab-overview" class="space-y-6">
+            <!-- 4 KPI Sparkline Cards -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <!-- Card 1: Users Online/Offline -->
+              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-bold">👥 משתמשים רשומים</span>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-extrabold">חיים</span>
+                </div>
+                <div id="kpi-users" class="text-3xl font-black text-white">0</div>
+                <div class="flex items-center gap-3 text-[11px] font-bold">
+                  <span class="text-emerald-400">🟢 מחוברים: <strong id="kpi-online">0</strong></span>
+                  <span class="text-slate-400">⚪ לא מחוברים: <strong id="kpi-offline">0</strong></span>
+                </div>
+                <svg class="w-full h-9" viewBox="0 0 180 36" fill="none">
+                  <path d="M2 30 Q 30 22, 55 26 T 110 18 T 155 24 T 178 6" stroke="#F59E0B" stroke-width="2.5" stroke-linecap="round" fill="none" />
+                </svg>
+              </div>
+
+              <!-- Card 2: Generations Today -->
+              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-bold">⚡ גינרוטים היום</span>
+                  <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 text-[10px] font-extrabold">24 שעות</span>
+                </div>
+                <div id="kpi-today-gens" class="text-3xl font-black text-rose-400">0</div>
+                <div class="text-[11px] text-slate-400 font-bold">סה"כ גינרוטים במערכת: <strong id="kpi-total-gens" class="text-slate-200">0</strong></div>
+                <svg class="w-full h-9" viewBox="0 0 180 36" fill="none">
+                  <path d="M2 28 Q 35 12, 70 22 T 130 10 T 178 14" stroke="#F43F5E" stroke-width="2.5" stroke-linecap="round" fill="none" />
+                </svg>
+              </div>
+
+              <!-- Card 3: Library & Comments + Cold Threads -->
+              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-bold">📚 אוצר / תגובות</span>
+                  <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[10px] font-extrabold">אוצר</span>
+                </div>
+                <div class="text-3xl font-black text-cyan-300"><span id="kpi-lib-files">0</span> <span class="text-slate-500 text-xl">/</span> <span id="kpi-lib-comments">0</span></div>
+                <div class="text-[11px] text-slate-400 font-bold">❄️ קבצים קרים (חיסכון שרת): <strong id="kpi-cold-threads" class="text-cyan-200">0</strong></div>
+                <svg class="w-full h-9" viewBox="0 0 180 36" fill="none">
+                  <path d="M2 26 Q 40 24, 80 18 T 140 16 T 178 8" stroke="#22D3EE" stroke-width="2.5" stroke-linecap="round" fill="none" />
+                </svg>
+              </div>
+
+              <!-- Card 4: Revenue / Errors -->
+              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="text-slate-300 font-bold">💰 הכנסות / שגיאות</span>
+                  <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 text-[10px] font-extrabold">כספים</span>
+                </div>
+                <div id="kpi-revenue" class="text-3xl font-black text-gold-light">₪0</div>
+                <div class="text-[11px] text-slate-400 font-bold"><strong id="kpi-paying" class="text-emerald-400">0</strong> משלמים • <strong id="kpi-errors" class="text-slate-200">0</strong> שגיאות ✨</div>
+                <svg class="w-full h-9" viewBox="0 0 180 36" fill="none">
+                  <path d="M2 31 Q 50 24, 95 19 T 178 7" stroke="#C6922E" stroke-width="2.5" stroke-linecap="round" fill="none" />
+                </svg>
+              </div>
+            </div>
+
+            <!-- 3-Column Analytics Row (Donut + 7-Day & Peak Load + Live Services) -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <!-- Live Real-Time Progress Bars -->
+              <div class="glass-card rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-extrabold text-white">⚡ נתונים ומערכות בזמן אמת</h3>
+                  <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px] font-extrabold">Live</span>
+                </div>
+                <div id="live-status-bars" class="space-y-3.5 text-xs"></div>
+              </div>
+
+              <!-- 7-Day Traffic + Peak Hours -->
+              <div class="glass-card rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-extrabold text-white">📈 תנועת גינרוטים (7 ימים)</h3>
+                  <span class="px-2 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 text-[10px] font-bold">פילוח עומס</span>
+                </div>
+                <div id="chart-7days" class="h-36 flex items-end justify-between gap-2 pt-4"></div>
+                <div class="pt-3 border-t border-slate-800 space-y-2">
+                  <div class="text-[11px] font-bold text-slate-400">פילוח לפי זמני עומס ביום:</div>
+                  <div id="chart-peak-hours" class="grid grid-cols-2 gap-2 text-[11px]"></div>
+                </div>
+              </div>
+
+              <!-- Subscription Tier Donut Chart -->
+              <div class="glass-card rounded-2xl p-5 space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-extrabold text-white">🍩 התפלגות דרגות ומנויים</h3>
+                  <span class="px-2 py-0.5 rounded-full bg-gold/15 text-gold-light text-[10px] font-bold">משתמשים</span>
+                </div>
+                <div class="flex items-center justify-center gap-5 py-2">
+                  <div class="relative w-32 h-32 shrink-0">
+                    <svg id="tier-donut-svg" viewBox="0 0 120 120" class="w-full h-full -rotate-90"></svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center">
+                      <span class="text-[10px] text-slate-400">סה"כ</span>
+                      <span id="donut-total" class="text-xl font-black text-white">0</span>
+                    </div>
+                  </div>
+                  <div id="tier-donut-legend" class="space-y-2 text-xs font-bold"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Undo / Revert Log -->
+            <div class="glass-card rounded-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-gold-light">↩ יומן פעולות אחרונות ואפשרות חזרה לאחור (Undo)</h3>
+                <span class="text-[11px] text-slate-400">לחיצה אחת משחזרת פעולה שביצעת</span>
+              </div>
+              <div id="undo-log-list" class="space-y-2 text-xs"></div>
+            </div>
+          </section>
+
+          <!-- ==================== TAB 2: USERS MANAGEMENT ==================== -->
+          <section id="tab-users" class="hidden space-y-4">
+            <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-white">👥 ניהול משתמשים (מחוברים ולא מחוברים)</h3>
+                  <p class="text-xs text-slate-400">כל משתמש שנרשם לאתר מוצג כאן עם מצב חיבור בזמן אמת ושליטה מלאה.</p>
+                </div>
+                <button id="btn-open-add-user" type="button" class="px-4 py-2 rounded-xl bg-gradient-to-l from-gold to-amber-600 text-midnight text-xs font-extrabold shadow-md hover:opacity-95 transition">
+                  + הוסף משתמש חדש
+                </button>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <input id="users-search" type="search" placeholder="חפש לפי שם, מייל או טלפון..." class="flex-1 min-w-[200px] px-3.5 py-2 rounded-xl bg-midnight border border-slate-700 text-xs text-white focus:border-gold focus:outline-none" />
+                <select id="users-status-filter" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-xs font-bold text-slate-200 focus:border-gold focus:outline-none">
+                  <option value="all">הכל</option>
+                  <option value="online">🟢 מחוברים עכשיו</option>
+                  <option value="offline">⚪ לא מחוברים</option>
+                </select>
+              </div>
+
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-right">
+                  <thead class="text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th class="py-2.5 px-2">מצב</th>
+                      <th class="py-2.5 px-2">שם</th>
+                      <th class="py-2.5 px-2">אימייל / טלפון</th>
+                      <th class="py-2.5 px-2">דרגה</th>
+                      <th class="py-2.5 px-2">דקות / דפים</th>
+                      <th class="py-2.5 px-2">תשלומים</th>
+                      <th class="py-2.5 px-2">פעולות</th>
+                    </tr>
+                  </thead>
+                  <tbody id="users-table-body" class="divide-y divide-slate-800/70"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== TAB 3: FINANCE & ACCOUNTING ==================== -->
+          <section id="tab-finance" class="hidden space-y-5">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+              <div class="glass-card rounded-2xl p-4 space-y-1">
+                <div class="text-xs text-slate-400 font-bold">💵 סה"כ הכנסות</div>
+                <div id="fin-total-rev" class="text-3xl font-black text-emerald-400">₪0</div>
+                <div class="text-[11px] text-slate-400">מנויים, דקות והקדשות</div>
+              </div>
+              <div class="glass-card rounded-2xl p-4 space-y-1">
+                <div class="text-xs text-slate-400 font-bold">🧾 סה"כ הוצאות משוערות</div>
+                <div id="fin-total-exp" class="text-3xl font-black text-rose-400">₪0</div>
+                <div class="text-[11px] text-slate-400">Gemini API + תשתית ענן</div>
+              </div>
+              <div class="glass-card rounded-2xl p-4 space-y-1">
+                <div class="text-xs text-slate-400 font-bold">💎 רווח נקי משוער</div>
+                <div id="fin-net-profit" class="text-3xl font-black text-gold-light">₪0</div>
+                <div class="text-[11px] text-slate-400">הכנסות בניכוי הוצאות</div>
+              </div>
+              <div class="glass-card rounded-2xl p-4 space-y-1">
+                <div class="text-xs text-slate-400 font-bold">📊 שיעור רווחיות (Margin)</div>
+                <div id="fin-margin" class="text-3xl font-black text-cyan-300">0%</div>
+                <div class="text-[11px] text-slate-400">יחס רווח תפעולי</div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="glass-card rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-extrabold text-emerald-300">פילוח מקורות הכנסה</h3>
+                <div id="fin-rev-breakdown" class="space-y-3 text-xs"></div>
+              </div>
+              <div class="glass-card rounded-2xl p-5 space-y-3">
+                <h3 class="text-sm font-extrabold text-rose-300">פילוח הוצאות תפעול</h3>
+                <div id="fin-exp-breakdown" class="space-y-3 text-xs"></div>
+              </div>
+            </div>
+
+            <div class="glass-card rounded-2xl p-5 space-y-3">
+              <h3 class="text-sm font-extrabold text-white">📜 ספר תנועות ועסקאות אחרונות</h3>
+              <div class="overflow-x-auto">
+                <table class="w-full text-xs text-right">
+                  <thead class="text-slate-400 border-b border-slate-800">
+                    <tr>
+                      <th class="py-2 px-2">תאריך</th>
+                      <th class="py-2 px-2">לקוח</th>
+                      <th class="py-2 px-2">תיאור העסקה</th>
+                      <th class="py-2 px-2">סכום</th>
+                    </tr>
+                  </thead>
+                  <tbody id="fin-tx-body" class="divide-y divide-slate-800/70"></tbody>
+                </table>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== TAB 4: LIBRARY VISUAL CARDS & SMART FILTERS ==================== -->
+          <section id="tab-library" class="hidden space-y-5">
+            <div class="glass-card rounded-2xl p-4 sm:p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="text-base font-extrabold text-white">📚 ניהול אוצר הקהילה והתגובות (תצוגת קוביות חכמה)</h3>
+                  <p class="text-xs text-slate-400">מחיקת קובץ מוחקת אוטומטית את כל התגובות שלו. קבצים ללא פעילות מעל 7 ימים מסומנים כ"קר" לחיסכון בעומס שרת.</p>
+                </div>
+                <span id="lib-filter-count" class="px-3 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold-light text-xs font-extrabold">0 קבצים</span>
+              </div>
+
+              <!-- Smart Multi-Filter Bar -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+                <input id="lib-filter-q" type="search" placeholder="חפש לפי שם, תגית, קוד..." class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none" />
+                <select id="lib-filter-cat" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-slate-200 font-bold">
+                  <option value="">כל הקטגוריות</option>
+                  <option value="סיכומי שיעורים">סיכומי שיעורים</option>
+                  <option value="גמרא ועיון">גמרא ועיון</option>
+                  <option value="הלכה למעשה">הלכה למעשה</option>
+                  <option value="עלוני שבת">עלוני שבת</option>
+                  <option value="פרשת השבוע">פרשת השבוע</option>
+                </select>
+                <select id="lib-filter-comments" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-slate-200 font-bold">
+                  <option value="all">כל כמויות התגובות</option>
+                  <option value="1">עם תגובות (1+)</option>
+                  <option value="3">דיון פעיל (3+)</option>
+                  <option value="0">ללא תגובות (0)</option>
+                </select>
+                <select id="lib-filter-temp" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-slate-200 font-bold">
+                  <option value="all">פעיל + קר</option>
+                  <option value="active">🔥 דיון פעיל (השבוע)</option>
+                  <option value="cold">❄️ קר (7+ ימים ללא תגובה)</option>
+                </select>
+                <select id="lib-filter-sort" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-slate-200 font-bold">
+                  <option value="newest">מיין: חדש ביותר</option>
+                  <option value="comments">מיין: הכי הרבה תגובות</option>
+                  <option value="downloads">מיין: הכי הרבה הורדות</option>
+                </select>
+              </div>
+
+              <!-- Visual Cards Grid -->
+              <div id="lib-cards-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+            </div>
+
+            <!-- Comments Moderation Panel -->
+            <div class="glass-card rounded-2xl p-5 space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-gold-light">💬 ניהול תגובות באוצר <span id="cmt-filter-label" class="text-slate-400 font-normal"></span></h3>
+                <button id="btn-clear-cmt-filter" type="button" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold">הצג את כל התגובות</button>
+              </div>
+              <div id="lib-comments-list" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
+            </div>
+          </section>
+
+          <!-- ==================== TAB 5: BROADCASTS WITH THEMES, PREVIEW & HISTORY ==================== -->
+          <section id="tab-broadcasts" class="hidden space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <!-- Broadcast Composer -->
+              <form id="broadcast-form" class="glass-card rounded-2xl p-5 space-y-3.5 text-xs">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-base font-extrabold text-gold-light">📢 יצירת הודעה קופצת לכל המשתמשים</h3>
+                  <span class="text-[11px] text-emerald-400 font-bold">קופץ מיידית באתר!</span>
+                </div>
+
+                <!-- Theme Picker -->
+                <div class="space-y-1.5">
+                  <label class="block font-bold text-slate-300">בחר רקע ועיצוב להודעה:</label>
+                  <div class="grid grid-cols-5 gap-1.5" id="bc-theme-picker">
+                    <button type="button" data-bc-theme="royal-gold" class="bc-theme-btn p-2 rounded-xl border-2 border-gold bg-[#0B132B] text-gold-light font-extrabold text-[10px]">זהב מלכותי</button>
+                    <button type="button" data-bc-theme="emerald" class="bc-theme-btn p-2 rounded-xl border border-slate-700 bg-emerald-950 text-emerald-200 font-extrabold text-[10px]">אמרלד</button>
+                    <button type="button" data-bc-theme="burgundy" class="bc-theme-btn p-2 rounded-xl border border-slate-700 bg-rose-950 text-rose-200 font-extrabold text-[10px]">בורדו</button>
+                    <button type="button" data-bc-theme="indigo" class="bc-theme-btn p-2 rounded-xl border border-slate-700 bg-indigo-950 text-indigo-200 font-extrabold text-[10px]">אינדיגו</button>
+                    <button type="button" data-bc-theme="light-cream" class="bc-theme-btn p-2 rounded-xl border border-slate-700 bg-[#FFFDF7] text-midnight font-extrabold text-[10px]">קרם בהיר</button>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block font-bold text-slate-300 mb-1">כותרת תגית עליונה (ניתנת לשינוי):</label>
+                  <input id="bc-badge-title" type="text" value="הודעה חשובה ממערכת קול הספר" class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none" />
+                </div>
+
+                <div>
+                  <label class="block font-bold text-slate-300 mb-1">כותרת ראשית *</label>
+                  <input id="bc-title" type="text" required placeholder="למשל: מתנת 25 דקות חינם לכבוד שבת!" class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none" />
+                </div>
+
+                <div>
+                  <label class="block font-bold text-slate-300 mb-1">תוכן ההודעה *</label>
+                  <textarea id="bc-body" rows="3" required placeholder="כתוב כאן את תוכן ההודעה או המבצע..." class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block font-bold text-slate-300 mb-1">סוג תגמול (אופציונלי):</label>
+                    <select id="bc-reward-type" class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                      <option value="none">הודעה רגילה (ללא תגמול)</option>
+                      <option value="minutes">⏱️ מתנת דקות תמלול</option>
+                      <option value="pages">📄 מתנת דפי OCR</option>
+                      <option value="alon">📰 מתנת גיליונות עלון</option>
+                    </select>
+                  </div>
+                  <div id="bc-reward-amt-wrap" class="hidden">
+                    <label class="block font-bold text-slate-300 mb-1">כמות התגמול:</label>
+                    <input id="bc-reward-amount" type="number" min="1" value="25" class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-bold" />
+                  </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label class="block font-bold text-slate-300 mb-1">קישור לתמונה (או העלאה):</label>
+                    <input id="bc-image-url" type="text" dir="ltr" placeholder="https://..." class="w-full px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white text-right" />
+                  </div>
+                  <div>
+                    <label class="block font-bold text-slate-300 mb-1">העלה תמונה מהמחשב:</label>
+                    <input id="bc-image-file" type="file" accept="image/*" class="w-full text-[11px] text-slate-300 file:ml-2 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-gold file:text-midnight file:font-bold" />
+                  </div>
+                </div>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-gradient-to-l from-gold to-amber-600 text-midnight font-extrabold text-sm shadow-lg hover:opacity-95 transition">
+                  🚀 פרסם והקפץ עכשיו לכל המשתמשים
+                </button>
+              </form>
+
+              <!-- Live Broadcast Preview -->
+              <div class="glass-card rounded-2xl p-5 flex flex-col justify-between space-y-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-extrabold text-white">👁️ תצוגה מקדימה חיה (כך ייראה אצל המשתמשים)</h3>
+                  <span class="text-[11px] text-slate-400">מעודכן בזמן אמת</span>
+                </div>
+                <div class="flex-1 flex items-center justify-center p-4 rounded-2xl bg-black/40 border border-slate-800">
+                  <div id="bc-preview-card" class="w-full max-w-sm rounded-3xl border-2 border-gold bg-[#0B132B] text-white p-5 space-y-3 shadow-2xl text-center transition-all">
+                    <div id="bc-preview-badge" class="inline-block px-3 py-1 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-[11px] font-extrabold">הודעה חשובה ממערכת קול הספר</div>
+                    <img id="bc-preview-img" src="" alt="" class="hidden w-full max-h-40 object-cover rounded-2xl border border-white/15 mx-auto" />
+                    <h4 id="bc-preview-title" class="font-torah text-xl font-bold text-gold-light">כותרת ההודעה תופיע כאן</h4>
+                    <p id="bc-preview-body" class="text-xs text-slate-300 leading-relaxed whitespace-pre-line">תוכן ההודעה שתכתוב יוצג כאן באופן מיידי...</p>
+                    <div id="bc-preview-cta" class="pt-1">
+                      <span class="inline-block w-full py-2.5 rounded-xl bg-white/15 text-xs font-extrabold">הבנתי, תודה</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Broadcast History -->
+            <div class="glass-card rounded-2xl p-5 space-y-3">
+              <div class="flex items-center justify-between">
+                <h3 class="text-sm font-extrabold text-gold-light">🕒 היסטוריית הודעות שהוקפצו (עם תאריך ואפשרות עריכה ושליחה מחדש)</h3>
+              </div>
+              <div id="broadcasts-history-list" class="space-y-2.5 text-xs"></div>
+            </div>
+          </section>
+
+          <!-- ==================== TAB 6: CONTACT INQUIRIES ==================== -->
+          <section id="tab-inquiries" class="hidden space-y-4">
+            <div class="glass-card rounded-2xl p-5 space-y-4">
+              <h3 class="text-base font-extrabold text-white">💬 פניות משתמשים ותמיכה</h3>
+              <div id="inquiries-list" class="space-y-3 text-xs"></div>
+            </div>
+          </section>
+
+          <!-- ==================== TAB 7: AI RULES & SUB-ADMINS ==================== -->
+          <section id="tab-ai-admins" class="hidden space-y-5">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+              <!-- AI Learning Rules -->
+              <div class="glass-card rounded-2xl p-5 space-y-4 text-xs">
+                <h3 class="text-base font-extrabold text-gold-light">🧠 מרכז למידה וכללי AI</h3>
+                <form id="ai-rule-form" class="flex gap-2">
+                  <input id="ai-rule-input" type="text" required placeholder="הוסף כלל הנחיה חדש למודל ה-AI..." class="flex-1 px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none" />
+                  <button type="submit" class="px-4 py-2 rounded-xl bg-gold text-midnight font-extrabold">הוסף</button>
+                </form>
+                <div id="ai-rules-list" class="space-y-2 max-h-80 overflow-y-auto"></div>
+              </div>
+
+              <!-- Sub-Admins Management -->
+              <div class="glass-card rounded-2xl p-5 space-y-4 text-xs">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-base font-extrabold text-gold-light">🛡️ מנהלי משנה והרשאות</h3>
+                  <span class="px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold">👑 סופר-בעלים מוגן תמיד</span>
+                </div>
+                <p class="text-[11px] text-slate-400">גם אם תקצה למנהל אחר גישת "מנהל על (הכל)", הוא לעולם לא יוכל לראות, לערוך או למחוק את חשבון הסופר-בעלים שלך.</p>
+                <form id="subadmin-form" class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <input id="sa-name" type="text" required placeholder="שם המנהל" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white" />
+                  <select id="sa-role" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                    <option value="support">תמיכה ומענה</option>
+                    <option value="moderator">ניהול אוצר ותגובות</option>
+                    <option value="billing">ניהול יתרות ומנויים</option>
+                    <option value="super">מנהל על (הכל)</option>
+                  </select>
+                  <input id="sa-pwd" type="text" required placeholder="סיסמה (4+ תווים)" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-mono" />
+                  <button type="submit" class="sm:col-span-3 py-2 rounded-xl bg-midnight-700 hover:bg-midnight-600 border border-gold/40 text-gold-light font-extrabold">הקצה מנהל חדש</button>
+                </form>
+                <div id="subadmins-list" class="space-y-2"></div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- ==================== ADD USER MODAL (NAME + EMAIL/PHONE ONLY) ==================== -->
+    <div id="add-user-modal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs items-center justify-center p-4">
+      <form id="add-user-form" class="glass-card rounded-3xl max-w-md w-full p-6 space-y-4 text-xs">
+        <div class="flex items-center justify-between">
+          <h3 class="font-torah text-2xl font-bold text-gold-light">הוספת משתמש חדש</h3>
+          <button type="button" id="btn-close-add-user" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">שם מלא *</label>
+          <input id="au-name" type="text" required class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">אימייל</label>
+          <input id="au-email" type="email" dir="ltr" class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white text-right" />
+        </div>
+        <div>
+          <label class="block font-bold text-slate-300 mb-1">טלפון</label>
+          <input id="au-phone" type="tel" dir="ltr" class="w-full px-3 py-2.5 rounded-xl bg-midnight border border-slate-700 text-white text-right" />
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-gold text-midnight font-extrabold text-sm">צור משתמש</button>
+      </form>
+    </div>
+
+    <!-- ==================== USER INSPECTOR MODAL ==================== -->
+    <div id="user-modal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-xs items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      <div class="glass-card rounded-3xl max-w-2xl w-full max-h-[92vh] overflow-y-auto p-5 sm:p-6 space-y-4 text-xs my-auto">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+          <div>
+            <h3 id="um-name" class="font-torah text-2xl font-bold text-gold-light"></h3>
+            <div id="um-contact" class="text-slate-400"></div>
+          </div>
+          <button type="button" id="btn-close-user-modal" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+        </div>
+
+        <div id="um-stats" class="grid grid-cols-2 sm:grid-cols-4 gap-2"></div>
+
+        <form id="um-edit-form" class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 p-3.5 rounded-2xl bg-midnight border border-slate-800">
+          <div>
+            <label class="block text-slate-400 mb-1">דרגה</label>
+            <select id="um-tier" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold">
+              <option value="">אוטומטי</option>
+              <option value="gilyon">גליון</option>
+              <option value="kuntres">קונטרס</option>
+              <option value="sefer">ספר</option>
             </select>
-            <input id="ui-promote-pwd" type="text" dir="ltr" required placeholder="סיסמה להקצאה *" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white text-center font-mono" />
-            <button type="submit" class="px-3 py-2 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold">הקצה כדרגת מנהל</button>
           </div>
+          <div>
+            <label class="block text-slate-400 mb-1">דקות</label>
+            <input id="um-minutes" type="number" min="0" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">דפי OCR</label>
+            <input id="um-pages" type="number" min="0" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold" />
+          </div>
+          <div>
+            <label class="block text-slate-400 mb-1">קרדיט עלון</label>
+            <input id="um-alon" type="number" min="0" class="w-full px-2.5 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold" />
+          </div>
+          <label class="col-span-2 flex items-center gap-2 text-slate-300 font-bold">
+            <input id="um-banned" type="checkbox" class="accent-rose-500" /> חסום מכניסה ושימוש באתר
+          </label>
+          <label class="col-span-2 flex items-center gap-2 text-slate-300 font-bold">
+            <input id="um-restricted" type="checkbox" class="accent-amber-500" /> הגבל מפרסום באוצר ובתגובות
+          </label>
+          <button type="submit" class="col-span-2 sm:col-span-4 py-2.5 rounded-xl bg-gold text-midnight font-extrabold">💾 שמור שינויים בחשבון</button>
         </form>
 
-        <!-- User's Uploaded Files -->
+        <div class="flex flex-wrap gap-2">
+          <button id="btn-um-impersonate" type="button" class="px-3.5 py-2 rounded-xl bg-indigo-900/70 hover:bg-indigo-800 text-indigo-200 font-extrabold">🔑 התחבר כמשתמש זה באתר</button>
+          <button id="btn-um-promote" type="button" class="px-3.5 py-2 rounded-xl bg-amber-900/60 hover:bg-amber-800 text-amber-200 font-extrabold">🛡️ שדרג למנהל</button>
+          <button id="btn-um-delete" type="button" class="px-3.5 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 font-extrabold mr-auto">🗑️ מחק משתמש</button>
+        </div>
+
         <div class="space-y-2">
-          <div class="font-extrabold text-emerald-400">קבצים שהמשתמש העלה לאוצר (לחץ להסרה)</div>
-          <div id="ui-user-files" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+          <div class="font-extrabold text-slate-300">קבצים שהעלה לאוצר:</div>
+          <div id="um-files" class="space-y-1.5"></div>
         </div>
       </div>
     </div>
 
-    <div id="toast" class="hidden fixed bottom-5 left-5 z-50 px-4 py-3 rounded-xl bg-gold text-midnight font-extrabold text-xs shadow-2xl"></div>
+    <!-- TOAST -->
+    <div id="dash-toast" class="hidden fixed bottom-5 left-5 z-50 px-4 py-2.5 rounded-2xl bg-gold text-midnight font-extrabold text-xs shadow-2xl"></div>
 
     <script>
-      let adminPwd = sessionStorage.getItem('kh_admin_pwd') || '';
-      let dashData = {};
-      let inspectedUserKey = null;
-
-      const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      const toast = (msg) => {
-        const el = document.getElementById('toast');
-        el.textContent = msg;
-        el.classList.remove('hidden');
-        setTimeout(() => el.classList.add('hidden'), 3600);
+      const state = {
+        key: sessionStorage.getItem('kh_admin_key') || '',
+        data: null,
+        activeTab: 'overview',
+        selectedBcTheme: 'royal-gold',
+        bcImageBase64: '',
+        activeUser: null,
+        selectedLibItemForComments: '',
       };
 
-      function switchTab(tab) {
-        document.querySelectorAll('.dash-panel').forEach((p) => p.classList.add('hidden'));
-        document.getElementById('dash-panel-' + tab)?.classList.remove('hidden');
-        document.querySelectorAll('.dash-tab').forEach((b) => {
-          const active = b.getAttribute('data-dash-tab') === tab;
-          b.className = active
-            ? 'dash-tab px-3.5 py-2 rounded-xl text-xs font-extrabold bg-gold text-midnight whitespace-nowrap transition'
-            : 'dash-tab px-3.5 py-2 rounded-xl text-xs font-bold bg-white/5 text-slate-300 hover:bg-white/10 whitespace-nowrap transition';
-        });
+      const TAB_TITLES = {
+        overview: '📊 דשבורד ראשי',
+        users: '👥 ניהול משתמשים',
+        finance: '💰 כספים וניהול פיננסי',
+        library: '📚 אוצר הקהילה ותגובות',
+        broadcasts: '📢 שידורים והודעות קופצות',
+        inquiries: '💬 פניות ותמיכה',
+        'ai-admins': '🧠 מרכז AI ומנהלים',
+      };
+
+      const BC_THEMES = {
+        'royal-gold': { card: 'bg-[#0B132B] text-white border-gold', badge: 'bg-gold/20 border-gold/50 text-gold-light', title: 'text-gold-light', body: 'text-slate-300' },
+        emerald: { card: 'bg-emerald-950 text-white border-emerald-400', badge: 'bg-emerald-400/20 border-emerald-400/50 text-emerald-200', title: 'text-emerald-200', body: 'text-emerald-100/85' },
+        burgundy: { card: 'bg-rose-950 text-white border-amber-400', badge: 'bg-amber-400/20 border-amber-400/50 text-amber-200', title: 'text-amber-200', body: 'text-rose-100/85' },
+        indigo: { card: 'bg-indigo-950 text-white border-indigo-400', badge: 'bg-indigo-400/20 border-indigo-400/50 text-indigo-200', title: 'text-indigo-200', body: 'text-indigo-100/85' },
+        'light-cream': { card: 'bg-[#FFFDF7] text-midnight border-gold', badge: 'bg-amber-100 border-gold text-amber-900', title: 'text-midnight', body: 'text-slate-600' },
+      };
+
+      function esc(s) {
+        return String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
       }
 
-      async function adminPost(payload) {
+      function toast(msg) {
+        const el = document.getElementById('dash-toast');
+        el.textContent = msg;
+        el.classList.remove('hidden');
+        clearTimeout(el._t);
+        el._t = setTimeout(() => el.classList.add('hidden'), 3200);
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return '-';
+        try {
+          return new Date(iso).toLocaleString('he-IL', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' });
+        } catch { return '-'; }
+      }
+
+      async function apiGet() {
+        const res = await fetch('/api/admin', { headers: { 'x-admin-password': state.key } });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאת הרשאה');
+        return data;
+      }
+
+      async function apiPost(body) {
         const res = await fetch('/api/admin', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
-          body: JSON.stringify(payload),
+          headers: { 'Content-Type': 'application/json', 'x-admin-password': state.key },
+          body: JSON.stringify(body),
         });
-        return { ok: res.ok, data: await res.json().catch(() => ({})) };
-      }
-
-      function computeTierName(u) {
-        if (u.tierOverride === 'sefer') return 'ספר (ידני)';
-        if (u.tierOverride === 'kuntres') return 'קונטרס (ידני)';
-        if (u.tierOverride === 'gilyon') return 'גליון (ידני)';
-        if ((u.totalPaidIls || 0) >= 180 || (u.pages || 0) >= 9000) return 'ספר';
-        if ((u.totalPaidIls || 0) >= 70 || (u.minutes || 0) >= 400) return 'קונטרס';
-        return 'גליון';
-      }
-
-      async function fetchOverview() {
-        if (!adminPwd) return false;
-        const res = await fetch('/api/admin', { headers: { 'X-Admin-Password': adminPwd } });
         const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.ok) return false;
-        dashData = data;
+        if (!res.ok || !data.ok) throw new Error(data.error || 'פעולה נכשלה');
+        return data;
+      }
 
-        document.getElementById('login-screen').classList.add('hidden');
-        document.getElementById('dash-app').classList.remove('hidden');
-        document.getElementById('last-sync-label').textContent = 'עודכן: ' + new Date().toLocaleTimeString('he-IL');
+      function switchTab(tab) {
+        state.activeTab = tab;
+        document.querySelectorAll('[data-dash-tab]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-dash-tab') === tab);
+          b.classList.toggle('text-slate-300', b.getAttribute('data-dash-tab') !== tab);
+        });
+        Object.keys(TAB_TITLES).forEach((t) => {
+          document.getElementById(`tab-${t}`)?.classList.toggle('hidden', t !== tab);
+        });
+        document.getElementById('active-page-title').textContent = TAB_TITLES[tab] || tab;
+        closeMobileSidebar();
+      }
 
-        const sess = data.adminSession || { isSuper: true, roleLabel: 'מנהל-על', name: 'מנהל' };
-        document.getElementById('admin-role-badge').textContent = `${sess.name} • ${sess.roleLabel}`;
-        document.getElementById('sub-admins-section').classList.toggle('hidden', !sess.isSuper);
+      function openMobileSidebar() {
+        document.getElementById('admin-sidebar')?.classList.remove('translate-x-full');
+        document.getElementById('sidebar-backdrop')?.classList.remove('hidden');
+      }
+      function closeMobileSidebar() {
+        document.getElementById('admin-sidebar')?.classList.add('translate-x-full');
+        document.getElementById('sidebar-backdrop')?.classList.add('hidden');
+      }
 
-        const m = data.metrics || {};
-        const s = data.services || {};
-        document.getElementById('kpi-users').textContent = m.usersCount ?? 0;
-        document.getElementById('kpi-gens-today').textContent = m.todayGenerations ?? 0;
-        document.getElementById('kpi-gens-total').textContent = m.totalGenerations ?? 0;
-        document.getElementById('kpi-lib').textContent = m.libraryCount ?? 0;
-        document.getElementById('kpi-comments').textContent = m.commentsCount ?? 0;
-        document.getElementById('kpi-open-inq').textContent = m.openInquiries ?? 0;
-        document.getElementById('kpi-errors').textContent = m.errorCount ?? 0;
+      function renderAll() {
+        const d = state.data;
+        if (!d) return;
+        const m = d.metrics || {};
+        const fin = d.finance || {};
+        const srv = d.services || {};
+        const sess = d.adminSession || {};
 
-        const chips = [
-          ['Gemini AI', s.gemini],
-          ['Supabase', s.supabaseEnv && s.supabaseTablesReady],
-          ['Resend Email', s.resendEmail],
-          ['Voice OTP', s.voiceOtp],
+        document.getElementById('last-updated-time').textContent = new Date().toLocaleTimeString('he-IL');
+        const roleTxt = sess.isOwner ? 'Owner 👑' : `${sess.name || 'מנהל'} (${sess.role || ''})`;
+        document.getElementById('admin-role-badge').textContent = roleTxt;
+        document.getElementById('top-owner-pill').textContent = roleTxt;
+
+        // Sidebar badges
+        document.getElementById('nav-badge-users').textContent = m.usersCount || 0;
+        document.getElementById('nav-badge-rev').textContent = `₪${(fin.totalRevenueIls || 0).toLocaleString('he-IL')}`;
+        document.getElementById('nav-badge-lib').textContent = m.libraryCount || 0;
+        document.getElementById('nav-badge-bc').textContent = (d.broadcasts || []).length;
+        document.getElementById('nav-badge-inq').textContent = m.openInquiries || 0;
+
+        // Overview KPIs
+        document.getElementById('kpi-users').textContent = m.usersCount || 0;
+        document.getElementById('kpi-online').textContent = m.onlineUsersCount || 0;
+        document.getElementById('kpi-offline').textContent = m.offlineUsersCount || 0;
+        document.getElementById('kpi-today-gens').textContent = m.todayGenerations || 0;
+        document.getElementById('kpi-total-gens').textContent = (m.totalGenerations || 0).toLocaleString('he-IL');
+        document.getElementById('kpi-lib-files').textContent = m.libraryCount || 0;
+        document.getElementById('kpi-lib-comments').textContent = m.commentsCount || 0;
+        document.getElementById('kpi-cold-threads').textContent = m.coldThreadsCount || 0;
+        document.getElementById('kpi-revenue').textContent = `₪${(fin.totalRevenueIls || 0).toLocaleString('he-IL')}`;
+        document.getElementById('kpi-paying').textContent = m.payingUsers || 0;
+        document.getElementById('kpi-errors').textContent = m.errorCount || 0;
+
+        // Live real-time progress bars
+        const totalU = Math.max(1, m.usersCount || 1);
+        const onlinePct = Math.round(((m.onlineUsersCount || 0) / totalU) * 100);
+        const bars = [
+          { icon: '🟢', label: 'משתמשים מחוברים עכשיו', val: `${m.onlineUsersCount || 0} / ${m.usersCount || 0}`, pct: onlinePct, cls: 'bg-emerald-400' },
+          { icon: '📧', label: 'שירות אימייל (Brevo / Resend)', val: srv.brevoEmail || srv.resendEmail ? 'מחובר' : 'ממתין למפתח', pct: srv.brevoEmail || srv.resendEmail ? 100 : 15, cls: srv.brevoEmail || srv.resendEmail ? 'bg-cyan-400' : 'bg-amber-500' },
+          { icon: '💬', label: 'ווצאפ / SMS (קודים)', val: srv.whatsappSms ? 'מחובר' : 'לא מוגדר', pct: srv.whatsappSms ? 100 : 12, cls: srv.whatsappSms ? 'bg-emerald-400' : 'bg-slate-600' },
+          { icon: '🗄️', label: 'מסד נתונים (Supabase + KV)', val: srv.supabaseEnv ? 'פעיל ותקין' : 'זיכרון זמני', pct: srv.supabaseEnv ? 100 : 40, cls: 'bg-gold' },
+          { icon: '🤖', label: 'מנוע Gemini AI', val: srv.gemini ? 'פעיל' : 'חסר מפתח', pct: srv.gemini ? 100 : 0, cls: 'bg-purple-400' },
         ];
-        document.getElementById('services-chips').innerHTML = chips
-          .map(([name, ok]) => `<span class="px-2.5 py-1 rounded-full text-[11px] font-bold ${ok ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'}">${ok ? '●' : '○'} ${name}</span>`)
-          .join('');
+        document.getElementById('live-status-bars').innerHTML = bars.map((b) => `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-slate-200">${b.icon} ${b.label}</span>
+              <span class="text-[11px] font-mono text-slate-400">${b.val}</span>
+            </div>
+            <div class="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+              <div class="h-full rounded-full ${b.cls}" style="width:${b.pct}%"></div>
+            </div>
+          </div>
+        `).join('');
 
-        const warnEl = document.getElementById('supabase-warning');
-        if (s.supabaseError) {
-          warnEl.textContent = '⚠️ אבחון Supabase: ' + s.supabaseError;
-          warnEl.classList.remove('hidden');
-        } else {
-          warnEl.classList.add('hidden');
-        }
+        // 7-Day Traffic Bar Chart
+        const trend = m.dailyTrend || [];
+        const maxDay = Math.max(1, ...trend.map((x) => x.count));
+        document.getElementById('chart-7days').innerHTML = trend.map((day) => {
+          const h = Math.max(8, Math.round((day.count / maxDay) * 100));
+          return `
+            <div class="flex-1 flex flex-col items-center gap-1.5">
+              <span class="text-[10px] font-mono text-cyan-300 font-bold">${day.count}</span>
+              <div class="w-full max-w-[26px] rounded-t-lg bg-gradient-to-t from-gold/80 to-cyan-400 transition-all" style="height:${h}px"></div>
+              <span class="text-[10px] text-slate-400 font-mono">${day.label}</span>
+            </div>
+          `;
+        }).join('');
+
+        // Peak Hours Buckets
+        const peaks = m.peakBuckets || [];
+        document.getElementById('chart-peak-hours').innerHTML = peaks.map((p) => `
+          <div class="px-2.5 py-1.5 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between">
+            <span class="text-slate-300">${p.label}</span>
+            <strong class="text-gold-light font-mono">${p.count}</strong>
+          </div>
+        `).join('');
+
+        // Tier Donut Chart
+        const td = m.tierDist || { gilyon: 0, kuntres: 0, sefer: 0 };
+        const tTotal = (td.gilyon || 0) + (td.kuntres || 0) + (td.sefer || 0);
+        document.getElementById('donut-total').textContent = tTotal;
+        const C = 2 * Math.PI * 44;
+        const segs = [
+          { name: 'ספר (מוסדות)', val: td.sefer || 0, color: '#F6D587' },
+          { name: 'קונטרס (ביניים)', val: td.kuntres || 0, color: '#818CF8' },
+          { name: 'גליון (בסיס)', val: td.gilyon || 0, color: '#F97316' },
+        ];
+        let offset = 0;
+        const safeT = Math.max(1, tTotal);
+        document.getElementById('tier-donut-svg').innerHTML = `
+          <circle cx="60" cy="60" r="44" fill="none" stroke="#1E293B" stroke-width="14"></circle>
+          ${segs.map((s) => {
+            const len = (s.val / safeT) * C;
+            const out = `<circle cx="60" cy="60" r="44" fill="none" stroke="${s.color}" stroke-width="14" stroke-dasharray="${len} ${C}" stroke-dashoffset="${-offset}" stroke-linecap="butt"></circle>`;
+            offset += len;
+            return out;
+          }).join('')}
+        `;
+        document.getElementById('tier-donut-legend').innerHTML = segs.map((s) => `
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${s.color}"></span>
+            <span class="text-slate-300">${s.name}:</span>
+            <strong class="text-white">${s.val}</strong>
+          </div>
+        `).join('');
 
         // Undo Log
-        const undo = Array.isArray(data.undoLog) ? data.undoLog : [];
-        document.getElementById('undo-log-list').innerHTML = undo.length
-          ? undo
-              .map(
-                (u) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2">
-                  <div>
-                    <div class="font-bold ${u.reverted ? 'line-through text-slate-500' : 'text-white'}">${esc(u.label)}</div>
-                    <div class="text-[10px] text-slate-400">${esc(u.adminName)} • ${new Date(u.createdAt).toLocaleTimeString('he-IL')}</div>
-                  </div>
-                  ${
-                    u.reverted
-                      ? '<span class="text-[10px] text-emerald-400 font-bold">✓ שוחזר</span>'
-                      : `<button type="button" data-undo-id="${esc(u.id)}" class="px-2.5 py-1 rounded-lg bg-gold/20 hover:bg-gold/40 text-gold-light font-extrabold shrink-0">↩️ בטל פעולה</button>`
-                  }
-                </div>`,
-              )
-              .join('')
-          : '<div class="text-slate-500">טרם בוצעו פעולות לשינוי/מחיקה בסשן זה.</div>';
-
-        // Pools
-        const pools = Array.isArray(data.sponsoredPools) ? data.sponsoredPools : [];
-        document.getElementById('pools-list').innerHTML = pools.length
-          ? pools.map((p) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2"><div><div class="font-bold text-white">${esc(p.dedication_type || p.dedicationType)} ${esc(p.dedication_text || p.dedicationText)}</div><div class="text-slate-400">${esc(p.topic)} • ${esc(p.donor_name || p.donorName)}</div></div><span class="px-2.5 py-1 rounded-lg bg-gold/20 text-gold-light font-extrabold">נותרו ${p.remaining_amount ?? p.remainingAmount}/${p.total_amount ?? p.totalAmount}</span></div>`).join('')
-          : '<div class="text-slate-500">אין תרומות פעילות כרגע.</div>';
+        const undos = d.undoLog || [];
+        document.getElementById('undo-log-list').innerHTML = undos.length
+          ? undos.slice(0, 8).map((u) => `
+              <div class="p-2.5 rounded-xl bg-midnight border border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <span class="font-bold text-slate-200">${esc(u.label)}</span>
+                  <span class="text-slate-500 mr-2">${esc(u.adminName)} • ${fmtDate(u.createdAt)}</span>
+                </div>
+                ${u.reverted
+                  ? '<span class="text-emerald-400 font-bold">✓ שוחזר</span>'
+                  : `<button type="button" data-undo-id="${esc(u.id)}" class="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-extrabold">↩ בטל פעולה</button>`}
+              </div>
+            `).join('')
+          : '<div class="text-slate-500">טרם בוצעו פעולות שניתן לשחזר.</div>';
 
         renderUsersTable();
-        renderBroadcasts();
+        renderFinanceTab();
+        renderLibraryGrid();
+        renderLibraryComments();
+        renderBroadcastHistory();
         renderInquiries();
-        renderModeration();
-        renderAiAndSubAdmins();
-
-        if (inspectedUserKey) {
-          const still = (data.users || []).find((u) => u.accountKey === inspectedUserKey);
-          if (still) openUserInspector(inspectedUserKey);
-          else closeUserInspector();
-        }
-        return true;
+        renderAiAndAdmins();
       }
 
       function renderUsersTable() {
-        const q = (document.getElementById('users-search').value || '').trim().toLowerCase();
-        const users = (dashData.users || []).filter((u) => !q || `${u.name} ${u.email} ${u.phone}`.toLowerCase().includes(q));
-        const libItems = dashData.libraryItems || [];
-        const tbody = document.getElementById('admin-users-tbody');
-        if (!users.length) {
-          tbody.innerHTML = '<tr><td colspan="7" class="p-6 text-center text-slate-500">אין משתמשים רשומים תואמים.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = users
-          .map((u) => {
-            const uploadsCount = libItems.filter(
-              (it) => it.ownerId === u.accountKey || (u.email && it.ownerId === `u:${u.email.toLowerCase()}`),
-            ).length;
-            const purchasesCount = Array.isArray(u.purchaseHistory) ? u.purchaseHistory.length : 0;
-            return `<tr data-inspect-user="${esc(u.accountKey)}" class="hover:bg-white/5 cursor-pointer transition">
-              <td class="p-3.5 font-bold text-white">
-                ${esc(u.name)}
-                ${u.banned ? '<span class="mr-1 px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 text-[10px]">חסום</span>' : ''}
-                ${u.restrictedFromPublishing ? '<span class="mr-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px]">מוגבל פרסום</span>' : ''}
-              </td>
-              <td class="p-3.5 text-slate-300" dir="ltr">${esc(u.email || u.phone || u.accountKey)}</td>
-              <td class="p-3.5"><span class="px-2 py-0.5 rounded-full bg-gold/20 text-gold-light font-extrabold">${computeTierName(u)}</span></td>
-              <td class="p-3.5 text-slate-200">${u.minutes ?? 0} דק׳ • ${u.pages ?? 0} ד׳ • ${u.alonCredits ?? 0} עלונים</td>
-              <td class="p-3.5">${u.paymentMethodConnected ? '<span class="text-emerald-400 font-bold">✓ פעיל (****' + esc(u.cardLast4 || '4242') + ')</span>' : '<span class="text-slate-500">לא מוגדר</span>'}</td>
-              <td class="p-3.5 text-slate-300">${uploadsCount} קבצים • ${purchasesCount} רכישות</td>
-              <td class="p-3.5"><button type="button" class="px-3 py-1 rounded-lg bg-gold/20 hover:bg-gold/40 text-gold-light font-extrabold">פתח שליטה ←</button></td>
-            </tr>`;
-          })
-          .join('');
+        const users = state.data?.users || [];
+        const q = (document.getElementById('users-search')?.value || '').trim().toLowerCase();
+        const st = document.getElementById('users-status-filter')?.value || 'all';
+        const filtered = users.filter((u) => {
+          if (st === 'online' && !u.online) return false;
+          if (st === 'offline' && u.online) return false;
+          if (q && !`${u.name} ${u.email} ${u.phone}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+        document.getElementById('users-table-body').innerHTML = filtered.length
+          ? filtered.map((u) => `
+              <tr class="hover:bg-white/5 transition">
+                <td class="py-2.5 px-2">
+                  <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${u.online ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">
+                    ${u.online ? '🟢 מחובר' : '⚪ מנותק'}
+                  </span>
+                </td>
+                <td class="py-2.5 px-2 font-bold text-white">${esc(u.name)} ${u.banned ? '<span class="text-rose-400">(חסום)</span>' : ''}</td>
+                <td class="py-2.5 px-2 text-slate-300 font-mono text-[11px]">${esc(u.email || u.phone || '-')}</td>
+                <td class="py-2.5 px-2"><span class="px-2 py-0.5 rounded-lg bg-gold/15 text-gold-light font-bold">${esc(u.tierOverride || 'אוטומטי')}</span></td>
+                <td class="py-2.5 px-2 font-mono text-slate-200">${u.minutes || 0} דק׳ / ${u.pages || 0} ד׳</td>
+                <td class="py-2.5 px-2 font-mono text-emerald-400 font-bold">₪${u.totalPaidIls || 0}</td>
+                <td class="py-2.5 px-2">
+                  <button type="button" data-open-user="${esc(u.accountKey)}" class="px-3 py-1 rounded-lg bg-midnight-700 hover:bg-gold hover:text-midnight border border-gold/30 text-gold-light font-extrabold transition">🔍 כרטיס מלא</button>
+                </td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="7" class="py-6 text-center text-slate-500">לא נמצאו משתמשים תואמים.</td></tr>';
       }
 
-      function openUserInspector(accountKey) {
-        const u = (dashData.users || []).find((x) => x.accountKey === accountKey);
+      function renderFinanceTab() {
+        const f = state.data?.finance || {};
+        document.getElementById('fin-total-rev').textContent = `₪${(f.totalRevenueIls || 0).toLocaleString('he-IL')}`;
+        document.getElementById('fin-total-exp').textContent = `₪${(f.totalExpensesIls || 0).toLocaleString('he-IL')}`;
+        document.getElementById('fin-net-profit').textContent = `₪${(f.netProfitIls || 0).toLocaleString('he-IL')}`;
+        document.getElementById('fin-margin').textContent = `${f.marginPct || 0}%`;
+
+        const revTot = Math.max(1, f.totalRevenueIls || 1);
+        document.getElementById('fin-rev-breakdown').innerHTML = [
+          { label: 'חבילות ומנויים (גליון/קונטרס/ספר)', val: f.revPlans || 0, cls: 'bg-emerald-400' },
+          { label: 'טעינות דקות חד-פעמיות', val: f.revMinutes || 0, cls: 'bg-cyan-400' },
+          { label: 'הקדשות ותרומות דקות', val: f.revDedications || 0, cls: 'bg-gold' },
+        ].map((r) => `
+          <div class="space-y-1">
+            <div class="flex justify-between"><span>${r.label}</span><strong class="font-mono text-white">₪${r.val.toLocaleString('he-IL')}</strong></div>
+            <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${r.cls}" style="width:${Math.round((r.val / revTot) * 100)}%"></div></div>
+          </div>
+        `).join('');
+
+        const expTot = Math.max(1, f.totalExpensesIls || 1);
+        document.getElementById('fin-exp-breakdown').innerHTML = [
+          { label: 'עלות משוערת מנוע Gemini AI', val: f.estApiCostIls || 0, cls: 'bg-rose-400' },
+          { label: 'תשתית ענן ומסד נתונים (Supabase/Vercel)', val: f.estInfraCostIls || 0, cls: 'bg-amber-400' },
+        ].map((r) => `
+          <div class="space-y-1">
+            <div class="flex justify-between"><span>${r.label}</span><strong class="font-mono text-white">₪${r.val.toLocaleString('he-IL')}</strong></div>
+            <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${r.cls}" style="width:${Math.round((r.val / expTot) * 100)}%"></div></div>
+          </div>
+        `).join('');
+
+        const txs = f.transactions || [];
+        document.getElementById('fin-tx-body').innerHTML = txs.length
+          ? txs.map((t) => `
+              <tr>
+                <td class="py-2 px-2 text-slate-400 font-mono">${fmtDate(t.date)}</td>
+                <td class="py-2 px-2 font-bold text-white">${esc(t.userName)}</td>
+                <td class="py-2 px-2 text-slate-300">${esc(t.item)}</td>
+                <td class="py-2 px-2 font-mono font-bold text-emerald-400">₪${t.amount}</td>
+              </tr>
+            `).join('')
+          : '<tr><td colspan="4" class="py-5 text-center text-slate-500">טרם נרשמו עסקאות כספיות.</td></tr>';
+      }
+
+      const CAT_COLORS = {
+        'גמרא ועיון': 'from-amber-500/30 to-amber-900/20 border-amber-500/40 text-amber-300',
+        'עלוני שבת': 'from-emerald-500/30 to-emerald-900/20 border-emerald-500/40 text-emerald-300',
+        'הלכה למעשה': 'from-cyan-500/30 to-cyan-900/20 border-cyan-500/40 text-cyan-300',
+        'פרשת השבוע': 'from-purple-500/30 to-purple-900/20 border-purple-500/40 text-purple-300',
+        'סיכומי שיעורים': 'from-indigo-500/30 to-indigo-900/20 border-indigo-500/40 text-indigo-300',
+      };
+
+      function renderLibraryGrid() {
+        const items = state.data?.libraryItems || [];
+        const q = (document.getElementById('lib-filter-q')?.value || '').trim().toLowerCase();
+        const cat = document.getElementById('lib-filter-cat')?.value || '';
+        const cmtF = document.getElementById('lib-filter-comments')?.value || 'all';
+        const tempF = document.getElementById('lib-filter-temp')?.value || 'all';
+        const sortF = document.getElementById('lib-filter-sort')?.value || 'newest';
+
+        let list = items.filter((it) => {
+          if (cat && it.category !== cat) return false;
+          if (cmtF === '1' && (it.commentsCount || 0) < 1) return false;
+          if (cmtF === '3' && (it.commentsCount || 0) < 3) return false;
+          if (cmtF === '0' && (it.commentsCount || 0) !== 0) return false;
+          if (tempF === 'cold' && !it.coldThread) return false;
+          if (tempF === 'active' && it.coldThread) return false;
+          if (q && !`${it.title} ${it.authorName} ${it.topic} קס-${it.shortCode}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        if (sortF === 'comments') list.sort((a, b) => (b.commentsCount || 0) - (a.commentsCount || 0));
+        else if (sortF === 'downloads') list.sort((a, b) => (b.downloads || 0) - (a.downloads || 0));
+        else list.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+
+        document.getElementById('lib-filter-count').textContent = `${list.length} קבצים`;
+        document.getElementById('lib-cards-grid').innerHTML = list.length
+          ? list.map((it) => {
+              const cStyle = CAT_COLORS[it.category] || 'from-slate-600/30 to-slate-900/20 border-slate-600/40 text-slate-200';
+              return `
+                <div class="rounded-2xl bg-midnight border border-slate-800 hover:border-gold/50 p-4 flex flex-col justify-between gap-3 transition">
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="px-2.5 py-0.5 rounded-full bg-gradient-to-l ${cStyle} border text-[10px] font-extrabold">${esc(it.category || 'כללי')}</span>
+                      <div class="flex items-center gap-1.5 text-[10px] font-bold">
+                        <span class="px-2 py-0.5 rounded-md bg-slate-800 text-gold-light font-mono">קס-${it.shortCode || 1000}</span>
+                        <span class="px-2 py-0.5 rounded-md ${it.coldThread ? 'bg-cyan-950 text-cyan-300' : 'bg-emerald-950 text-emerald-300'}">${it.coldThread ? '❄️ קר' : '🔥 פעיל'}</span>
+                      </div>
+                    </div>
+                    <h4 class="font-extrabold text-sm text-white leading-snug line-clamp-2">${esc(it.title)}</h4>
+                    <div class="text-[11px] text-slate-400">✍️ ${esc(it.authorName || 'לומד')} • 📅 ${fmtDate(it.createdAt)}</div>
+                    ${it.topic ? `<div class="text-[10px] text-slate-500 truncate">🏷️ ${esc(it.topic)}</div>` : ''}
+                  </div>
+                  <div class="pt-2.5 border-t border-slate-800/80 flex items-center justify-between gap-2 text-[11px]">
+                    <div class="flex items-center gap-2">
+                      <button type="button" data-filter-cmts="${esc(it.id)}" data-filter-title="${esc(it.title)}" class="px-2.5 py-1 rounded-lg bg-indigo-950 hover:bg-indigo-900 text-indigo-200 font-bold">💬 ${it.commentsCount || 0} תגובות</button>
+                      <span class="text-slate-500">⬇️ ${it.downloads || 0}</span>
+                    </div>
+                    <button type="button" data-del-lib="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold">🗑️ מחק</button>
+                  </div>
+                </div>
+              `;
+            }).join('')
+          : '<div class="col-span-full py-8 text-center text-slate-500">לא נמצאו קבצים באוצר התואמים לסינון.</div>';
+      }
+
+      function renderLibraryComments() {
+        const all = state.data?.libraryComments || [];
+        const list = state.selectedLibItemForComments
+          ? all.filter((c) => c.item_id === state.selectedLibItemForComments)
+          : all;
+        document.getElementById('btn-clear-cmt-filter').classList.toggle('hidden', !state.selectedLibItemForComments);
+        document.getElementById('lib-comments-list').innerHTML = list.length
+          ? list.map((c) => `
+              <div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-start justify-between gap-3">
+                <div class="space-y-0.5 min-w-0">
+                  <div class="font-bold text-gold-light">${esc(c.sender_name || 'לומד')} <span class="text-slate-500 font-normal mr-1">${fmtDate(c.created_at)}</span></div>
+                  <div class="text-slate-200 break-words">${esc(c.message)}</div>
+                </div>
+                <button type="button" data-del-cmt="${esc(c.id)}" class="px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold shrink-0">מחק</button>
+              </div>
+            `).join('')
+          : '<div class="text-slate-500">אין תגובות להצגה.</div>';
+      }
+
+      function updateBroadcastPreview() {
+        const theme = BC_THEMES[state.selectedBcTheme] || BC_THEMES['royal-gold'];
+        const card = document.getElementById('bc-preview-card');
+        const badge = document.getElementById('bc-preview-badge');
+        const title = document.getElementById('bc-preview-title');
+        const body = document.getElementById('bc-preview-body');
+        const img = document.getElementById('bc-preview-img');
+        const cta = document.getElementById('bc-preview-cta');
+
+        card.className = `w-full max-w-sm rounded-3xl border-2 p-5 space-y-3 shadow-2xl text-center transition-all ${theme.card}`;
+        badge.className = `inline-block px-3 py-1 rounded-full border text-[11px] font-extrabold ${theme.badge}`;
+        title.className = `font-torah text-xl font-bold ${theme.title}`;
+        body.className = `text-xs leading-relaxed whitespace-pre-line ${theme.body}`;
+
+        badge.textContent = document.getElementById('bc-badge-title').value.trim() || 'הודעה חשובה ממערכת קול הספר';
+        title.textContent = document.getElementById('bc-title').value.trim() || 'כותרת ההודעה תופיע כאן';
+        body.textContent = document.getElementById('bc-body').value.trim() || 'תוכן ההודעה שתכתוב יוצג כאן באופן מיידי...';
+
+        const imgSrc = state.bcImageBase64 || document.getElementById('bc-image-url').value.trim();
+        if (imgSrc) {
+          img.src = imgSrc;
+          img.classList.remove('hidden');
+        } else {
+          img.classList.add('hidden');
+        }
+
+        const rType = document.getElementById('bc-reward-type').value;
+        const rAmt = Number(document.getElementById('bc-reward-amount').value) || 0;
+        document.getElementById('bc-reward-amt-wrap').classList.toggle('hidden', rType === 'none');
+        if (rType !== 'none' && rAmt > 0) {
+          const unit = rType === 'minutes' ? 'דקות' : rType === 'pages' ? 'דפי OCR' : 'גיליונות עלון';
+          cta.innerHTML = `<span class="inline-block w-full py-2.5 rounded-xl bg-gradient-to-l from-amber-500 to-gold text-midnight text-xs font-extrabold">🎁 קבל עכשיו ${rAmt} ${unit} מתנה!</span>`;
+        } else {
+          cta.innerHTML = `<span class="inline-block w-full py-2.5 rounded-xl bg-white/15 text-xs font-extrabold">הבנתי, תודה</span>`;
+        }
+      }
+
+      function renderBroadcastHistory() {
+        const list = state.data?.broadcasts || [];
+        document.getElementById('broadcasts-history-list').innerHTML = list.length
+          ? list.map((b) => `
+              <div class="p-3.5 rounded-2xl bg-midnight border ${b.active ? 'border-gold/50' : 'border-slate-800 opacity-80'} flex flex-wrap items-center justify-between gap-3">
+                <div class="space-y-1 min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold ${b.active ? 'bg-emerald-500/20 text-emerald-300' : 'bg-slate-800 text-slate-400'}">${b.active ? '🟢 פעיל באתר' : '⏹ הוסר'}</span>
+                    <span class="font-extrabold text-white">${esc(b.title)}</span>
+                    <span class="text-slate-500 text-[11px] font-mono">${fmtDate(b.createdAt)}</span>
+                  </div>
+                  <div class="text-slate-400 truncate">${esc(b.message || b.body || '')}</div>
+                  <div class="text-[10px] text-gold-light">רקע: ${esc(b.bgTheme || 'royal-gold')} • מימושים: ${(b.claimedBy || []).length}</div>
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                  <button type="button" data-resend-bc="${esc(b.id)}" class="px-3 py-1.5 rounded-xl bg-gold/20 hover:bg-gold hover:text-midnight text-gold-light font-extrabold transition">✏️ ערוך ושלח מחדש</button>
+                  ${b.active ? `<button type="button" data-del-bc="${esc(b.id)}" class="px-3 py-1.5 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold">הסר מכולם</button>` : ''}
+                </div>
+              </div>
+            `).join('')
+          : '<div class="text-slate-500">טרם נשלחו הודעות קופצות.</div>';
+      }
+
+      function renderInquiries() {
+        const list = state.data?.inquiries || [];
+        document.getElementById('inquiries-list').innerHTML = list.length
+          ? list.map((inq) => `
+              <div class="p-3.5 rounded-2xl bg-midnight border border-slate-800 space-y-2">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-extrabold text-gold-light">${esc(inq.name || 'פונה')} (${esc(inq.user_email || inq.phone || '-')})</span>
+                  <span class="text-[11px] text-slate-500">${fmtDate(inq.created_at)}</span>
+                </div>
+                <div class="text-slate-200">${esc(inq.message)}</div>
+                ${inq.admin_reply
+                  ? `<div class="p-2 rounded-xl bg-emerald-950/60 border border-emerald-700/40 text-emerald-200">✓ מענה שנשלח: ${esc(inq.admin_reply)}</div>`
+                  : `<div class="flex gap-2">
+                      <input type="text" data-reply-input="${esc(inq.id)}" placeholder="כתוב מענה למשתמש..." class="flex-1 px-3 py-1.5 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
+                      <button type="button" data-send-reply="${esc(inq.id)}" class="px-3.5 py-1.5 rounded-xl bg-gold text-midnight font-extrabold">שלח מענה</button>
+                    </div>`}
+              </div>
+            `).join('')
+          : '<div class="text-slate-500">אין פניות פתוחות כרגע.</div>';
+      }
+
+      function renderAiAndAdmins() {
+        const fbs = state.data?.aiFeedback || [];
+        document.getElementById('ai-rules-list').innerHTML = fbs.length
+          ? fbs.map((r) => `
+              <div class="p-2.5 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2">
+                <span class="text-slate-200">${esc(r.note || r.feedback_text || '')}</span>
+                <button type="button" data-del-rule="${esc(r.id)}" class="px-2 py-1 rounded-lg bg-rose-950 text-rose-200 font-bold shrink-0">מחק</button>
+              </div>
+            `).join('')
+          : '<div class="text-slate-500">טרם הוגדרו כללי למידה.</div>';
+
+        const admins = state.data?.subAdmins || [];
+        document.getElementById('subadmins-list').innerHTML = admins.length
+          ? admins.map((a) => `
+              <div class="p-2.5 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2">
+                <div>
+                  <span class="font-extrabold text-white">${esc(a.name)}</span>
+                  <span class="px-2 py-0.5 rounded-md bg-gold/15 text-gold-light mr-1.5">${esc(a.roleLabel || a.role)}</span>
+                  <span class="text-slate-500 font-mono mr-1.5">סיסמה: ${esc(a.password)}</span>
+                </div>
+                <button type="button" data-del-sa="${esc(a.id)}" class="px-2.5 py-1 rounded-lg bg-rose-950 text-rose-200 font-bold">הסר</button>
+              </div>
+            `).join('')
+          : '<div class="text-slate-500">אין מנהלי משנה נוספים.</div>';
+      }
+
+      function openUserModal(accountKey) {
+        const u = (state.data?.users || []).find((x) => x.accountKey === accountKey);
         if (!u) return;
-        inspectedUserKey = accountKey;
-
-        const libItems = (dashData.libraryItems || []).filter(
-          (it) => it.ownerId === u.accountKey || (u.email && it.ownerId === `u:${u.email.toLowerCase()}`),
-        );
-        const purchases = Array.isArray(u.purchaseHistory) ? u.purchaseHistory.length : 0;
-
-        document.getElementById('ui-name').textContent = u.name;
-        document.getElementById('ui-contact').textContent = `${u.email || '-'} | ${u.phone || '-'} | ${u.accountKey}`;
-        document.getElementById('ui-summary-grid').innerHTML = `
-          <div class="p-3 rounded-xl bg-midnight border border-slate-800 text-center"><div class="text-slate-400">דרגה</div><div class="font-extrabold text-gold-light text-sm mt-0.5">${computeTierName(u)}</div></div>
-          <div class="p-3 rounded-xl bg-midnight border border-slate-800 text-center"><div class="text-slate-400">תשלום</div><div class="font-extrabold ${u.paymentMethodConnected ? 'text-emerald-400' : 'text-slate-400'} text-sm mt-0.5">${u.paymentMethodConnected ? 'פעיל (****' + esc(u.cardLast4 || '4242') + ')' : 'ללא'}</div></div>
-          <div class="p-3 rounded-xl bg-midnight border border-slate-800 text-center"><div class="text-slate-400">הטענות / רכישות</div><div class="font-extrabold text-white text-sm mt-0.5">${purchases} (₪${u.totalPaidIls || 0})</div></div>
-          <div class="p-3 rounded-xl bg-midnight border border-slate-800 text-center"><div class="text-slate-400">קבצים באוצר</div><div class="font-extrabold text-emerald-400 text-sm mt-0.5">${libItems.length}</div></div>
+        state.activeUser = u;
+        document.getElementById('um-name').textContent = u.name;
+        document.getElementById('um-contact').textContent = `${u.email || ''} ${u.phone ? '• ' + u.phone : ''} • ${u.online ? '🟢 מחובר עכשיו' : '⚪ מנותק'}`;
+        document.getElementById('um-stats').innerHTML = `
+          <div class="p-2.5 rounded-xl bg-midnight border border-slate-800"><div class="text-slate-400">סה"כ שולם</div><div class="text-base font-black text-emerald-400">₪${u.totalPaidIls || 0}</div></div>
+          <div class="p-2.5 rounded-xl bg-midnight border border-slate-800"><div class="text-slate-400">גינרוטים</div><div class="text-base font-black text-white">${u.totalGenerations || 0}</div></div>
+          <div class="p-2.5 rounded-xl bg-midnight border border-slate-800"><div class="text-slate-400">אשראי</div><div class="text-base font-black text-gold-light">${u.paymentMethodConnected ? '****' + (u.cardLast4 || '4242') : 'לא חובר'}</div></div>
+          <div class="p-2.5 rounded-xl bg-midnight border border-slate-800"><div class="text-slate-400">הטענות</div><div class="text-base font-black text-cyan-300">${(u.purchaseHistory || []).length}</div></div>
         `;
+        document.getElementById('um-tier').value = u.tierOverride || '';
+        document.getElementById('um-minutes').value = u.minutes || 0;
+        document.getElementById('um-pages').value = u.pages || 0;
+        document.getElementById('um-alon').value = u.alonCredits || 0;
+        document.getElementById('um-banned').checked = Boolean(u.banned);
+        document.getElementById('um-restricted').checked = Boolean(u.restrictedFromPublishing);
 
-        document.getElementById('ui-tier').value = u.tierOverride || '';
-        document.getElementById('ui-minutes').value = u.minutes ?? 0;
-        document.getElementById('ui-pages').value = u.pages ?? 0;
-        document.getElementById('ui-alons').value = u.alonCredits ?? 0;
-        document.getElementById('ui-pay-active').checked = Boolean(u.paymentMethodConnected);
-        document.getElementById('ui-restrict-pub').checked = Boolean(u.restrictedFromPublishing);
-        document.getElementById('ui-banned').checked = Boolean(u.banned);
-
-        const isSuper = Boolean(dashData.adminSession?.isSuper);
-        document.getElementById('ui-promote-form').classList.toggle('hidden', !isSuper);
-
-        document.getElementById('ui-user-files').innerHTML = libItems.length
-          ? libItems
-              .map(
-                (it) => `<div class="p-2.5 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2">
-                  <div><strong class="text-white">${esc(it.title)}</strong> <span class="text-slate-400">(קס-${it.shortCode || 1001})</span></div>
-                  <button type="button" data-adm-del-lib="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 text-red-300 font-bold">הסר קובץ</button>
-                </div>`,
-              )
-              .join('')
+        const userFiles = (state.data?.libraryItems || []).filter((f) =>
+          (u.email && f.ownerId === `u:${u.email.toLowerCase()}`) || (u.phone && f.ownerId === `p:${u.phone.replace(/\D/g, '')}`),
+        );
+        document.getElementById('um-files').innerHTML = userFiles.length
+          ? userFiles.map((f) => `
+              <div class="p-2 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2">
+                <span class="truncate">${esc(f.title)} (💬 ${f.commentsCount || 0})</span>
+                <button type="button" data-del-lib="${esc(f.id)}" class="px-2 py-1 rounded-lg bg-rose-950 text-rose-200 font-bold shrink-0">מחק קובץ</button>
+              </div>
+            `).join('')
           : '<div class="text-slate-500">המשתמש טרם העלה קבצים לאוצר.</div>';
 
-        const modal = document.getElementById('user-inspector-modal');
+        const modal = document.getElementById('user-modal');
         modal.classList.remove('hidden');
         modal.classList.add('flex');
       }
 
-      function closeUserInspector() {
-        inspectedUserKey = null;
-        const modal = document.getElementById('user-inspector-modal');
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-      }
-
-      function renderBroadcasts() {
-        const list = dashData.broadcasts || [];
-        document.getElementById('broadcasts-list').innerHTML = list.length
-          ? list
-              .map(
-                (b) => `<div class="p-3.5 rounded-2xl bg-midnight border border-gold/40 space-y-1.5">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="font-bold text-gold-light text-sm">${esc(b.title)}</div>
-                    <button type="button" data-del-bc="${esc(b.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold shrink-0">🗑 מחק לכולם</button>
-                  </div>
-                  <p class="text-slate-300 whitespace-pre-wrap">${esc(b.message)}</p>
-                  <div class="text-[11px] text-emerald-300 font-bold">
-                    ${b.giftMinutes > 0 ? `🎁 מתנת ${b.giftMinutes} דקות • נאסף ע״י ${(b.claimedBy || []).length} משתמשים` : '📢 הודעה כללית ללא כפתור מתנה'}
-                  </div>
-                </div>`,
-              )
-              .join('')
-          : '<div class="text-slate-500">אין הודעות קופצות פעילות כרגע.</div>';
-      }
-
-      function renderInquiries() {
-        const q = (document.getElementById('inq-filter').value || '').trim().toLowerCase();
-        const rows = (dashData.inquiries || []).filter((i) => !q || `${i.user_name} ${i.user_email} ${i.subject} ${i.message}`.toLowerCase().includes(q));
-        const tbody = document.getElementById('inq-tbody');
-        if (!rows.length) {
-          tbody.innerHTML = '<tr><td colspan="4" class="p-6 text-center text-xs text-slate-500">אין פניות תואמות.</td></tr>';
-          return;
+      async function loadData(silent = false) {
+        try {
+          state.data = await apiGet();
+          renderAll();
+        } catch (err) {
+          if (!silent) toast(err.message || 'שגיאת טעינת נתונים');
         }
-        tbody.innerHTML = rows
-          .map((i) => {
-            const st = i.status === 'replied'
-              ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">נענתה</span>'
-              : '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">חדשה</span>';
-            return `<tr class="align-top">
-              <td class="p-3.5 text-xs"><div class="font-bold text-white">${esc(i.user_name)}</div><div class="text-slate-400" dir="ltr">${esc(i.user_email || i.user_phone || '-')}</div></td>
-              <td class="p-3.5 text-xs max-w-sm"><div class="font-bold text-gold-light">${esc(i.subject)}</div><div class="text-slate-300 whitespace-pre-wrap mt-1">${esc(i.message)}</div>${i.admin_reply ? `<div class="mt-2 p-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-200">${esc(i.admin_reply)}</div>` : ''}</td>
-              <td class="p-3.5">${st}</td>
-              <td class="p-3.5 min-w-[220px]"><form data-reply-id="${esc(i.id)}" class="space-y-1.5"><textarea name="reply" rows="2" placeholder="כתוב תגובה..." class="w-full px-3 py-1.5 rounded-xl bg-midnight border border-slate-700 text-xs text-white"></textarea><button type="submit" class="px-3.5 py-1.5 rounded-xl bg-gold text-midnight text-[11px] font-extrabold">שלח תגובה</button></form></td>
-            </tr>`;
-          })
-          .join('');
       }
 
-      function renderModeration() {
-        const libItems = dashData.libraryItems || [];
-        document.getElementById('admin-lib-items-list').innerHTML = libItems.length
-          ? libItems.map((it) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2"><div class="min-w-0"><div class="font-bold text-white truncate">${esc(it.title)}</div><div class="text-slate-400">מאת: ${esc(it.authorName)} • קס-${it.shortCode || 1001} • 💬 ${it.commentsCount || 0}</div></div><button type="button" data-adm-del-lib="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold shrink-0">הסר קובץ</button></div>`).join('')
-          : '<div class="text-slate-500">אין קבצים באוצר.</div>';
-
-        const libCmts = dashData.libraryComments || [];
-        document.getElementById('admin-lib-comments-list').innerHTML = libCmts.length
-          ? libCmts.map((c) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-start justify-between gap-2"><div class="min-w-0"><div class="font-bold text-gold-light">${esc(c.sender_name || 'לומד')} <span class="text-slate-500 font-normal">(#${c.comment_number || ''})</span></div><div class="text-slate-300 break-words">${esc(c.body_text)}</div></div><button type="button" data-adm-del-cmt="${esc(c.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold shrink-0">מחק</button></div>`).join('')
-          : '<div class="text-slate-500">אין תגובות באוצר.</div>';
-      }
-
-      function renderAiAndSubAdmins() {
-        const fbList = dashData.aiFeedback || [];
-        document.getElementById('ai-feedback-list').innerHTML = fbList.length
-          ? fbList.map((f) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 space-y-2"><div class="flex items-center justify-between"><span class="text-gold-light font-bold">${esc(f.user_name || 'משתמש')}</span><button type="button" data-del-rule="${esc(f.id)}" class="text-[11px] text-red-400 font-bold">מחק</button></div><form data-edit-rule="${esc(f.id)}" class="flex gap-1.5"><input type="text" name="note" value="${esc(f.note)}" class="flex-1 px-2.5 py-1 rounded-lg bg-midnight-800 border border-slate-700 text-xs text-slate-200" /><button type="submit" class="px-2.5 py-1 rounded-lg bg-emerald-600 text-white text-[11px] font-bold">עדכן</button></form></div>`).join('')
-          : '<div class="text-slate-500">אין כללי למידה עדיין.</div>';
-
-        const subs = dashData.subAdmins || [];
-        document.getElementById('sub-admins-list').innerHTML = subs.length
-          ? subs.map((sa) => `<div class="p-3 rounded-xl bg-midnight border border-gold/30 flex items-center justify-between gap-2"><div><div class="font-bold text-white">${esc(sa.name)} — <span class="text-gold-light">${esc(sa.roleLabel)}</span></div><div class="text-slate-400 font-mono" dir="ltr">סיסמה: ${esc(sa.password)}</div></div><button type="button" data-del-subadmin="${esc(sa.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 text-red-300 font-bold">הסר הרשאה</button></div>`).join('')
-          : '<div class="text-slate-500">עדיין לא הוקצו מנהלי משנה. שדרג משתמש מתוך לשונית ניהול משתמשים!</div>';
+      async function enterDashboard(key) {
+        state.key = key;
+        try {
+          state.data = await apiGet();
+          sessionStorage.setItem('kh_admin_key', key);
+          document.getElementById('login-screen').classList.add('hidden');
+          document.getElementById('dashboard-screen').classList.remove('hidden');
+          renderAll();
+          updateBroadcastPreview();
+          if (window._khPoll) clearInterval(window._khPoll);
+          window._khPoll = setInterval(() => loadData(true), 15000);
+        } catch (err) {
+          const errEl = document.getElementById('login-error');
+          errEl.textContent = err.message || 'סיסמה שגויה';
+          errEl.classList.remove('hidden');
+        }
       }
 
       // Event Bindings
-      document.querySelectorAll('.dash-tab').forEach((b) => b.addEventListener('click', () => switchTab(b.getAttribute('data-dash-tab'))));
-
-      document.getElementById('login-form').addEventListener('submit', async (e) => {
+      document.getElementById('admin-login-form').addEventListener('submit', (e) => {
         e.preventDefault();
-        adminPwd = document.getElementById('pwd-input').value;
-        const ok = await fetchOverview();
-        if (ok) {
-          sessionStorage.setItem('kh_admin_pwd', adminPwd);
-          document.getElementById('login-err').classList.add('hidden');
-        } else {
-          adminPwd = '';
-          const err = document.getElementById('login-err');
-          err.textContent = 'סיסמת מנהל שגויה';
-          err.classList.remove('hidden');
-        }
+        enterDashboard(document.getElementById('admin-pwd-input').value.trim());
       });
-
-      document.getElementById('btn-refresh').addEventListener('click', () => fetchOverview().then(() => toast('רוענן בהצלחה!')));
       document.getElementById('btn-logout').addEventListener('click', () => {
-        adminPwd = '';
-        sessionStorage.removeItem('kh_admin_pwd');
+        sessionStorage.removeItem('kh_admin_key');
         location.reload();
+      });
+      document.getElementById('btn-refresh').addEventListener('click', () => loadData());
+      document.getElementById('btn-open-sidebar').addEventListener('click', openMobileSidebar);
+      document.getElementById('btn-close-sidebar').addEventListener('click', closeMobileSidebar);
+      document.getElementById('sidebar-backdrop').addEventListener('click', closeMobileSidebar);
+
+      document.querySelectorAll('[data-dash-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-dash-tab')));
       });
 
       document.getElementById('users-search').addEventListener('input', renderUsersTable);
-      document.getElementById('inq-filter').addEventListener('input', renderInquiries);
-
-      document.getElementById('admin-add-user-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const { ok, data } = await adminPost({
-          action: 'admin_add_user',
-          name: document.getElementById('au-name').value.trim(),
-          email: document.getElementById('au-email').value.trim(),
-          phone: document.getElementById('au-phone').value.trim(),
-        });
-        if (ok && data.ok) {
-          e.target.reset();
-          toast('המשתמש נוסף בהצלחה!');
-          fetchOverview();
-        } else toast(data.error || 'שגיאה');
+      document.getElementById('users-status-filter').addEventListener('change', renderUsersTable);
+      ['lib-filter-q', 'lib-filter-cat', 'lib-filter-comments', 'lib-filter-temp', 'lib-filter-sort'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', renderLibraryGrid);
+        document.getElementById(id).addEventListener('change', renderLibraryGrid);
+      });
+      document.getElementById('btn-clear-cmt-filter').addEventListener('click', () => {
+        state.selectedLibItemForComments = '';
+        document.getElementById('cmt-filter-label').textContent = '';
+        renderLibraryComments();
       });
 
-      document.getElementById('admin-users-tbody').addEventListener('click', (e) => {
-        const row = e.target.closest('[data-inspect-user]');
-        if (row) openUserInspector(row.getAttribute('data-inspect-user'));
-      });
-
-      document.getElementById('btn-close-ui').addEventListener('click', closeUserInspector);
-      document.getElementById('user-inspector-modal').addEventListener('click', (e) => {
-        if (e.target === e.currentTarget) closeUserInspector();
-      });
-
-      document.getElementById('ui-edit-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        if (!inspectedUserKey) return;
-        const { ok } = await adminPost({
-          action: 'admin_update_user',
-          accountKey: inspectedUserKey,
-          tierOverride: document.getElementById('ui-tier').value,
-          minutes: Number(document.getElementById('ui-minutes').value) || 0,
-          pages: Number(document.getElementById('ui-pages').value) || 0,
-          alonCredits: Number(document.getElementById('ui-alons').value) || 0,
-          paymentMethodConnected: document.getElementById('ui-pay-active').checked,
-          restrictedFromPublishing: document.getElementById('ui-restrict-pub').checked,
-          banned: document.getElementById('ui-banned').checked,
-        });
-        if (ok) {
-          toast('פרטי המשתמש ודרגתו עודכנו! (ניתן לבטל בלשונית סקירה)');
-          fetchOverview();
-        }
-      });
-
-      document.getElementById('btn-ui-impersonate').addEventListener('click', async () => {
-        if (!inspectedUserKey) return;
-        const { ok, data } = await adminPost({ action: 'admin_impersonate_user', accountKey: inspectedUserKey });
-        if (ok && data.loginUrl) {
-          window.open(data.loginUrl, '_blank');
-          toast('נפתח חלון חדש מחובר כמשתמש!');
-        }
-      });
-
-      document.getElementById('btn-ui-delete').addEventListener('click', async () => {
-        if (!inspectedUserKey || !confirm('למחוק משתמש זה? (תוכל לשחזר בלשונית Undo)')) return;
-        await adminPost({ action: 'admin_delete_user', accountKey: inspectedUserKey });
-        closeUserInspector();
-        toast('המשתמש נמחק (זמין לשחזור ב-Undo).');
-        fetchOverview();
-      });
-
-      document.getElementById('ui-promote-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const u = (dashData.users || []).find((x) => x.accountKey === inspectedUserKey);
-        if (!u) return;
-        const { ok, data } = await adminPost({
-          action: 'admin_add_subadmin',
-          name: u.name,
-          role: document.getElementById('ui-promote-role').value,
-          subPassword: document.getElementById('ui-promote-pwd').value.trim(),
-        });
-        if (ok && data.ok) {
-          document.getElementById('ui-promote-pwd').value = '';
-          toast(`${u.name} שודרג לדרגת מנהל!`);
-          fetchOverview();
-        } else toast(data.error || 'שגיאה');
-      });
-
-      let bcUploadedDataUrl = '';
-
-      function updateBroadcastPreview() {
-        const title = document.getElementById('bc-title')?.value?.trim() || 'כותרת ההודעה שלך תופיע כאן';
-        const msg = document.getElementById('bc-msg')?.value?.trim() || 'תוכן ההודעה יוצג כאן בצורה ברורה ומרשימה לכל המשתמשים באתר.';
-        const rType = document.getElementById('bc-reward-type')?.value || 'none';
-        const rAmt = Number(document.getElementById('bc-reward-amount')?.value) || 20;
-        const imgUrl = bcUploadedDataUrl || document.getElementById('bc-img-url')?.value?.trim() || '';
-        const customCta = document.getElementById('bc-cta')?.value?.trim() || '';
-
-        document.getElementById('bc-reward-amt-wrap')?.classList.toggle('hidden', rType === 'none');
-        document.getElementById('bc-cta-wrap')?.classList.toggle('hidden', rType === 'none');
-
-        const map = { minutes: `${rAmt} דקות תמלול מתנה`, pages: `${rAmt} דפי כתב יד מתנה`, alon: `${rAmt} גיליונות עלון שבת מתנה` };
-        const ctaText = customCta || (rType !== 'none' ? `🎁 קבל ${map[rType]} עכשיו!` : '');
-
-        const prev = document.getElementById('bc-live-preview');
-        if (prev) {
-          prev.innerHTML = `
-            <div class="inline-flex px-3 py-0.5 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-[10px] font-extrabold">📢 הודעה מיוחדת מהנהלת קול הספר AI</div>
-            <div class="font-torah text-xl font-bold text-gold-light">${esc(title)}</div>
-            ${imgUrl ? `<img src="${esc(imgUrl)}" alt="" class="w-full max-h-40 object-cover rounded-xl border border-gold/40 mx-auto" />` : ''}
-            <p class="text-xs text-slate-200 whitespace-pre-wrap">${esc(msg)}</p>
-            ${rType !== 'none' ? `<div class="py-2.5 px-4 rounded-xl bg-gradient-to-l from-amber-500 via-gold to-amber-600 text-white font-extrabold text-xs">${esc(ctaText)}</div>` : ''}
-            <div class="text-[11px] text-slate-400">הבנתי, סגור הודעה</div>
-          `;
-        }
-      }
-
-      ['bc-title', 'bc-msg', 'bc-reward-type', 'bc-reward-amount', 'bc-img-url', 'bc-cta'].forEach((id) => {
-        document.getElementById(id)?.addEventListener('input', updateBroadcastPreview);
-        document.getElementById(id)?.addEventListener('change', updateBroadcastPreview);
-      });
-      document.getElementById('bc-img-file')?.addEventListener('change', (e) => {
-        const f = e.target.files?.[0];
-        if (!f) { bcUploadedDataUrl = ''; return updateBroadcastPreview(); }
-        const reader = new FileReader();
-        reader.onload = () => { bcUploadedDataUrl = String(reader.result || '').slice(0, 175000); updateBroadcastPreview(); };
-        reader.readAsDataURL(f);
-      });
-      updateBroadcastPreview();
-
-      document.getElementById('broadcast-create-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const rType = document.getElementById('bc-reward-type').value;
-        const { ok, data } = await adminPost({
-          action: 'admin_create_broadcast',
-          title: document.getElementById('bc-title').value.trim(),
-          message: document.getElementById('bc-msg').value.trim(),
-          rewardType: rType,
-          rewardAmount: rType === 'none' ? 0 : Number(document.getElementById('bc-reward-amount').value) || 20,
-          imageUrl: bcUploadedDataUrl || document.getElementById('bc-img-url').value.trim(),
-          ctaLabel: document.getElementById('bc-cta').value.trim(),
-        });
-        if (ok && data.ok) {
-          e.target.reset();
-          bcUploadedDataUrl = '';
+      // Broadcast theme & live preview
+      document.querySelectorAll('[data-bc-theme]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.selectedBcTheme = btn.getAttribute('data-bc-theme');
+          document.querySelectorAll('[data-bc-theme]').forEach((b) => {
+            b.classList.toggle('border-2', b === btn);
+            b.classList.toggle('border-gold', b === btn);
+          });
           updateBroadcastPreview();
-          toast('ההודעה הקופצת עלתה לאוויר מיד לכל המשתמשים!');
-          fetchOverview();
-        } else toast(data.error || 'שגיאה');
+        });
+      });
+      ['bc-badge-title', 'bc-title', 'bc-body', 'bc-reward-type', 'bc-reward-amount', 'bc-image-url'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', updateBroadcastPreview);
+        document.getElementById(id).addEventListener('change', updateBroadcastPreview);
+      });
+      document.getElementById('bc-image-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          state.bcImageBase64 = String(reader.result || '');
+          updateBroadcastPreview();
+        };
+        reader.readAsDataURL(file);
       });
 
+      document.getElementById('broadcast-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await apiPost({
+            action: 'admin_create_broadcast',
+            badgeTitle: document.getElementById('bc-badge-title').value.trim(),
+            bgTheme: state.selectedBcTheme,
+            title: document.getElementById('bc-title').value.trim(),
+            message: document.getElementById('bc-body').value.trim(),
+            rewardType: document.getElementById('bc-reward-type').value,
+            rewardAmount: Number(document.getElementById('bc-reward-amount').value) || 0,
+            imageUrl: state.bcImageBase64 || document.getElementById('bc-image-url').value.trim(),
+          });
+          toast('ההודעה פורסמה ותקפוץ מיידית באתר!');
+          document.getElementById('bc-title').value = '';
+          document.getElementById('bc-body').value = '';
+          state.bcImageBase64 = '';
+          updateBroadcastPreview();
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+
+      // Add User Modal
+      document.getElementById('btn-open-add-user').addEventListener('click', () => {
+        const m = document.getElementById('add-user-modal');
+        m.classList.remove('hidden'); m.classList.add('flex');
+      });
+      document.getElementById('btn-close-add-user').addEventListener('click', () => {
+        const m = document.getElementById('add-user-modal');
+        m.classList.add('hidden'); m.classList.remove('flex');
+      });
+      document.getElementById('add-user-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await apiPost({
+            action: 'admin_add_user',
+            name: document.getElementById('au-name').value.trim(),
+            email: document.getElementById('au-email').value.trim(),
+            phone: document.getElementById('au-phone').value.trim(),
+          });
+          toast('המשתמש נוצר בהצלחה!');
+          document.getElementById('add-user-form').reset();
+          document.getElementById('add-user-modal').classList.add('hidden');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+
+      // User Inspector Modal Actions
+      document.getElementById('btn-close-user-modal').addEventListener('click', () => {
+        document.getElementById('user-modal').classList.add('hidden');
+      });
+      document.getElementById('um-edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!state.activeUser) return;
+        try {
+          await apiPost({
+            action: 'admin_update_user',
+            accountKey: state.activeUser.accountKey,
+            tierOverride: document.getElementById('um-tier').value,
+            minutes: Number(document.getElementById('um-minutes').value),
+            pages: Number(document.getElementById('um-pages').value),
+            alonCredits: Number(document.getElementById('um-alon').value),
+            banned: document.getElementById('um-banned').checked,
+            restrictedFromPublishing: document.getElementById('um-restricted').checked,
+          });
+          toast('פרטי המשתמש עודכנו!');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('btn-um-impersonate').addEventListener('click', async () => {
+        if (!state.activeUser) return;
+        try {
+          const r = await apiPost({ action: 'admin_impersonate_user', accountKey: state.activeUser.accountKey });
+          window.open(r.loginUrl || r.impersonateUrl, '_blank');
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('btn-um-promote').addEventListener('click', async () => {
+        if (!state.activeUser) return;
+        const pwd = prompt(`הגדר סיסמת ניהול עבור ${state.activeUser.name}:`);
+        if (!pwd) return;
+        try {
+          await apiPost({ action: 'admin_add_subadmin', name: state.activeUser.name, role: 'content', subPassword: pwd });
+          toast('המשתמש שודרג למנהל משנה!');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('btn-um-delete').addEventListener('click', async () => {
+        if (!state.activeUser || !confirm(`למחוק את ${state.activeUser.name}?`)) return;
+        try {
+          await apiPost({ action: 'admin_delete_user', accountKey: state.activeUser.accountKey });
+          document.getElementById('user-modal').classList.add('hidden');
+          toast('המשתמש נמחק (ניתן לשחזר ביומן Undo).');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+
+      // AI Rules & Sub-Admins Forms
+      document.getElementById('ai-rule-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await apiPost({ action: 'add_ai_rule', note: document.getElementById('ai-rule-input').value.trim() });
+          document.getElementById('ai-rule-input').value = '';
+          toast('הכלל נוסף למודל ה-AI!');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('subadmin-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await apiPost({
+            action: 'admin_add_subadmin',
+            name: document.getElementById('sa-name').value.trim(),
+            role: document.getElementById('sa-role').value,
+            subPassword: document.getElementById('sa-pwd').value.trim(),
+          });
+          document.getElementById('subadmin-form').reset();
+          toast('מנהל משנה נוסף!');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+
+      // Global Delegated Clicks
       document.addEventListener('click', async (e) => {
+        const uBtn = e.target.closest('[data-open-user]');
+        if (uBtn) return openUserModal(uBtn.getAttribute('data-open-user'));
+
         const undoBtn = e.target.closest('[data-undo-id]');
         if (undoBtn) {
-          const { ok, data } = await adminPost({ action: 'admin_undo', undoId: undoBtn.getAttribute('data-undo-id') });
-          if (ok && data.ok) {
-            toast(`↩️ הפעולה בוטלה ושוחזרה: ${data.undoneLabel}`);
-            fetchOverview();
+          try {
+            await apiPost({ action: 'admin_undo', undoId: undoBtn.getAttribute('data-undo-id') });
+            toast('הפעולה שוחזרה בהצלחה!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
+        }
+
+        const fCmt = e.target.closest('[data-filter-cmts]');
+        if (fCmt) {
+          state.selectedLibItemForComments = fCmt.getAttribute('data-filter-cmts');
+          document.getElementById('cmt-filter-label').textContent = `(${fCmt.getAttribute('data-filter-title')})`;
+          renderLibraryComments();
+          document.getElementById('lib-comments-list').scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+
+        const delLib = e.target.closest('[data-del-lib]');
+        if (delLib) {
+          if (!confirm('למחוק את הקובץ ואת כל התגובות שלו לצמיתות?')) return;
+          try {
+            await apiPost({ action: 'admin_delete_library_item', id: delLib.getAttribute('data-del-lib') });
+            toast('הקובץ וכל תגובותיו נמחקו!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
+        }
+
+        const delCmt = e.target.closest('[data-del-cmt]');
+        if (delCmt) {
+          try {
+            await apiPost({ action: 'admin_delete_library_comment', commentId: delCmt.getAttribute('data-del-cmt') });
+            toast('התגובה נמחקה!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
+        }
+
+        const resendBc = e.target.closest('[data-resend-bc]');
+        if (resendBc) {
+          const b = (state.data?.broadcasts || []).find((x) => x.id === resendBc.getAttribute('data-resend-bc'));
+          if (b) {
+            document.getElementById('bc-badge-title').value = b.badgeTitle || 'הודעה חשובה ממערכת קול הספר';
+            document.getElementById('bc-title').value = b.title || '';
+            document.getElementById('bc-body').value = b.message || b.body || '';
+            document.getElementById('bc-reward-type').value = b.rewardType || 'none';
+            document.getElementById('bc-reward-amount').value = b.rewardAmount || 25;
+            document.getElementById('bc-image-url').value = b.imageUrl || '';
+            state.bcImageBase64 = '';
+            state.selectedBcTheme = b.bgTheme || 'royal-gold';
+            updateBroadcastPreview();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            toast('ההודעה נטענה לעורך. ערוך ולחץ פרסם לשליחה מחדש!');
           }
           return;
         }
+
         const delBc = e.target.closest('[data-del-bc]');
-        if (delBc && confirm('להסיר הודעה קופצת זו לכל המשתמשים?')) {
-          await adminPost({ action: 'admin_delete_broadcast', id: delBc.getAttribute('data-del-bc') });
-          toast('ההודעה הוסרה לכל המשתמשים.');
-          return fetchOverview();
+        if (delBc) {
+          try {
+            await apiPost({ action: 'admin_delete_broadcast', id: delBc.getAttribute('data-del-bc') });
+            toast('ההודעה הוסרה מהאתר ונשמרה בהיסטוריה.');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
         }
-        const delLib = e.target.closest('[data-adm-del-lib]');
-        if (delLib && confirm('להסיר קובץ זה מהאוצר? (ניתן לשחזר ב-Undo)')) {
-          await adminPost({ action: 'admin_delete_library_item', id: delLib.getAttribute('data-adm-del-lib') });
-          toast('הקובץ הוסר.');
-          return fetchOverview();
+
+        const replyBtn = e.target.closest('[data-send-reply]');
+        if (replyBtn) {
+          const id = replyBtn.getAttribute('data-send-reply');
+          const inp = document.querySelector(`[data-reply-input="${id}"]`);
+          const text = inp?.value?.trim();
+          if (!text) return;
+          try {
+            await apiPost({ action: 'reply', id, replyText: text });
+            toast('המענה נשלח בהצלחה!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
         }
-        const delCmt = e.target.closest('[data-adm-del-cmt]');
-        if (delCmt && confirm('למחוק תגובה זו?')) {
-          await adminPost({ action: 'admin_delete_library_comment', commentId: delCmt.getAttribute('data-adm-del-cmt') });
-          toast('התגובה נמחקה.');
-          return fetchOverview();
-        }
+
         const delRule = e.target.closest('[data-del-rule]');
-        if (delRule && confirm('למחוק כלל למידה זה?')) {
-          await adminPost({ action: 'delete_ai_rule', id: delRule.getAttribute('data-del-rule') });
-          toast('הכלל נמחק.');
-          return fetchOverview();
+        if (delRule) {
+          try {
+            await apiPost({ action: 'delete_ai_rule', id: delRule.getAttribute('data-del-rule') });
+            toast('הכלל נמחק!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
         }
-        const delSub = e.target.closest('[data-del-subadmin]');
-        if (delSub && confirm('להסיר הרשאת מנהל זו?')) {
-          await adminPost({ action: 'admin_delete_subadmin', id: delSub.getAttribute('data-del-subadmin') });
-          toast('הרשאת המנהל הוסרה.');
-          return fetchOverview();
+
+        const delSa = e.target.closest('[data-del-sa]');
+        if (delSa) {
+          try {
+            await apiPost({ action: 'admin_delete_subadmin', id: delSa.getAttribute('data-del-sa') });
+            toast('מנהל המשנה הוסר.');
+            await loadData();
+          } catch (err) { toast(err.message); }
         }
       });
 
-      document.getElementById('inq-tbody').addEventListener('submit', async (e) => {
-        const form = e.target.closest('[data-reply-id]');
-        if (!form) return;
-        e.preventDefault();
-        const replyText = form.querySelector('[name="reply"]').value.trim();
-        if (!replyText) return;
-        const { ok, data } = await adminPost({ action: 'reply', id: form.getAttribute('data-reply-id'), replyText });
-        if (ok && data.ok) {
-          toast('התגובה נשלחה!');
-          fetchOverview();
-        }
-      });
-
-      document.getElementById('add-ai-rule-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const inp = document.getElementById('new-ai-rule-input');
-        if (!inp.value.trim()) return;
-        const { ok } = await adminPost({ action: 'add_ai_rule', note: inp.value.trim() });
-        if (ok) {
-          inp.value = '';
-          toast('הכלל נוסף!');
-          fetchOverview();
-        }
-      });
-
-      document.getElementById('ai-feedback-list').addEventListener('submit', async (e) => {
-        const form = e.target.closest('[data-edit-rule]');
-        if (!form) return;
-        e.preventDefault();
-        const { ok } = await adminPost({ action: 'update_ai_rule', id: form.getAttribute('data-edit-rule'), note: form.querySelector('[name="note"]').value.trim() });
-        if (ok) {
-          toast('הכלל עודכן!');
-          fetchOverview();
-        }
-      });
-
-      if (adminPwd) {
-        fetchOverview();
-        setInterval(() => {
-          if (adminPwd && !inspectedUserKey) fetchOverview();
-        }, 20000);
-      }
+      if (state.key) enterDashboard(state.key);
     </script>
   </body>
 </html>

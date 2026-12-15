@@ -298,12 +298,12 @@ function buildRotationSlides() {
       {
         tag: 'לזכות כלל ישראל',
         main: 'הלימוד והגינרוטים היום מוקדשים לזכות ולברכת כלל ישראל, להצלחת לומדי התורה ולרפואת כל חולי עמו ישראל',
-        sub: 'קול הספר AI — זיכוי הרבים',
+        sub: 'קול הספר AI - זיכוי הרבים',
         icon: '🕯️',
       },
       {
         tag: 'הקדשת הלימוד',
-        main: 'ניתן להקדיש את הגינרוטים והלימוד באתר לעילוי נשמת, לרפואה שלמה או לזיווג הגון — לפי שעות או ימים',
+        main: 'ניתן להקדיש את הגינרוטים והלימוד באתר לעילוי נשמת, לרפואה שלמה או לזיווג הגון - לפי שעות או ימים',
         sub: 'דרך האזור האישי שלך',
         icon: '✨',
       },
@@ -620,7 +620,7 @@ export async function saveDailyDedication(ev) {
   store.purchaseHistory = [
     {
       id: `DED-${now.toString(36).toUpperCase().slice(-5)}`,
-      name: `הקדשת אתר (${type} ${text}) — ${calc.label}`,
+      name: `הקדשת אתר (${type} ${text}) - ${calc.label}`,
       minutes: 0,
       pages: 0,
       alonIssues: 0,
@@ -658,7 +658,7 @@ export function updateDonationCostPreview() {
       const avail = type === 'pages' ? Number(store.pages) || 0 : Number(store.minutes) || 0;
       out.innerHTML =
         avail >= amount
-          ? `<span class="text-emerald-700">תרומה מתוך היתרה הקיימת שלך — ₪0 לתשלום!</span> (יתרה זמינה: ${avail.toLocaleString('he-IL')} ${unitTxt})`
+          ? `<span class="text-emerald-700">תרומה מתוך היתרה הקיימת שלך - ₪0 לתשלום!</span> (יתרה זמינה: ${avail.toLocaleString('he-IL')} ${unitTxt})`
           : `<span class="text-red-600">אין מספיק יתרה לתרומה זו</span> (יש לך ${avail.toLocaleString('he-IL')} ${unitTxt}, ביקשת ${amount.toLocaleString('he-IL')})`;
     } else {
       out.textContent = `עלות משוערת לתרומה: ₪${cost.toLocaleString('he-IL')} (${amount.toLocaleString('he-IL')} ${unitTxt})`;
@@ -867,7 +867,7 @@ function getUpcomingHolidayOffer() {
       subtitle: 'קבלו 15 דקות תמלול מתנה לכבוד ימי האורה + 30% הנחה על חבילת חורף לכוללים!',
       giftMinutes: 15,
       bundleName: 'חבילת מועד מוזלת (500 דק׳ + 150 דפים)|500|150|39|1',
-      bundleLabel: 'חבילת חנוכה מוזלת — ₪39 בלבד',
+      bundleLabel: 'חבילת חנוכה מוזלת - ₪39 בלבד',
     };
   }
   if (month === 2 || month === 3) {
@@ -877,17 +877,17 @@ function getUpcomingHolidayOffer() {
       subtitle: '15 דקות מתנה להכנת דרשות והגדות + חבילה מוזלת לחגים!',
       giftMinutes: 15,
       bundleName: 'חבילת חג מוזלת (500 דק׳ + 150 דפים)|500|150|39|1',
-      bundleLabel: 'חבילת פסח מוזלת — ₪39 בלבד',
+      bundleLabel: 'חבילת פסח מוזלת - ₪39 בלבד',
     };
   }
   if (month === 4 || month === 5) {
     return {
       id: 'shavuot',
-      title: 'הטבת מתן תורה — חג השבועות',
+      title: 'הטבת מתן תורה - חג השבועות',
       subtitle: '15 דקות מתנה להכנת שיעורי תיקון ליל שבועות + חבילת חג מוזלת!',
       giftMinutes: 15,
       bundleName: 'חבילת שבועות מוזלת (500 דק׳ + 150 דפים)|500|150|39|1',
-      bundleLabel: 'חבילת שבועות — ₪39 בלבד',
+      bundleLabel: 'חבילת שבועות - ₪39 בלבד',
     };
   }
   return {
@@ -896,7 +896,7 @@ function getUpcomingHolidayOffer() {
     subtitle: 'קבלו 15 דקות תמלול מתנה + חבילת מועד מוזלת לשיעורים וחידושי תורה!',
     giftMinutes: 15,
     bundleName: 'חבילת מועד מוזלת (500 דק׳ + 150 דפים)|500|150|39|1',
-    bundleLabel: 'חבילת מועד מוזלת — ₪39 בלבד',
+    bundleLabel: 'חבילת מועד מוזלת - ₪39 בלבד',
   };
 }
 
@@ -1081,9 +1081,22 @@ export async function loadAndRenderAdminBroadcast() {
 
     const titleEl = document.getElementById('bc-modal-title');
     const bodyEl = document.getElementById('bc-modal-body');
+    const badgeEl = document.getElementById('bc-modal-badge');
+    const cardEl = document.getElementById('bc-modal-card');
     const imgEl = document.getElementById('bc-modal-image');
     const giftBtn = document.getElementById('btn-bc-claim-gift');
 
+    const themeClasses = {
+      'royal-gold': 'bg-gradient-to-b from-midnight via-midnight-700 to-midnight text-white border-gold',
+      emerald: 'bg-gradient-to-b from-emerald-950 via-emerald-900 to-emerald-950 text-white border-emerald-400',
+      burgundy: 'bg-gradient-to-b from-rose-950 via-red-950 to-rose-950 text-white border-amber-400',
+      indigo: 'bg-gradient-to-b from-indigo-950 via-slate-900 to-indigo-950 text-white border-indigo-400',
+      'light-cream': 'bg-gradient-to-b from-[#fffdf7] via-[#fdf6e4] to-white text-midnight border-gold',
+    };
+    if (cardEl) {
+      cardEl.className = `relative w-full max-w-md rounded-3xl border-2 shadow-2xl p-6 space-y-4 text-center kh-fade-up ${themeClasses[next.bgTheme] || themeClasses['royal-gold']}`;
+    }
+    if (badgeEl) badgeEl.textContent = next.badgeTitle || '📢 הודעה מיוחדת מהנהלת קול הספר AI';
     if (titleEl) titleEl.textContent = next.title || 'הודעה מיוחדת מהנהלת קול הספר AI';
     if (bodyEl) bodyEl.textContent = next.message || '';
     if (imgEl) {

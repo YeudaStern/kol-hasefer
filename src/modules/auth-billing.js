@@ -7,6 +7,25 @@ import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 
 let pendingGenerationCallback = null;
+let loginUsesOtpMode = false;
+let presenceHeartbeatTimer = null;
+
+function setBtnLoading(btn, isLoading, loadingText = 'טוען...') {
+  if (!btn) return;
+  if (isLoading) {
+    if (!btn.dataset.origHtml) btn.dataset.origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.classList.add('opacity-80', 'cursor-wait');
+    btn.innerHTML = `<svg class="w-4 h-4 animate-spin inline-block shrink-0" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path></svg><span>${loadingText}</span>`;
+  } else {
+    btn.disabled = false;
+    btn.classList.remove('opacity-80', 'cursor-wait');
+    if (btn.dataset.origHtml) {
+      btn.innerHTML = btn.dataset.origHtml;
+      delete btn.dataset.origHtml;
+    }
+  }
+}
 
 export function isUserLoggedIn() {
   return Boolean(store.authUser && store.authUser.name);
@@ -32,12 +51,12 @@ export function getUserTierInfo() {
       rank: 3,
       name: 'ספר',
       subtitle: 'רמת מוסדות ומחברים',
-      label: 'ספר — רמת מוסדות ומחברים',
+      label: 'ספר - רמת מוסדות ומחברים',
       icon: './assets/tiers/tier-sefer-icon.png',
       art: './assets/tiers/tier-sefer-art.png',
       card: './assets/tiers/tier-sefer-card.png',
       cls: 'bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 border-amber-300/60',
-      nextTierHint: 'הגעת לדרגה הגבוהה ביותר באתר — דרגת ספר!',
+      nextTierHint: 'הגעת לדרגה הגבוהה ביותר באתר - דרגת ספר!',
     };
   }
   if (override === 'kuntres' || (!override && (paid >= 70 || store.minutes >= 400))) {
@@ -46,7 +65,7 @@ export function getUserTierInfo() {
       rank: 2,
       name: 'קונטרס',
       subtitle: 'רמת ביניים',
-      label: 'קונטרס — רמת ביניים',
+      label: 'קונטרס - רמת ביניים',
       icon: './assets/tiers/tier-kuntres-icon.png',
       art: './assets/tiers/tier-kuntres-art.png',
       card: './assets/tiers/tier-kuntres-card.png',
@@ -59,7 +78,7 @@ export function getUserTierInfo() {
     rank: 1,
     name: 'גליון',
     subtitle: 'רמת בסיס',
-    label: 'גליון — רמת בסיס',
+    label: 'גליון - רמת בסיס',
     icon: './assets/tiers/tier-gilyon-icon.png',
     art: './assets/tiers/tier-gilyon-art.png',
     card: './assets/tiers/tier-gilyon-card.png',
@@ -85,7 +104,7 @@ export function renderAuthNavbarUI() {
     if (billingBadge) {
       const tier = getUserTierInfo();
       billingBadge.innerHTML = `<img src="${tier.icon}" alt="${tier.name}" class="kh-tier-nav-icon" /><span>${tier.name}</span>`;
-      billingBadge.setAttribute('data-tip', `דרגת ${tier.name} (${tier.subtitle}) — לחץ לפרטי החשבון והדרגה`);
+      billingBadge.setAttribute('data-tip', `דרגת ${tier.name} (${tier.subtitle}) - לחץ לפרטי החשבון והדרגה`);
       billingBadge.className = `inline-flex items-center gap-1.5 text-[11px] font-extrabold pl-2 pr-1 py-0.5 rounded-lg border cursor-pointer transition ${tier.cls}`;
     }
     refreshPersonalInboxBadge();
@@ -115,7 +134,56 @@ export function renderAuthNavbarUI() {
   });
 }
 
-export function openAuthGateModal({ reason = '', onReady = null } = {}) {
+export function switchAuthModalTab(tab = 'login') {
+  const isReg = tab === 'register';
+  const loginTabBtn = document.getElementById('auth-tab-login');
+  const regTabBtn = document.getElementById('auth-tab-register');
+  const loginPanel = document.getElementById('auth-panel-login');
+  const regForm = document.getElementById('auth-register-form');
+
+  loginTabBtn?.classList.toggle('bg-midnight', !isReg);
+  loginTabBtn?.classList.toggle('text-gold-light', !isReg);
+  loginTabBtn?.classList.toggle('shadow-xs', !isReg);
+  loginTabBtn?.classList.toggle('text-slate-600', isReg);
+
+  regTabBtn?.classList.toggle('bg-midnight', isReg);
+  regTabBtn?.classList.toggle('text-gold-light', isReg);
+  regTabBtn?.classList.toggle('shadow-xs', isReg);
+  regTabBtn?.classList.toggle('text-slate-600', !isReg);
+
+  loginPanel?.classList.toggle('hidden', isReg);
+  regForm?.classList.toggle('hidden', !isReg);
+  closeForgotPassword();
+}
+
+export function toggleLoginMethod(forceOtp) {
+  loginUsesOtpMode = typeof forceOtp === 'boolean' ? forceOtp : !loginUsesOtpMode;
+  const pwdBox = document.getElementById('login-password-box');
+  const otpBox = document.getElementById('login-otp-box');
+  const toggleBtn = document.getElementById('btn-toggle-login-method');
+  pwdBox?.classList.toggle('hidden', loginUsesOtpMode);
+  otpBox?.classList.toggle('hidden', !loginUsesOtpMode);
+  if (toggleBtn) {
+    toggleBtn.textContent = loginUsesOtpMode
+      ? 'או התחבר באמצעות סיסמה קבועה'
+      : 'או התחבר באמצעות קוד אימות למייל / טלפון';
+  }
+}
+
+export function openForgotPassword() {
+  document.getElementById('auth-login-form')?.classList.add('hidden');
+  document.getElementById('auth-forgot-form')?.classList.remove('hidden');
+  const idVal = document.getElementById('login-identifier-input')?.value?.trim() || '';
+  const fIn = document.getElementById('forgot-identifier-input');
+  if (fIn && idVal) fIn.value = idVal;
+}
+
+export function closeForgotPassword() {
+  document.getElementById('auth-forgot-form')?.classList.add('hidden');
+  document.getElementById('auth-login-form')?.classList.remove('hidden');
+}
+
+export function openAuthGateModal({ reason = '', onReady = null, tab = 'login' } = {}) {
   pendingGenerationCallback = typeof onReady === 'function' ? onReady : null;
   const modal = document.getElementById('auth-gate-modal');
   const reasonEl = document.getElementById('auth-gate-reason');
@@ -129,27 +197,29 @@ export function openAuthGateModal({ reason = '', onReady = null } = {}) {
   }
 
   // Security: NEVER pre-fill private details when user is logged out!
-  const nameWrap = document.getElementById('auth-name-wrap');
-  const nameIn = document.getElementById('auth-name-input');
-  const emailIn = document.getElementById('auth-email-input');
-  const phoneIn = document.getElementById('auth-phone-input');
-  const otpIn = document.getElementById('auth-otp-input');
-  const codeStep = document.getElementById('auth-code-step');
-  const codeStatus = document.getElementById('auth-code-status');
-
-  if (isUserLoggedIn()) {
-    if (nameIn) nameIn.value = store.authUser.name || '';
-    if (emailIn) emailIn.value = store.authUser.email || '';
-    if (phoneIn) phoneIn.value = store.authUser.phone || '';
-  } else {
-    if (nameIn) nameIn.value = '';
-    if (emailIn) emailIn.value = '';
-    if (phoneIn) phoneIn.value = '';
-    if (otpIn) otpIn.value = '';
-    nameWrap?.classList.add('hidden');
-    codeStep?.classList.add('hidden');
-    codeStatus?.classList.add('hidden');
+  if (!isUserLoggedIn()) {
+    [
+      'login-identifier-input',
+      'login-password-input',
+      'auth-otp-input',
+      'forgot-identifier-input',
+      'forgot-otp-input',
+      'forgot-new-pwd',
+      'reg-name-input',
+      'reg-email-input',
+      'reg-phone-input',
+      'reg-password-input',
+    ].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.value = '';
+    });
   }
+  document.getElementById('auth-code-step')?.classList.add('hidden');
+  document.getElementById('auth-code-status')?.classList.add('hidden');
+  document.getElementById('forgot-code-status')?.classList.add('hidden');
+
+  toggleLoginMethod(false);
+  switchAuthModalTab(tab);
 
   modal?.classList.remove('hidden');
   modal?.classList.add('flex');
@@ -201,13 +271,9 @@ export async function syncAccountToServer() {
   }
 }
 
-let lastOtpExistingUser = false;
-
 export async function requestAuthLoginCode() {
-  const email = document.getElementById('auth-email-input')?.value?.trim() || '';
-  const phone = document.getElementById('auth-phone-input')?.value?.trim() || '';
-  const channel = document.getElementById('auth-verify-channel')?.value || (email ? 'email' : 'sms');
-  const identifier = channel === 'email' ? email || phone : phone || email;
+  const identifier = document.getElementById('login-identifier-input')?.value?.trim() || '';
+  const channel = document.getElementById('auth-verify-channel')?.value || (identifier.includes('@') ? 'email' : 'sms');
 
   if (!identifier) {
     showToast('אנא הזן אימייל או מספר טלפון לקבלת קוד התחברות', 'error');
@@ -216,118 +282,247 @@ export async function requestAuthLoginCode() {
 
   const btn = document.getElementById('btn-send-auth-code');
   const statusEl = document.getElementById('auth-code-status');
-  const nameWrap = document.getElementById('auth-name-wrap');
-  const nameIn = document.getElementById('auth-name-input');
-  if (btn) btn.disabled = true;
+  setBtnLoading(btn, true, 'שולח...');
 
   try {
     const res = await fetch('/api/accounts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'send_code', identifier, channel }),
+      body: JSON.stringify({ action: 'send_code', identifier, channel, purpose: 'login' }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאה בשליחת הקוד');
 
-    lastOtpExistingUser = Boolean(data.existingUser);
     document.getElementById('auth-code-step')?.classList.remove('hidden');
+    const chLabel =
+      channel === 'email' ? 'למייל' : channel === 'whatsapp' ? 'לווצאפ' : channel === 'call' ? 'בשיחה קולית' : 'בהודעת SMS';
 
-    // Returning user does NOT need to re-enter their name! Only new users fill name.
-    if (nameWrap) {
-      nameWrap.classList.toggle('hidden', lastOtpExistingUser);
-    }
-    if (nameIn) {
-      nameIn.required = !lastOtpExistingUser;
-      if (data.existingName) nameIn.value = data.existingName;
-    }
-
-    const chLabel = channel === 'email' ? 'למייל' : channel === 'call' ? 'בשיחה קולית' : 'בהודעת SMS';
     if (statusEl) {
       statusEl.classList.remove('hidden');
       if (data.deliveredExternally) {
-        statusEl.textContent = lastOtpExistingUser
+        statusEl.textContent = data.existingUser
           ? `ברוך שובך ${data.existingName || ''}! קוד אימות אמיתי נשלח אליך ${chLabel}. הזן אותו למטה.`
-          : `קוד אימות אמיתי נשלח אליך ${chLabel}! הזן את הקוד ואת שמך המלא להשלמת ההרשמה.`;
+          : `קוד אימות אמיתי נשלח אליך ${chLabel}! הזן אותו למטה להתחברות.`;
       } else {
-        statusEl.textContent = `קוד אימות נשלח ${chLabel} (ספק מייל/שיחה טרם הוגדר בשרת — קוד זמני: ${data.demoCode}).`;
+        statusEl.textContent = `קוד אימות נשלח ${chLabel} (ספק שרת טרם הוגדר, קוד זמני: ${data.demoCode}).`;
       }
     }
     showToast(`קוד אימות נשלח ${chLabel}!`, 'success');
   } catch (err) {
     showToast(err.message || 'שגיאה בשליחת קוד אימות', 'error');
   } finally {
-    if (btn) btn.disabled = false;
+    setBtnLoading(btn, false);
   }
 }
 
-export async function submitAuthAndMockBilling(ev) {
-  ev?.preventDefault();
-  const name = document.getElementById('auth-name-input')?.value?.trim() || '';
-  const email = document.getElementById('auth-email-input')?.value?.trim() || '';
-  const phone = document.getElementById('auth-phone-input')?.value?.trim() || '';
-  const channel = document.getElementById('auth-verify-channel')?.value || (email ? 'email' : 'sms');
-  const code = document.getElementById('auth-otp-input')?.value?.trim() || '';
-  const activatePayment = document.getElementById('auth-mock-payment-check')?.checked ?? true;
-  const cardLast4 = (document.getElementById('auth-mock-card-input')?.value || '4242').replace(/\D/g, '').slice(-4) || '4242';
-
-  if (!email && !phone) {
-    showToast('אנא הזן כתובת מייל או מספר טלפון', 'error');
+export async function requestForgotPasswordCode() {
+  const identifier = document.getElementById('forgot-identifier-input')?.value?.trim() || '';
+  if (!identifier) {
+    showToast('אנא הזן את האימייל או הטלפון של החשבון', 'error');
     return;
   }
+  const channel = identifier.includes('@') ? 'email' : 'sms';
+  const btn = document.getElementById('btn-send-reset-code');
+  const statusEl = document.getElementById('forgot-code-status');
+  setBtnLoading(btn, true, 'שולח...');
 
-  const identifier = channel === 'email' ? email || phone : phone || email;
-
-  if (!code) {
-    await requestAuthLoginCode();
-    return;
-  }
-
-  if (!lastOtpExistingUser && !name) {
-    showToast('להרשמה ראשונית אנא הזן שם מלא', 'error');
-    document.getElementById('auth-name-wrap')?.classList.remove('hidden');
-    return;
-  }
-
-  let restoredAccount = null;
   try {
     const res = await fetch('/api/accounts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        action: 'verify_code',
-        identifier,
-        code,
-        name,
-        email,
-        phone,
-        cardLast4,
-        activatePayment,
-      }),
+      body: JSON.stringify({ action: 'send_code', identifier, channel, purpose: 'reset' }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'לא ניתן לשלוח קוד איפוס');
+
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = data.deliveredExternally
+        ? 'קוד איפוס נשלח אליך בהצלחה! הזן את הקוד ואת הסיסמה החדשה למטה.'
+        : `קוד איפוס נשלח (קוד זמני: ${data.demoCode}). הזן אותו ואת הסיסמה החדשה למטה.`;
+    }
+    showToast('קוד איפוס סיסמה נשלח!', 'success');
+  } catch (err) {
+    showToast(err.message || 'שגיאה בשליחת קוד איפוס', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+export async function submitForgotPasswordReset(ev) {
+  ev?.preventDefault();
+  const identifier = document.getElementById('forgot-identifier-input')?.value?.trim() || '';
+  const code = document.getElementById('forgot-otp-input')?.value?.trim() || '';
+  const newPassword = document.getElementById('forgot-new-pwd')?.value || '';
+  if (!identifier || !code || newPassword.length < 4) {
+    showToast('אנא הזן מייל/טלפון, קוד בן 6 ספרות וסיסמה חדשה (לפחות 4 תווים)', 'error');
+    return;
+  }
+  const btn = document.getElementById('btn-reset-pwd-submit');
+  setBtnLoading(btn, true, 'מעדכן סיסמה...');
+  try {
+    const res = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'reset_password', identifier, code, newPassword }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) {
       showToast(data.error || 'קוד אימות שגוי או שפג תוקפו', 'error');
       return;
     }
-    restoredAccount = data.account;
+    applyAuthenticatedAccount(data.account, true);
+    closeAuthGateModal();
+    showToast('הסיסמה עודכנה והתחברת בהצלחה!', 'success');
+    if (pendingGenerationCallback && isUserLoggedIn() && isBillingActive()) {
+      const cb = pendingGenerationCallback;
+      pendingGenerationCallback = null;
+      cb();
+    }
   } catch {
-    showToast('שגיאת תקשורת באימות הקוד. נסה שוב.', 'error');
+    showToast('שגיאת תקשורת בעדכון הסיסמה', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+export async function submitLoginForm(ev) {
+  ev?.preventDefault();
+  const identifier = document.getElementById('login-identifier-input')?.value?.trim() || '';
+  if (!identifier) {
+    showToast('אנא הזן אימייל או מספר טלפון', 'error');
     return;
   }
 
-  applyAuthenticatedAccount(restoredAccount, activatePayment);
-  closeAuthGateModal();
-
-  showToast(
-    `שלום ${store.authUser.name}! התחברת בהצלחה וכל הנתונים וההיסטוריה שלך נטענו.`,
-    'success',
-  );
-
-  if (pendingGenerationCallback && isUserLoggedIn() && isBillingActive()) {
-    const cb = pendingGenerationCallback;
-    pendingGenerationCallback = null;
-    cb();
+  const btn = document.getElementById('btn-login-submit');
+  if (loginUsesOtpMode) {
+    const code = document.getElementById('auth-otp-input')?.value?.trim() || '';
+    if (!code) {
+      await requestAuthLoginCode();
+      return;
+    }
+    setBtnLoading(btn, true, 'מאמת קוד ומתחבר...');
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'verify_code', identifier, code, activatePayment: true }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'קוד אימות שגוי או שפג תוקפו', 'error');
+        return;
+      }
+      applyAuthenticatedAccount(data.account, true);
+      closeAuthGateModal();
+      showToast(`ברוך שובך ${store.authUser.name}!`, 'success');
+      if (pendingGenerationCallback && isUserLoggedIn() && isBillingActive()) {
+        const cb = pendingGenerationCallback;
+        pendingGenerationCallback = null;
+        cb();
+      }
+    } catch {
+      showToast('שגיאת תקשורת באימות הקוד', 'error');
+    } finally {
+      setBtnLoading(btn, false);
+    }
+    return;
   }
+
+  const password = document.getElementById('login-password-input')?.value || '';
+  if (!password) {
+    showToast('אנא הזן סיסמה (או לחץ למטה להתחברות עם קוד)', 'error');
+    return;
+  }
+  setBtnLoading(btn, true, 'מתחבר...');
+  try {
+    const res = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'login_password', identifier, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      if (data.needsReset) {
+        showToast(data.error, 'info');
+        openForgotPassword();
+        return;
+      }
+      showToast(data.error || 'מייל/טלפון או סיסמה שגויים', 'error');
+      return;
+    }
+    applyAuthenticatedAccount(data.account, true);
+    closeAuthGateModal();
+    showToast(`שלום ${store.authUser.name}! התחברת בהצלחה.`, 'success');
+    if (pendingGenerationCallback && isUserLoggedIn() && isBillingActive()) {
+      const cb = pendingGenerationCallback;
+      pendingGenerationCallback = null;
+      cb();
+    }
+  } catch {
+    showToast('שגיאת תקשורת בהתחברות. נסה שוב.', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+export async function submitRegisterForm(ev) {
+  ev?.preventDefault();
+  const name = document.getElementById('reg-name-input')?.value?.trim() || '';
+  const email = document.getElementById('reg-email-input')?.value?.trim() || '';
+  const phone = document.getElementById('reg-phone-input')?.value?.trim() || '';
+  const password = document.getElementById('reg-password-input')?.value || '';
+
+  if (!name || (!email && !phone) || password.length < 4) {
+    showToast('אנא מלא שם מלא, מייל (או טלפון) וסיסמה בת 4 תווים לפחות', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-register-submit');
+  setBtnLoading(btn, true, 'יוצר חשבון...');
+  try {
+    const res = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'register', name, email, phone, password }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      showToast(data.error || 'לא ניתן ליצור חשבון', 'error');
+      return;
+    }
+    applyAuthenticatedAccount(data.account, true);
+    closeAuthGateModal();
+    showToast(`ברוך הבא ${store.authUser.name}! החשבון נוצר בהצלחה וקיבלת 60 דקות חינם.`, 'success');
+    if (pendingGenerationCallback && isUserLoggedIn() && isBillingActive()) {
+      const cb = pendingGenerationCallback;
+      pendingGenerationCallback = null;
+      cb();
+    }
+  } catch {
+    showToast('שגיאת תקשורת ביצירת החשבון. נסה שוב.', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
+}
+
+export function submitAuthAndMockBilling(ev) {
+  return submitLoginForm(ev);
+}
+
+export function startPresenceHeartbeat() {
+  const ping = () => {
+    const key = getAccountKey();
+    if (!key || !isUserLoggedIn()) return;
+    fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'heartbeat', accountKey: key }),
+    }).catch(() => {});
+  };
+  ping();
+  if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
+  presenceHeartbeatTimer = setInterval(ping, 60000);
 }
 
 export function applyAuthenticatedAccount(acc, activatePayment = true) {
@@ -361,6 +556,7 @@ export function applyAuthenticatedAccount(acc, activatePayment = true) {
   persistState();
   updateBalanceUI();
   renderAuthNavbarUI();
+  startPresenceHeartbeat();
 }
 
 export async function checkImpersonateLoginFromUrl() {

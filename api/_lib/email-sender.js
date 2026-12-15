@@ -1,6 +1,6 @@
 /**
  * Unified Transactional Email Sender (Brevo primary + Resend fallback).
- * Zero external dependencies — uses native fetch.
+ * Zero external dependencies - uses native fetch.
  * Env vars:
  *  - BREVO_API_KEY (recommended when sending from verified Gmail without a custom domain)
  *  - RESEND_API_KEY (fallback when custom domain is verified on Resend)
