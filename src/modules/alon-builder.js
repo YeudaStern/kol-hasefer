@@ -359,21 +359,73 @@ let registeredAlonim = [];
 function getAlonSponsorPricingClient(scope, issuesRaw) {
   const issues = Math.min(12, Math.max(1, Math.round(Number(issuesRaw) || 1)));
   const map = {
-    '1_page': { label: 'עמוד 1 בעלון', unit: 18, credit: 12, fullCover: false },
-    '2_pages': { label: '2 עמודים בעלון', unit: 32, credit: 19, fullCover: true },
-    full_issue: { label: 'גיליון שלם', unit: 55, credit: 19, fullCover: true },
+    '1_page': { label: 'עמוד 1 בעלון', unit: 18, fullCover: false },
+    '2_pages': { label: '2 עמודים בעלון', unit: 32, fullCover: true },
+    full_issue: { label: 'גיליון שלם', unit: 55, fullCover: true },
   };
   const c = map[scope] || map['1_page'];
   const disc = issues >= 4 ? 0.15 : issues >= 2 ? 0.1 : 0;
   const total = Math.max(10, Math.round(c.unit * issues * (1 - disc)));
-  return { ...c, issues, total, discPct: Math.round(disc * 100) };
+  const platformFee = Math.max(1, Math.round(total * 0.1));
+  const ownerNet = Math.max(0, total - platformFee);
+  const credit = Math.round(ownerNet / issues);
+  return { ...c, issues, total, platformFee, ownerNet, credit, discPct: Math.round(disc * 100) };
+}
+
+export function embedSponsorBlockIntoAlon(sponsorId) {
+  const sp = pendingAlonSponsors.find((s) => s.id === sponsorId) || pendingAlonSponsors[0];
+  if (!sp) return showToast('לא נמצאה הקדשה ממתינה להטמעה', 'error');
+
+  const cfg = store.alonConfig;
+  const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
+  const targetPage = sp.requiredPlacement === 'last_page_center' ? pageCount : 1;
+  const yPct = sp.requiredPlacement === 'page1_bottom' ? 82 : sp.requiredPlacement === 'last_page_center' ? 42 : 12;
+
+  cfg.blocks = Array.isArray(cfg.blocks) ? cfg.blocks : [];
+  // Remove previous copy of this same sponsor block if re-embedding
+  cfg.blocks = cfg.blocks.filter((b) => !(b.type === 'locked_dedication' && b.sponsorId === sp.id));
+
+  cfg.blocks.unshift({
+    id: makeBlockId('ded'),
+    type: 'locked_dedication',
+    sponsorId: sp.id,
+    requiredPlacement: sp.requiredPlacement || 'page1_top',
+    requiredPlacementLabel: sp.requiredPlacementLabel || 'ראש עמוד 1',
+    dedStyle: sp.slotStyle || cfg.dedicationStyle || 'royal-gold',
+    tag: sp.dedicationType || 'לעילוי נשמת',
+    title: 'הקדשה מאומתת',
+    content: sp.formattedLine || `${sp.dedicationType} ${sp.dedicationText}`,
+    page: targetPage,
+    xPct: 5,
+    yPct,
+    wPct: 90,
+    hPct: 14,
+    fontSize: 15,
+    layoutStyle: 'one-col',
+    frameStyle: 'filled',
+    approved: true,
+    isManual: true,
+    isLockedDedication: true,
+  });
+
+  cfg.dedicationType = sp.dedicationType || 'לעילוי נשמת';
+  cfg.dedicationText = sp.dedicationText || '';
+  persistState();
+  renderLiveA4Canvas();
+  loadAlonSponsorsQueue();
+  document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
+  showToast(`ההקדשה הוטמעה כבלוק נעול ב${sp.requiredPlacementLabel || `עמוד ${targetPage}`}! ניתן לשנות רק צבע וגודל.`, 'success');
 }
 
 export async function loadAlonSponsorsQueue() {
   const ownerId = getActiveOwnerId();
   const cfg = store.alonConfig;
+  const placement = document.getElementById('alon-ded-placement')?.value || cfg.dedicationPlacement || 'page1_top';
+  const style = document.getElementById('alon-ded-style')?.value || cfg.dedicationStyle || 'royal-gold';
+  cfg.dedicationPlacement = placement;
+  cfg.dedicationStyle = style;
 
-  // Register this user's Alon in the site directory automatically so donors can sponsor it
+  // Register this user's Alon + dedication slot design so donors can preview BEFORE paying!
   if (cfg?.newsletterName?.trim()) {
     fetch('/api/alon-sponsors', {
       method: 'POST',
@@ -383,6 +435,8 @@ export async function loadAlonSponsorsQueue() {
         ownerId,
         newsletterName: cfg.newsletterName,
         communityName: cfg.communityName,
+        placement,
+        style,
       }),
     }).catch(() => {});
   }
@@ -409,46 +463,50 @@ export async function loadAlonSponsorsQueue() {
     if (prev && registeredAlonim.some((a) => a.alonId === prev)) sel.value = prev;
   }
 
-  // Render owner's waiting paid dedications queue (FIFO order)
+  // Render owner's waiting paid dedications queue (FIFO order) with 1-click Embed into Studio!
   const queueBox = document.getElementById('alon-pending-sponsors-box');
   if (queueBox) {
     if (pendingAlonSponsors.length === 0) {
       queueBox.classList.add('hidden');
     } else {
       const next = pendingAlonSponsors[0];
-      // Auto-prefill the #1 waiting dedication directly into the Alon form!
-      cfg.dedicationType = next.dedicationType || 'לעילוי נשמת';
-      cfg.dedicationText = next.dedicationText || '';
-      const typeEl = document.getElementById('alon-dedication-type');
-      const textEl = document.getElementById('alon-dedication-text');
-      if (typeEl) typeEl.value = cfg.dedicationType;
-      if (textEl) textEl.value = cfg.dedicationText;
+      const blocks = Array.isArray(cfg.blocks) ? cfg.blocks : [];
+      const isEmbedded = blocks.some((b) => b.type === 'locked_dedication' && b.sponsorId === next.id);
 
       queueBox.classList.remove('hidden');
       queueBox.innerHTML = `
         <div class="rounded-2xl bg-midnight text-white border-2 border-gold p-4 space-y-2.5 text-xs shadow-elevated">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="font-extrabold text-gold-light">🕯️ מחכות לך ${pendingAlonSponsors.length} הקדשות בתשלום לעלון שלך! (חובה לכלול בגיליון)</div>
+            <div class="font-extrabold text-gold-light">🕯️ מחכות לך ${pendingAlonSponsors.length} הקדשות בתשלום לעלון שלך!</div>
             <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-extrabold">
-              ${next.fullCover ? 'מכסה 100% מעלות העלון השבוע!' : `זיכוי ₪${next.creditIls} להפקת העלון`}
+              ${next.fullCover ? 'מכסה 100% מעלות העלון (בניכוי 10% עמלת מערכת)' : `זיכוי ₪${next.creditIls} להפקת העלון`}
             </span>
           </div>
           <div class="space-y-1.5">
             ${pendingAlonSponsors
-              .slice(0, 4)
-              .map(
-                (s, idx) => `<div class="p-2.5 rounded-xl ${idx === 0 ? 'bg-gold/20 border border-gold/60' : 'bg-white/5 border border-white/10'} flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <span class="font-mono text-gold-light font-extrabold ml-1">#${idx + 1} בתור</span>
-                    <strong>${String(s.dedicationType).replace(/</g, '&lt;')} ${String(s.dedicationText).replace(/</g, '&lt;')}</strong>
-                    <span class="text-slate-300"> (${s.scopeLabel} • גיליון ${s.issueIndex}/${s.totalIssues})</span>
+              .slice(0, 5)
+              .map((s, idx) => {
+                const embeddedThis = blocks.some((b) => b.type === 'locked_dedication' && b.sponsorId === s.id);
+                return `<div class="p-2.5 rounded-xl ${idx === 0 ? 'bg-gold/20 border border-gold/60' : 'bg-white/5 border border-white/10'} flex flex-wrap items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="font-mono text-gold-light font-extrabold ml-1">#${idx + 1}</span>
+                    <strong>${escapeHtml(s.dedicationType)} ${escapeHtml(s.dedicationText)}</strong>
+                    <div class="text-[10px] text-slate-300 mt-0.5">מיקום נדרש: ${escapeHtml(s.requiredPlacementLabel || 'ראש עמוד 1')} • ${escapeHtml(s.scopeLabel)}</div>
                   </div>
-                  <span class="text-[10px] text-emerald-300 font-bold">${idx === 0 ? '✓ הוטמע אוטומטית בגיליון זה' : 'ממתין לגיליון הבא'}</span>
-                </div>`,
-              )
+                  <button type="button" data-embed-sponsor="${escapeHtml(s.id)}" class="px-3 py-1.5 rounded-xl ${embeddedThis ? 'bg-emerald-600 text-white' : 'bg-gold hover:bg-gold-amber text-midnight'} text-[11px] font-extrabold shrink-0 transition">
+                    ${embeddedThis ? '✓ הוטמע בעלון (מאומת)' : '📌 הטמע בעלון'}
+                  </button>
+                </div>`;
+              })
               .join('')}
           </div>
-          <p class="text-[11px] text-amber-200">שימו לב: ההקדשה #1 בתור כבר הוזנה אוטומטית בעלון. לא ניתן להפיק או לייצא את העלון ללא ההקדשה של התורם.</p>
+          <p class="text-[11px] ${isEmbedded ? 'text-emerald-300' : 'text-amber-200'}">
+            ${
+              isEmbedded
+                ? '✓ מעולה! ההקדשה #1 הוטמעה בעלון במיקום הנדרש. עם ייצוא העלון ההקדשה תנוצל ותימחק אוטומטית מהאתר.'
+                : 'חובה להטמיע את ההקדשה #1 בעלון במיקום שהמקדיש בחר לפני הפקת ה-PDF. הטקסט והפריסה נעולים (ניתן לשנות צבע וגודל בלבד).'
+            }
+          </p>
         </div>`;
     }
   }
@@ -457,25 +515,37 @@ export async function loadAlonSponsorsQueue() {
 function enforcePendingAlonDedication() {
   if (pendingAlonSponsors.length === 0) return true;
   const next = pendingAlonSponsors[0];
-  const curText = (document.getElementById('alon-dedication-text')?.value || store.alonConfig.dedicationText || '').trim();
-  if (!curText || !curText.includes(next.dedicationText.slice(0, 8))) {
-    store.alonConfig.dedicationType = next.dedicationType;
-    store.alonConfig.dedicationText = next.dedicationText;
-    const typeEl = document.getElementById('alon-dedication-type');
-    const textEl = document.getElementById('alon-dedication-text');
-    if (typeEl) typeEl.value = next.dedicationType;
-    if (textEl) textEl.value = next.dedicationText;
+  const cfg = store.alonConfig;
+  const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
+  const expectedPage = next.requiredPlacement === 'last_page_center' ? pageCount : 1;
+  const blocks = Array.isArray(cfg.blocks) ? cfg.blocks : [];
+  const dedBlock = blocks.find((b) => b.type === 'locked_dedication' && b.sponsorId === next.id);
+
+  if (!dedBlock) {
+    embedSponsorBlockIntoAlon(next.id);
     showToast(
-      `חובה לכלול את ההקדשה בתשלום שמחכה בתור (#1: ${next.dedicationType} ${next.dedicationText})! היא שוחזרה אוטומטית לתוך העלון.`,
+      `זוהתה הקדשה משולמת שלא הוטמעה! הטמענו אותה כעת אוטומטית ב${next.requiredPlacementLabel || `עמוד ${expectedPage}`}. בדוק את הצבע/גודל ולחץ שוב לייצוא.`,
       'error',
     );
     return false;
   }
+
+  if (Number(dedBlock.page) !== expectedPage) {
+    dedBlock.page = expectedPage;
+    persistState();
+    renderLiveA4Canvas();
+    showToast(
+      `המקדיש בחר במיקום "${next.requiredPlacementLabel}" (עמוד ${expectedPage}). החזרנו את בלוק ההקדשה לעמוד ${expectedPage} לאימות תקין!`,
+      'error',
+    );
+    return false;
+  }
+
   return true;
 }
 
 export function openSponsorAlonModal() {
-  loadAlonSponsorsQueue();
+  loadAlonSponsorsQueue().then(() => updateAlonSponsorPricePreview());
   updateAlonSponsorPricePreview();
   const modal = document.getElementById('alon-sponsor-modal');
   modal?.classList.remove('hidden');
@@ -491,14 +561,38 @@ export function closeSponsorAlonModal() {
 export function updateAlonSponsorPricePreview() {
   const scope = document.getElementById('alon-sponsor-scope')?.value || '1_page';
   const issues = Number(document.getElementById('alon-sponsor-issues')?.value) || 1;
+  const alonId = document.getElementById('alon-sponsor-target-select')?.value || '';
+  const dedType = document.getElementById('alon-sponsor-ded-type')?.value || 'לעילוי נשמת';
+  const dedText = document.getElementById('alon-sponsor-ded-text')?.value?.trim() || 'ר׳ ישראל בן אברהם ז״ל (דוגמה)';
+  const donor = document.getElementById('alon-sponsor-donor')?.value?.trim() || '';
   const p = getAlonSponsorPricingClient(scope, issues);
+  const alon = registeredAlonim.find((a) => a.alonId === alonId);
+  const slot = alon?.dedicationSlot || { placement: 'page1_top', style: 'royal-gold', label: 'ראש עמוד 1 (מתחת לכותרת העלון)' };
+
+  const previewEl = document.getElementById('alon-sponsor-visual-preview');
+  if (previewEl) {
+    const themeCls =
+      slot.style === 'classic-frame'
+        ? 'bg-[#FDF8EE] text-midnight border-2 border-double border-gold'
+        : slot.style === 'torah-blue'
+          ? 'bg-blue-50 text-blue-950 border-2 border-blue-400'
+          : 'bg-midnight text-gold-light border-2 border-gold';
+    previewEl.innerHTML = `
+      <div class="text-[11px] font-bold text-slate-500 mb-1">👁️ הצצה מקדימה: כך תיראה ההקדשה שלך בעלון "${escapeHtml(alon?.newsletterName || 'הנבחר')}" (${escapeHtml(slot.label)}):</div>
+      <div class="rounded-2xl p-3 text-center space-y-1 ${themeCls}">
+        <div class="text-[10px] font-extrabold opacity-80">🕯️ ${escapeHtml(dedType)}</div>
+        <div class="font-torah text-base font-bold">${escapeHtml(dedText)}${donor ? ` • נתרם ע״י ${escapeHtml(donor)}` : ''}</div>
+      </div>`;
+  }
+
   const el = document.getElementById('alon-sponsor-price-preview');
   if (el) {
     el.innerHTML = `
       <div class="flex items-center justify-between gap-2">
-        <div>
-          <div class="font-bold text-midnight">${p.label} × ${p.issues} ${p.issues === 1 ? 'גיליון' : 'גיליונות'}${p.discPct ? ` (כולל ${p.discPct}% הנחת כמות)` : ''}</div>
+        <div class="space-y-0.5">
+          <div class="font-bold text-midnight">${p.label} × ${p.issues} ${p.issues === 1 ? 'גיליון' : 'גיליונות'}${p.discPct ? ` (כולל ${p.discPct}% הנחה)` : ''}</div>
           <div class="text-[11px] text-emerald-700 font-semibold">${p.fullCover ? 'מכסה לבעל העלון 100% מעלות ההפקה!' : `מזכה את בעל העלון ב-₪${p.credit} לגיליון`}</div>
+          <div class="text-[10px] text-slate-500">כולל 10% עמלת תפעול מערכת (₪${p.platformFee}) • 90% (₪${p.ownerNet}) לזכות בעל העלון</div>
         </div>
         <div class="text-2xl font-extrabold text-midnight">₪${p.total}</div>
       </div>`;

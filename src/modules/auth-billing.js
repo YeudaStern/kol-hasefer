@@ -637,6 +637,21 @@ export function closeQuickTopUpModal() {
 }
 
 export function logoutUserAccount() {
+  // Notify server immediately so Admin Dashboard switches user to Offline right away!
+  const key = getAccountKey();
+  if (key) {
+    fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'logout', accountKey: key }),
+      keepalive: true,
+    }).catch(() => {});
+  }
+  if (presenceHeartbeatTimer) {
+    clearInterval(presenceHeartbeatTimer);
+    presenceHeartbeatTimer = null;
+  }
+
   // Security: Wipe ALL private user data from memory & DOM on logout so zero leakage can occur!
   store.authUser = null;
   store.paymentMethodConnected = false;
@@ -1011,4 +1026,42 @@ export async function openPersonalInboxModal(initialTab = 'profile', onNavigateV
 
 export function closePersonalInboxModal() {
   // Personal Area is now a dedicated page view (#view-personal-area)
+}
+
+export async function submitChangePasswordFromProfile(ev) {
+  ev?.preventDefault();
+  if (!isUserLoggedIn()) return;
+  const curPwd = document.getElementById('pa-cur-password')?.value || '';
+  const newPwd = document.getElementById('pa-new-password')?.value || '';
+  const confirmPwd = document.getElementById('pa-confirm-password')?.value || '';
+  if (newPwd.length < 4) {
+    showToast('הסיסמה החדשה חייבת להכיל לפחות 4 תווים', 'error');
+    return;
+  }
+  if (newPwd !== confirmPwd) {
+    showToast('אימות הסיסמה החדשה אינו תואם', 'error');
+    return;
+  }
+  const btn = document.getElementById('btn-pa-change-pwd');
+  setBtnLoading(btn, true, 'מעדכן סיסמה...');
+  try {
+    const res = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'change_password',
+        accountKey: getAccountKey(),
+        currentPassword: curPwd,
+        newPassword: newPwd,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאה בעדכון הסיסמה');
+    document.getElementById('pa-change-password-form')?.reset();
+    showToast('הסיסמה שלך עודכנה בהצלחה!', 'success');
+  } catch (err) {
+    showToast(err.message || 'שגיאה בעדכון הסיסמה', 'error');
+  } finally {
+    setBtnLoading(btn, false);
+  }
 }

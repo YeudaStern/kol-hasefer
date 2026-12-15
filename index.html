@@ -1102,7 +1102,7 @@
             <div class="text-3xl font-extrabold text-gold-light"><span id="alon-credits-badge">1</span> <span class="text-sm font-normal text-white">גיליונות</span></div>
             <button data-checkout="תוסף עלון שבת PRO (4 גיליונות בחודש)|0|0|49|4" class="w-full py-2 px-3 rounded-xl bg-gold hover:bg-gold-amber text-white text-xs font-extrabold transition">הוסף חבילת עלונים (₪49)</button>
             <button id="btn-open-alon-sponsor" type="button" class="w-full py-2 px-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-gold/60 text-gold-light text-xs font-extrabold transition">🕯️ הקדש עלון שבת מהרשימה</button>
-            <button id="btn-share-alon-to-library" type="button" class="w-full py-2 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold transition">פרסם העלון באוצר (אישי/קהילה)</button>
+            <button id="btn-alon-jump-studio" type="button" class="w-full py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-white text-xs font-extrabold transition">✏️ המשך עריכת העלון בסטודיו ↓</button>
           </div>
         </div>
 
@@ -1183,6 +1183,24 @@
               </div>
               <div class="sm:col-span-2">
                 <label for="alon-subtitle-input" class="block text-xs font-bold text-midnight mb-1">תת כותרת / משפט פתיחה</label>
+              </div>
+              <div>
+                <label for="alon-ded-placement" class="block text-xs font-bold text-midnight mb-1">מיקום משבצת ההקדשות בעלון (לתורמים)</label>
+                <select id="alon-ded-placement" class="alon-sync w-full px-3 py-2 rounded-xl border border-gold-border bg-gold-soft/40 text-xs font-bold text-midnight">
+                  <option value="page1_top">ראש עמוד 1 (מתחת לכותרת העלון)</option>
+                  <option value="page1_bottom">תחתית עמוד 1 (מסגרת מהודרת)</option>
+                  <option value="last_page_center">עמוד אחרון - משבצת מרכזית בולטת</option>
+                  <option value="all_pages_header">כותרת הקדשה בראש כל עמוד</option>
+                </select>
+              </div>
+              <div>
+                <label for="alon-ded-style" class="block text-xs font-bold text-midnight mb-1">עיצוב משבצת ההקדשה (הצצה לתורם)</label>
+                <select id="alon-ded-style" class="alon-sync w-full px-3 py-2 rounded-xl border border-gold-border bg-gold-soft/40 text-xs font-bold text-midnight">
+                  <option value="royal-gold">זהב מלכותי (כחול עמוק + זהב)</option>
+                  <option value="classic-frame">מסגרת קלף קלאסית</option>
+                  <option value="torah-blue">כחול תורני עדין</option>
+                </select>
+              </div>
                 <input id="alon-subtitle-input" type="text" class="alon-sync w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
               </div>
               <div class="sm:col-span-2">
@@ -2144,6 +2162,28 @@
               </div>
             </form>
 
+            <!-- Change Password Card inside Personal Profile -->
+            <form id="pa-change-password-form" class="bg-white rounded-3xl border border-slate-200 shadow-soft p-6 space-y-3 text-xs">
+              <div class="font-torah text-xl font-bold text-midnight">🔐 שינוי סיסמת התחברות</div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">סיסמה נוכחית</label>
+                  <input id="pa-cur-password" type="password" dir="ltr" placeholder="••••••••" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-right focus:border-gold focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">סיסמה חדשה *</label>
+                  <input id="pa-new-password" type="password" dir="ltr" required minlength="4" placeholder="לפחות 4 תווים" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-right focus:border-gold focus:outline-none" />
+                </div>
+                <div>
+                  <label class="block font-bold text-slate-600 mb-1">אימות סיסמה חדשה *</label>
+                  <input id="pa-confirm-password" type="password" dir="ltr" required minlength="4" placeholder="הזן שוב" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-right focus:border-gold focus:outline-none" />
+                </div>
+              </div>
+              <button id="btn-pa-change-pwd" type="submit" class="px-5 py-2.5 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold transition inline-flex items-center gap-2">
+                עדכן סיסמה
+              </button>
+            </form>
+
             <form id="pa-dedication-form" class="bg-gold-soft/75 rounded-3xl border-2 border-gold shadow-soft p-6 space-y-4 text-xs">
               <div class="flex items-start justify-between gap-2">
                 <div>
@@ -2253,10 +2293,11 @@
 
           <div class="p-5 rounded-3xl bg-white border border-slate-200 shadow-soft flex flex-wrap items-center justify-between gap-3 text-xs">
             <div>
-              <div class="font-bold text-midnight text-sm">דרגת משתמש ואמצעי תשלום</div>
+              <div class="font-bold text-midnight text-sm">דרגת משתמש, אמצעי תשלום ופרסום עלון שבת</div>
               <div id="pa-billing-card-label" class="text-slate-600 mt-0.5"></div>
             </div>
-            <div class="flex items-center gap-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <button id="btn-pa-publish-alon-lib" type="button" class="px-4 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold transition">📰 פרסם את העלון המוכן לאוצר</button>
               <button id="btn-pa-open-pricing" type="button" class="px-4 py-2 rounded-xl bg-midnight text-gold-light font-bold">רכוש חבילה / דקות</button>
               <button id="btn-pa-update-card" type="button" class="px-4 py-2 rounded-xl bg-white border border-slate-300 text-midnight font-bold">עדכן אמצעי תשלום</button>
             </div>
@@ -2727,7 +2768,7 @@
         <form id="auth-register-form" class="hidden space-y-3 text-xs">
           <div>
             <label class="block font-bold text-midnight mb-1">שם מלא *</label>
-            <input id="reg-name-input" type="text" required placeholder="למשל: יהודה שטרן" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-gold focus:outline-none" />
+            <input id="reg-name-input" type="text" required placeholder="למשל: אברהם דוד כהן" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 focus:border-gold focus:outline-none" />
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
@@ -2966,7 +3007,7 @@
                 <input id="reader-comment-msg" type="text" maxlength="400" required placeholder="כתוב תגובה, הערה למדנית או שאלה (עד 400 תווים)..." class="flex-1 px-3 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
               </div>
               <div class="flex justify-end">
-                <button type="submit" class="px-5 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">פרסם תגובה</button>
+                <button id="btn-submit-reader-comment" type="submit" class="px-5 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition inline-flex items-center justify-center gap-1.5">פרסם תגובה</button>
               </div>
             </form>
 
@@ -3029,6 +3070,9 @@
               <input id="alon-sponsor-issues" type="number" min="1" max="12" value="1" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200 font-bold" />
             </div>
           </div>
+
+          <!-- Live Visual Preview of how the dedication will appear in the chosen Alon BEFORE paying! -->
+          <div id="alon-sponsor-visual-preview" class="space-y-1"></div>
 
           <div id="alon-sponsor-price-preview" class="p-3.5 rounded-2xl bg-gold-soft border border-gold-border"></div>
 

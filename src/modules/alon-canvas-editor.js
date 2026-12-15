@@ -334,6 +334,23 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
     `;
   }
 
+  if (block.type === 'locked_dedication') {
+    const styleMap = {
+      'royal-gold': `background: linear-gradient(135deg, #0B132B, #1C2541); color: ${block.textColor || '#F6D587'}; border: 2px solid #C6922E;`,
+      'classic-frame': `background: #FDF8EE; color: ${block.textColor || '#0B132B'}; border: 3px double #C6922E;`,
+      'torah-blue': `background: #EFF6FF; color: ${block.textColor || '#1E3A8A'}; border: 2px solid #3B82F6;`,
+    };
+    const boxStyle = styleMap[block.dedStyle] || styleMap['royal-gold'];
+    const fs = Math.max(12, Math.min(28, Number(block.fontSize) || 15));
+    return `
+      <div class="h-full rounded-xl p-3 flex flex-col justify-center items-center text-center select-none" style="${boxStyle} font-family:${fontCss};">
+        <div class="text-[10px] font-sans font-extrabold opacity-80 mb-1">🔒 הקדשה מאומתת בתשלום • ${escapeHtml(block.requiredPlacementLabel || 'מיקום מאושר')}</div>
+        <div class="font-bold leading-relaxed" style="font-size:${fs}px; color:${block.textColor || ''};">${escapeHtml(block.content || '')}</div>
+        <div class="text-[9px] font-sans opacity-65 mt-1">טקסט ופריסה נעולים ע״י המערכת (ניתן לשנות צבע וגודל גופן בלבד)</div>
+      </div>
+    `;
+  }
+
   // Article / Plain Floating Text
   const twoColStyle =
     block.layoutStyle === 'two-col'

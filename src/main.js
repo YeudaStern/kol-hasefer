@@ -84,6 +84,7 @@ import {
   requestForgotPasswordCode,
   savePersonalProfileEdit,
   startPresenceHeartbeat,
+  submitChangePasswordFromProfile,
   submitForgotPasswordReset,
   submitLoginForm,
   submitRegisterForm,
@@ -186,6 +187,7 @@ import {
   closeAlonPostDraftModal,
   closeInspirationModal,
   closeSponsorAlonModal,
+  embedSponsorBlockIntoAlon,
   exportApprovedAlonPdf,
   generateFullAlonDraft,
   gotoInspirationModalPage,
@@ -1052,6 +1054,7 @@ function bindEvents() {
     btn.addEventListener('click', () => switchPersonalAreaTab(btn.getAttribute('data-pa-tab')));
   });
   document.getElementById('pa-profile-form')?.addEventListener('submit', savePersonalProfileEdit);
+  document.getElementById('pa-change-password-form')?.addEventListener('submit', submitChangePasswordFromProfile);
   document.getElementById('pa-dedication-form')?.addEventListener('submit', saveDailyDedication);
   document.getElementById('btn-pa-open-pricing')?.addEventListener('click', () => {
     closePersonalInboxModal();
@@ -1252,15 +1255,27 @@ function bindEvents() {
     }
   });
 
-  // Alon Shabbat Sponsorship Modal & Post-Draft Satisfaction Modal
+  // Alon Shabbat Sponsorship Modal, Embedded Locked Dedication, Studio Jump & Personal-Area Publish
   document.getElementById('btn-open-alon-sponsor')?.addEventListener('click', openSponsorAlonModal);
   document.getElementById('btn-close-alon-sponsor')?.addEventListener('click', closeSponsorAlonModal);
   document.getElementById('alon-sponsor-modal')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeSponsorAlonModal();
   });
-  document.getElementById('alon-sponsor-scope')?.addEventListener('change', updateAlonSponsorPricePreview);
-  document.getElementById('alon-sponsor-issues')?.addEventListener('input', updateAlonSponsorPricePreview);
+  ['alon-sponsor-target-select', 'alon-sponsor-ded-type', 'alon-sponsor-ded-text', 'alon-sponsor-donor', 'alon-sponsor-scope', 'alon-sponsor-issues'].forEach((id) => {
+    document.getElementById(id)?.addEventListener('input', updateAlonSponsorPricePreview);
+    document.getElementById(id)?.addEventListener('change', updateAlonSponsorPricePreview);
+  });
   document.getElementById('alon-sponsor-form')?.addEventListener('submit', submitAlonSponsorship);
+  document.getElementById('alon-pending-sponsors-box')?.addEventListener('click', (e) => {
+    const emb = e.target.closest('[data-embed-sponsor]');
+    if (emb) embedSponsorBlockIntoAlon(emb.getAttribute('data-embed-sponsor'));
+  });
+  document.getElementById('btn-alon-jump-studio')?.addEventListener('click', () => {
+    document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
+  });
+  document.getElementById('btn-pa-publish-alon-lib')?.addEventListener('click', () => {
+    openPublishToLibraryModal({ prefillFromAlon: true });
+  });
   document.getElementById('btn-post-draft-export')?.addEventListener('click', exportApprovedAlonPdf);
   document.getElementById('btn-post-draft-edit')?.addEventListener('click', closeAlonPostDraftModal);
   document.getElementById('btn-alon-fullscreen')?.addEventListener('click', () => {

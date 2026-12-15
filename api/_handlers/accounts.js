@@ -297,6 +297,7 @@ export default async function handler(req, res) {
       createdAt: nowIso,
       lastLoginAt: nowIso,
       lastSeenAt: nowIso,
+      isOnline: true,
     };
     await dbSet('account', key, acc);
     return res.status(200).json({ ok: true, account: sanitizeAccount(acc) });
@@ -327,6 +328,7 @@ export default async function handler(req, res) {
 
     acc.lastLoginAt = new Date().toISOString();
     acc.lastSeenAt = acc.lastLoginAt;
+    acc.isOnline = true;
     await dbSet('account', key, acc);
     return res.status(200).json({ ok: true, account: sanitizeAccount(acc) });
   }
@@ -394,6 +396,7 @@ export default async function handler(req, res) {
     acc.passwordHash = hashPassword(newPassword);
     acc.lastLoginAt = new Date().toISOString();
     acc.lastSeenAt = acc.lastLoginAt;
+    acc.isOnline = true;
     await dbSet('account', key, acc);
     return res.status(200).json({ ok: true, account: sanitizeAccount(acc) });
   }
@@ -558,6 +561,37 @@ export default async function handler(req, res) {
     const acc = await dbGet('account', entry.accountKey);
     if (!acc) return res.status(404).json({ ok: false, error: 'החשבון לא נמצא' });
     return res.status(200).json({ ok: true, account: sanitizeAccount(acc) });
+  }
+
+  if (action === 'logout') {
+    const key = normalizeAccountKey(body.accountKey || body.identifier || '');
+    if (key) {
+      const acc = await dbGet('account', key);
+      if (acc) {
+        acc.isOnline = false;
+        acc.lastSeenAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+        await dbSet('account', key, acc);
+      }
+    }
+    return res.status(200).json({ ok: true });
+  }
+
+  if (action === 'change_password') {
+    const key = normalizeAccountKey(body.accountKey || body.identifier || '');
+    const currentPassword = String(body.currentPassword || '');
+    const newPassword = String(body.newPassword || '');
+    if (!key || newPassword.length < 4) {
+      return res.status(400).json({ ok: false, error: 'הסיסמה החדשה חייבת להכיל לפחות 4 תווים' });
+    }
+    const acc = await dbGet('account', key);
+    if (!acc) return res.status(404).json({ ok: false, error: 'החשבון לא נמצא' });
+    if (acc.passwordHash && !verifyPassword(currentPassword, acc.passwordHash)) {
+      return res.status(401).json({ ok: false, error: 'הסיסמה הנוכחית שגויה' });
+    }
+    acc.passwordHash = hashPassword(newPassword);
+    acc.updatedAt = new Date().toISOString();
+    await dbSet('account', key, acc);
+    return res.status(200).json({ ok: true, message: 'הסיסמה עודכנה בהצלחה!' });
   }
 
   if (action === 'delete_account') {

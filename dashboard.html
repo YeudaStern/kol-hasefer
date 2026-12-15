@@ -166,13 +166,13 @@
         <main class="flex-1 p-4 sm:p-6 space-y-6 max-w-[1440px] w-full mx-auto">
           <!-- ==================== TAB 1: EXECUTIVE OVERVIEW ==================== -->
           <section id="tab-overview" class="space-y-6">
-            <!-- 4 KPI Sparkline Cards -->
+            <!-- 4 Clickable KPI Sparkline Cards -->
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <!-- Card 1: Users Online/Offline -->
-              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+              <div data-jump-tab="users" class="glass-card rounded-2xl p-4 space-y-2.5 cursor-pointer hover:scale-[1.01] transition">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-slate-300 font-bold">👥 משתמשים רשומים</span>
-                  <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-extrabold">חיים</span>
+                  <span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 text-[10px] font-extrabold">חיים ←</span>
                 </div>
                 <div id="kpi-users" class="text-3xl font-black text-white">0</div>
                 <div class="flex items-center gap-3 text-[11px] font-bold">
@@ -185,10 +185,10 @@
               </div>
 
               <!-- Card 2: Generations Today -->
-              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+              <div data-jump-tab="ai-admins" class="glass-card rounded-2xl p-4 space-y-2.5 cursor-pointer hover:scale-[1.01] transition">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-slate-300 font-bold">⚡ גינרוטים היום</span>
-                  <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 text-[10px] font-extrabold">24 שעות</span>
+                  <span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 text-[10px] font-extrabold">24 שעות ←</span>
                 </div>
                 <div id="kpi-today-gens" class="text-3xl font-black text-rose-400">0</div>
                 <div class="text-[11px] text-slate-400 font-bold">סה"כ גינרוטים במערכת: <strong id="kpi-total-gens" class="text-slate-200">0</strong></div>
@@ -198,10 +198,10 @@
               </div>
 
               <!-- Card 3: Library & Comments + Cold Threads -->
-              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+              <div data-jump-tab="library" class="glass-card rounded-2xl p-4 space-y-2.5 cursor-pointer hover:scale-[1.01] transition">
                 <div class="flex items-center justify-between text-xs">
                   <span class="text-slate-300 font-bold">📚 אוצר / תגובות</span>
-                  <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[10px] font-extrabold">אוצר</span>
+                  <span class="px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 text-[10px] font-extrabold">אוצר ←</span>
                 </div>
                 <div class="text-3xl font-black text-cyan-300"><span id="kpi-lib-files">0</span> <span class="text-slate-500 text-xl">/</span> <span id="kpi-lib-comments">0</span></div>
                 <div class="text-[11px] text-slate-400 font-bold">❄️ קבצים קרים (חיסכון שרת): <strong id="kpi-cold-threads" class="text-cyan-200">0</strong></div>
@@ -211,10 +211,10 @@
               </div>
 
               <!-- Card 4: Revenue / Errors -->
-              <div class="glass-card rounded-2xl p-4 space-y-2.5">
+              <div data-jump-tab="finance" class="glass-card rounded-2xl p-4 space-y-2.5 cursor-pointer hover:scale-[1.01] transition">
                 <div class="flex items-center justify-between text-xs">
-                  <span class="text-slate-300 font-bold">💰 הכנסות / שגיאות</span>
-                  <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 text-[10px] font-extrabold">כספים</span>
+                  <span class="text-slate-300 font-bold">💰 הכנסות / כספים</span>
+                  <span class="px-2 py-0.5 rounded-full bg-purple-500/15 text-purple-300 text-[10px] font-extrabold">כספים ←</span>
                 </div>
                 <div id="kpi-revenue" class="text-3xl font-black text-gold-light">₪0</div>
                 <div class="text-[11px] text-slate-400 font-bold"><strong id="kpi-paying" class="text-emerald-400">0</strong> משלמים • <strong id="kpi-errors" class="text-slate-200">0</strong> שגיאות ✨</div>
@@ -318,52 +318,78 @@
             </div>
           </section>
 
-          <!-- ==================== TAB 3: FINANCE & ACCOUNTING ==================== -->
+          <!-- ==================== TAB 3: ACTIVE FINANCE ENGINE ==================== -->
           <section id="tab-finance" class="hidden space-y-5">
             <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
               <div class="glass-card rounded-2xl p-4 space-y-1">
-                <div class="text-xs text-slate-400 font-bold">💵 סה"כ הכנסות</div>
+                <div class="text-xs text-slate-400 font-bold">💵 סה"כ הכנסות בפועל</div>
                 <div id="fin-total-rev" class="text-3xl font-black text-emerald-400">₪0</div>
-                <div class="text-[11px] text-slate-400">מנויים, דקות והקדשות</div>
+                <div class="text-[11px] text-slate-400">מנויים, דקות, עמלות והכנסות ישירות</div>
               </div>
               <div class="glass-card rounded-2xl p-4 space-y-1">
-                <div class="text-xs text-slate-400 font-bold">🧾 סה"כ הוצאות משוערות</div>
+                <div class="text-xs text-slate-400 font-bold">🧾 סה"כ הוצאות מתועדות</div>
                 <div id="fin-total-exp" class="text-3xl font-black text-rose-400">₪0</div>
-                <div class="text-[11px] text-slate-400">Gemini API + תשתית ענן</div>
+                <div class="text-[11px] text-slate-400">הוצאות שהוזנו בפועל (ללא אומדנים)</div>
               </div>
               <div class="glass-card rounded-2xl p-4 space-y-1">
-                <div class="text-xs text-slate-400 font-bold">💎 רווח נקי משוער</div>
+                <div class="text-xs text-slate-400 font-bold">💎 מאזן נטו (רווח/הפסד)</div>
                 <div id="fin-net-profit" class="text-3xl font-black text-gold-light">₪0</div>
-                <div class="text-[11px] text-slate-400">הכנסות בניכוי הוצאות</div>
+                <div class="text-[11px] text-slate-400">הכנסות בפועל בניכוי הוצאות</div>
               </div>
               <div class="glass-card rounded-2xl p-4 space-y-1">
                 <div class="text-xs text-slate-400 font-bold">📊 שיעור רווחיות (Margin)</div>
                 <div id="fin-margin" class="text-3xl font-black text-cyan-300">0%</div>
-                <div class="text-[11px] text-slate-400">יחס רווח תפעולי</div>
+                <div class="text-[11px] text-slate-400">כולל עמלת 10% מהקדשות עלונים</div>
               </div>
             </div>
 
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div class="glass-card rounded-2xl p-5 space-y-3">
-                <h3 class="text-sm font-extrabold text-emerald-300">פילוח מקורות הכנסה</h3>
-                <div id="fin-rev-breakdown" class="space-y-3 text-xs"></div>
+            <!-- Add Manual Finance Transaction (Income / Expense / Purchase / Commission) -->
+            <form id="fin-add-form" class="glass-card rounded-2xl p-5 space-y-3 text-xs">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-gold-light">➕ תיעוד תנועה פיננסית חדשה (הכנסה / הוצאה / רכישה)</h3>
+                <button id="btn-export-fin-csv" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">📥 ייצא ספר תנועות (CSV)</button>
               </div>
-              <div class="glass-card rounded-2xl p-5 space-y-3">
-                <h3 class="text-sm font-extrabold text-rose-300">פילוח הוצאות תפעול</h3>
-                <div id="fin-exp-breakdown" class="space-y-3 text-xs"></div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+                <select id="fin-tx-type" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                  <option value="income">💚 הכנסה / תשלום</option>
+                  <option value="expense">🔴 הוצאה / רכישת שירות</option>
+                  <option value="commission">👑 עמלת מערכת</option>
+                </select>
+                <input id="fin-tx-amount" type="number" min="1" step="0.5" required placeholder="סכום (₪) *" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-mono" />
+                <input id="fin-tx-category" type="text" placeholder="קטגוריה (שרתים, שיווק, מנוי...)" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white" />
+                <input id="fin-tx-desc" type="text" required placeholder="תיאור העסקה / קבלה *" class="lg:col-span-2 px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white" />
+                <button type="submit" class="py-2 px-4 rounded-xl bg-gradient-to-l from-gold to-amber-600 text-midnight font-extrabold">רשום תנועה</button>
               </div>
+            </form>
+
+            <div class="glass-card rounded-2xl p-5 space-y-3">
+              <h3 class="text-sm font-extrabold text-emerald-300">פילוח מקורות הכנסה בפועל</h3>
+              <div id="fin-rev-breakdown" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs"></div>
             </div>
 
             <div class="glass-card rounded-2xl p-5 space-y-3">
-              <h3 class="text-sm font-extrabold text-white">📜 ספר תנועות ועסקאות אחרונות</h3>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-extrabold text-white">📜 ספר תנועות ועסקאות פעיל</h3>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <input id="fin-filter-q" type="search" placeholder="חפש תיאור / לקוח..." class="px-3 py-1.5 rounded-xl bg-midnight border border-slate-700 text-white" />
+                  <select id="fin-filter-type" class="px-3 py-1.5 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                    <option value="all">כל התנועות</option>
+                    <option value="income">💚 הכנסות בלבד</option>
+                    <option value="commission">👑 עמלות מערכת (10%)</option>
+                    <option value="expense">🔴 הוצאות בלבד</option>
+                  </select>
+                </div>
+              </div>
               <div class="overflow-x-auto">
                 <table class="w-full text-xs text-right">
                   <thead class="text-slate-400 border-b border-slate-800">
                     <tr>
                       <th class="py-2 px-2">תאריך</th>
-                      <th class="py-2 px-2">לקוח</th>
+                      <th class="py-2 px-2">סוג</th>
+                      <th class="py-2 px-2">לקוח / גורם</th>
                       <th class="py-2 px-2">תיאור העסקה</th>
                       <th class="py-2 px-2">סכום</th>
+                      <th class="py-2 px-2">פעולה</th>
                     </tr>
                   </thead>
                   <tbody id="fin-tx-body" class="divide-y divide-slate-800/70"></tbody>
@@ -420,7 +446,10 @@
             <div class="glass-card rounded-2xl p-5 space-y-3">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-sm font-extrabold text-gold-light">💬 ניהול תגובות באוצר <span id="cmt-filter-label" class="text-slate-400 font-normal"></span></h3>
-                <button id="btn-clear-cmt-filter" type="button" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold">הצג את כל התגובות</button>
+                <div class="flex items-center gap-2">
+                  <input id="cmt-search-input" type="search" placeholder="חפש בתגובות (שם מגיב / תוכן)..." class="px-3 py-1.5 rounded-xl bg-midnight border border-slate-700 text-xs text-white focus:border-gold focus:outline-none w-56" />
+                  <button id="btn-clear-cmt-filter" type="button" class="hidden px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold">הצג הכל</button>
+                </div>
               </div>
               <div id="lib-comments-list" class="space-y-2 text-xs max-h-96 overflow-y-auto"></div>
             </div>
@@ -524,10 +553,48 @@
             </div>
           </section>
 
-          <!-- ==================== TAB 6: CONTACT INQUIRIES ==================== -->
+          <!-- ==================== TAB 6: SMART CONTACT INQUIRIES & ARCHIVE ==================== -->
           <section id="tab-inquiries" class="hidden space-y-4">
             <div class="glass-card rounded-2xl p-5 space-y-4">
-              <h3 class="text-base font-extrabold text-white">💬 פניות משתמשים ותמיכה</h3>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 class="text-base font-extrabold text-white">💬 צור קשר ופניות משתמשים</h3>
+                  <p class="text-xs text-slate-400">מציג את הפניות האחרונות בראש הרשימה עם כל פרטי השולח, תאריך ושעה מדויקים.</p>
+                </div>
+                <span id="inq-count-badge" class="px-3 py-1 rounded-full bg-gold/15 border border-gold/40 text-gold-light text-xs font-extrabold">0 פניות</span>
+              </div>
+
+              <!-- Smart Filter Bar -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                <input id="inq-filter-q" type="search" placeholder="חפש לפי שם, מייל, טלפון או תוכן..." class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white focus:border-gold focus:outline-none" />
+                <select id="inq-filter-status" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                  <option value="active">פעילות (ללא ארכיון)</option>
+                  <option value="unread">🔴 לא נקראו / פתוחות</option>
+                  <option value="replied">✅ נענו</option>
+                  <option value="archived">📦 ארכיון רדום</option>
+                  <option value="all">הצג הכל</option>
+                </select>
+                <select id="inq-filter-time" class="px-3 py-2 rounded-xl bg-midnight border border-slate-700 text-white font-bold">
+                  <option value="all">כל הזמנים</option>
+                  <option value="today">היום (24 שעות)</option>
+                  <option value="7d">7 ימים אחרונים</option>
+                  <option value="30d">30 ימים אחרונים</option>
+                </select>
+                <div class="flex items-center gap-1.5">
+                  <input id="inq-del-before-date" type="date" title="מחק פניות לפני תאריך" class="flex-1 px-2.5 py-2 rounded-xl bg-midnight border border-slate-700 text-white text-[11px]" />
+                  <button id="btn-inq-del-by-date" type="button" class="px-2.5 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold shrink-0">מחק לפני</button>
+                </div>
+              </div>
+
+              <!-- Bulk Actions Bar -->
+              <div class="flex flex-wrap items-center gap-2 text-xs pt-1 border-t border-slate-800/80">
+                <label class="flex items-center gap-1.5 text-slate-300 font-bold cursor-pointer">
+                  <input id="inq-select-all" type="checkbox" class="accent-amber-500" /> בחר הכל
+                </label>
+                <button id="btn-inq-bulk-archive" type="button" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">📦 העבר מסומנים לארכיון רדום</button>
+                <button id="btn-inq-bulk-delete" type="button" class="px-3 py-1.5 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold">🗑️ מחק מסומנים</button>
+              </div>
+
               <div id="inquiries-list" class="space-y-3 text-xs"></div>
             </div>
           </section>
@@ -917,6 +984,8 @@
           { label: 'חבילות ומנויים (גליון/קונטרס/ספר)', val: f.revPlans || 0, cls: 'bg-emerald-400' },
           { label: 'טעינות דקות חד-פעמיות', val: f.revMinutes || 0, cls: 'bg-cyan-400' },
           { label: 'הקדשות ותרומות דקות', val: f.revDedications || 0, cls: 'bg-gold' },
+          { label: 'עמלת מערכת מהקדשת עלונים (10%)', val: f.revCommissions || 0, cls: 'bg-purple-400' },
+          { label: 'הכנסות ידניות ישירות', val: f.revManual || 0, cls: 'bg-teal-400' },
         ].map((r) => `
           <div class="space-y-1">
             <div class="flex justify-between"><span>${r.label}</span><strong class="font-mono text-white">₪${r.val.toLocaleString('he-IL')}</strong></div>
@@ -924,28 +993,34 @@
           </div>
         `).join('');
 
-        const expTot = Math.max(1, f.totalExpensesIls || 1);
-        document.getElementById('fin-exp-breakdown').innerHTML = [
-          { label: 'עלות משוערת מנוע Gemini AI', val: f.estApiCostIls || 0, cls: 'bg-rose-400' },
-          { label: 'תשתית ענן ומסד נתונים (Supabase/Vercel)', val: f.estInfraCostIls || 0, cls: 'bg-amber-400' },
-        ].map((r) => `
-          <div class="space-y-1">
-            <div class="flex justify-between"><span>${r.label}</span><strong class="font-mono text-white">₪${r.val.toLocaleString('he-IL')}</strong></div>
-            <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${r.cls}" style="width:${Math.round((r.val / expTot) * 100)}%"></div></div>
-          </div>
-        `).join('');
+        const q = (document.getElementById('fin-filter-q')?.value || '').trim().toLowerCase();
+        const tf = document.getElementById('fin-filter-type')?.value || 'all';
+        const txs = (f.transactions || []).filter((t) => {
+          if (tf !== 'all' && (t.type || 'income') !== tf) return false;
+          if (q && !`${t.userName} ${t.item} ${t.category || ''}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
 
-        const txs = f.transactions || [];
+        const typeBadge = {
+          income: '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold text-[10px]">הכנסה</span>',
+          commission: '<span class="px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-300 font-bold text-[10px]">עמלה 10%</span>',
+          expense: '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 font-bold text-[10px]">הוצאה</span>',
+        };
+
         document.getElementById('fin-tx-body').innerHTML = txs.length
           ? txs.map((t) => `
               <tr>
                 <td class="py-2 px-2 text-slate-400 font-mono">${fmtDate(t.date)}</td>
+                <td class="py-2 px-2">${typeBadge[t.type] || typeBadge.income}</td>
                 <td class="py-2 px-2 font-bold text-white">${esc(t.userName)}</td>
                 <td class="py-2 px-2 text-slate-300">${esc(t.item)}</td>
-                <td class="py-2 px-2 font-mono font-bold text-emerald-400">₪${t.amount}</td>
+                <td class="py-2 px-2 font-mono font-bold ${t.type === 'expense' ? 'text-rose-400' : 'text-emerald-400'}">${t.type === 'expense' ? '-' : '+'}₪${t.amount}</td>
+                <td class="py-2 px-2">
+                  ${t.source === 'ledger' ? `<button type="button" data-del-fin-tx="${esc(t.id)}" class="px-2 py-0.5 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold">מחק</button>` : '<span class="text-slate-600">אוטומטי</span>'}
+                </td>
               </tr>
             `).join('')
-          : '<tr><td colspan="4" class="py-5 text-center text-slate-500">טרם נרשמו עסקאות כספיות.</td></tr>';
+          : '<tr><td colspan="6" class="py-5 text-center text-slate-500">אין תנועות כספיות להצגה. הזן הכנסה או הוצאה למעלה.</td></tr>';
       }
 
       const CAT_COLORS = {
@@ -1012,21 +1087,36 @@
 
       function renderLibraryComments() {
         const all = state.data?.libraryComments || [];
-        const list = state.selectedLibItemForComments
-          ? all.filter((c) => c.item_id === state.selectedLibItemForComments)
-          : all;
+        const q = (document.getElementById('cmt-search-input')?.value || '').trim().toLowerCase();
+        const itemTitleById = new Map((state.data?.libraryItems || []).map((i) => [i.id, i.title]));
+        const list = all.filter((c) => {
+          if (state.selectedLibItemForComments && c.item_id !== state.selectedLibItemForComments) return false;
+          const body = String(c.body_text || c.message || c.text || '');
+          const title = itemTitleById.get(c.item_id) || '';
+          if (q && !`${c.sender_name || ''} ${body} ${title}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
         document.getElementById('btn-clear-cmt-filter').classList.toggle('hidden', !state.selectedLibItemForComments);
         document.getElementById('lib-comments-list').innerHTML = list.length
-          ? list.map((c) => `
-              <div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-start justify-between gap-3">
-                <div class="space-y-0.5 min-w-0">
-                  <div class="font-bold text-gold-light">${esc(c.sender_name || 'לומד')} <span class="text-slate-500 font-normal mr-1">${fmtDate(c.created_at)}</span></div>
-                  <div class="text-slate-200 break-words">${esc(c.message)}</div>
+          ? list.map((c) => {
+              const body = c.body_text || c.message || c.text || '(ללא טקסט)';
+              const fTitle = itemTitleById.get(c.item_id) || c.item_id || '';
+              return `
+                <div class="p-3 rounded-xl bg-midnight border ${c.deleted ? 'border-slate-800/60 opacity-60' : 'border-slate-800'} flex items-start justify-between gap-3">
+                  <div class="space-y-1 min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="font-bold text-gold-light">${esc(c.sender_name || 'לומד')}</span>
+                      <span class="text-slate-500 font-mono text-[11px]">${fmtDate(c.created_at)}</span>
+                      ${fTitle ? `<span class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 text-[10px] truncate max-w-[220px]">📄 ${esc(fTitle)}</span>` : ''}
+                      ${c.deleted ? '<span class="px-2 py-0.5 rounded-md bg-rose-950 text-rose-300 text-[10px]">נמחקה (שומרת היררכיה)</span>' : ''}
+                    </div>
+                    <div class="text-slate-100 break-words leading-relaxed">${esc(body)}</div>
+                  </div>
+                  ${c.deleted ? '' : `<button type="button" data-del-cmt="${esc(c.id)}" class="px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold shrink-0">מחק</button>`}
                 </div>
-                <button type="button" data-del-cmt="${esc(c.id)}" class="px-2.5 py-1 rounded-lg bg-rose-950 hover:bg-rose-900 text-rose-200 font-bold shrink-0">מחק</button>
-              </div>
-            `).join('')
-          : '<div class="text-slate-500">אין תגובות להצגה.</div>';
+              `;
+            }).join('')
+          : '<div class="text-slate-500">אין תגובות תואמות להצגה.</div>';
       }
 
       function updateBroadcastPreview() {
@@ -1090,24 +1180,70 @@
       }
 
       function renderInquiries() {
-        const list = state.data?.inquiries || [];
+        const raw = [...(state.data?.inquiries || [])].sort(
+          (a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0),
+        );
+        const q = (document.getElementById('inq-filter-q')?.value || '').trim().toLowerCase();
+        const st = document.getElementById('inq-filter-status')?.value || 'active';
+        const tf = document.getElementById('inq-filter-time')?.value || 'all';
+        const now = Date.now();
+        const cutoff =
+          tf === 'today' ? now - 86400 * 1000 : tf === '7d' ? now - 7 * 86400 * 1000 : tf === '30d' ? now - 30 * 86400 * 1000 : 0;
+
+        const list = raw.filter((inq) => {
+          const status = inq.status || 'open';
+          if (st === 'active' && status === 'archived') return false;
+          if (st === 'unread' && status !== 'open') return false;
+          if (st === 'replied' && !inq.admin_reply) return false;
+          if (st === 'archived' && status !== 'archived') return false;
+          if (cutoff && new Date(inq.created_at || 0).getTime() < cutoff) return false;
+          if (q && !`${inq.user_name || inq.name || ''} ${inq.user_email || ''} ${inq.user_phone || inq.phone || ''} ${inq.subject || ''} ${inq.message || ''}`.toLowerCase().includes(q)) return false;
+          return true;
+        });
+
+        document.getElementById('inq-count-badge').textContent = `${list.length} פניות`;
         document.getElementById('inquiries-list').innerHTML = list.length
-          ? list.map((inq) => `
-              <div class="p-3.5 rounded-2xl bg-midnight border border-slate-800 space-y-2">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                  <span class="font-extrabold text-gold-light">${esc(inq.name || 'פונה')} (${esc(inq.user_email || inq.phone || '-')})</span>
-                  <span class="text-[11px] text-slate-500">${fmtDate(inq.created_at)}</span>
+          ? list.map((inq) => {
+              const sName = inq.user_name || inq.name || 'פונה ללא שם';
+              const sEmail = inq.user_email || '-';
+              const sPhone = inq.user_phone || inq.phone || '-';
+              const isOpen = (inq.status || 'open') === 'open' && !inq.admin_reply;
+              return `
+                <div class="p-4 rounded-2xl bg-midnight border ${isOpen ? 'border-amber-500/60' : 'border-slate-800'} space-y-2.5">
+                  <div class="flex flex-wrap items-start justify-between gap-2">
+                    <div class="flex items-start gap-2.5">
+                      <input type="checkbox" class="inq-row-check mt-1 accent-amber-500" value="${esc(inq.id)}" />
+                      <div class="space-y-0.5">
+                        <div class="flex flex-wrap items-center gap-2">
+                          <span class="font-extrabold text-gold-light text-sm">${esc(sName)}</span>
+                          ${isOpen ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-bold">חדש / לא נקרא</span>' : ''}
+                          ${inq.status === 'archived' ? '<span class="px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 text-[10px] font-bold">📦 ארכיון רדום</span>' : ''}
+                          ${inq.subject ? `<span class="px-2 py-0.5 rounded-md bg-indigo-950 text-indigo-200 text-[10px] font-bold">${esc(inq.subject)}</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-400 flex flex-wrap gap-3">
+                          <span>📧 ${esc(sEmail)}</span>
+                          <span>📞 ${esc(sPhone)}</span>
+                          ${inq.user_id ? `<span class="font-mono text-slate-500">ID: ${esc(inq.user_id)}</span>` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="text-left text-[11px] text-slate-400 font-mono">
+                      <div>התקבלה: <strong class="text-slate-200">${fmtDate(inq.created_at)}</strong></div>
+                      ${inq.replied_at ? `<div class="text-emerald-400">נענתה: ${fmtDate(inq.replied_at)}</div>` : ''}
+                    </div>
+                  </div>
+                  <div class="p-3 rounded-xl bg-midnight-800/80 border border-slate-800 text-slate-100 whitespace-pre-wrap leading-relaxed">${esc(inq.message)}</div>
+                  ${inq.admin_reply
+                    ? `<div class="p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-700/40 text-emerald-200">✓ מענה שנשלח (${fmtDate(inq.replied_at)}): ${esc(inq.admin_reply)}</div>`
+                    : `<div class="flex flex-wrap gap-2">
+                        <input type="text" data-reply-input="${esc(inq.id)}" placeholder="כתוב מענה למשתמש (יישלח גם למייל וגם לאזור האישי)..." class="flex-1 min-w-[200px] px-3 py-1.5 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
+                        <button type="button" data-send-reply="${esc(inq.id)}" class="px-3.5 py-1.5 rounded-xl bg-gold text-midnight font-extrabold">שלח מענה</button>
+                        <button type="button" data-mark-inq-read="${esc(inq.id)}" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold">סמן כנקרא</button>
+                      </div>`}
                 </div>
-                <div class="text-slate-200">${esc(inq.message)}</div>
-                ${inq.admin_reply
-                  ? `<div class="p-2 rounded-xl bg-emerald-950/60 border border-emerald-700/40 text-emerald-200">✓ מענה שנשלח: ${esc(inq.admin_reply)}</div>`
-                  : `<div class="flex gap-2">
-                      <input type="text" data-reply-input="${esc(inq.id)}" placeholder="כתוב מענה למשתמש..." class="flex-1 px-3 py-1.5 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
-                      <button type="button" data-send-reply="${esc(inq.id)}" class="px-3.5 py-1.5 rounded-xl bg-gold text-midnight font-extrabold">שלח מענה</button>
-                    </div>`}
-              </div>
-            `).join('')
-          : '<div class="text-slate-500">אין פניות פתוחות כרגע.</div>';
+              `;
+            }).join('')
+          : '<div class="text-slate-500 py-6 text-center">אין פניות תואמות לסינון הנוכחי.</div>';
       }
 
       function renderAiAndAdmins() {
@@ -1215,6 +1351,77 @@
 
       document.querySelectorAll('[data-dash-tab]').forEach((btn) => {
         btn.addEventListener('click', () => switchTab(btn.getAttribute('data-dash-tab')));
+      });
+      document.querySelectorAll('[data-jump-tab]').forEach((card) => {
+        card.addEventListener('click', () => switchTab(card.getAttribute('data-jump-tab')));
+      });
+
+      // Finance Engine Listeners
+      document.getElementById('fin-add-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        try {
+          await apiPost({
+            action: 'admin_add_finance_tx',
+            type: document.getElementById('fin-tx-type').value,
+            amount: Number(document.getElementById('fin-tx-amount').value),
+            category: document.getElementById('fin-tx-category').value.trim(),
+            description: document.getElementById('fin-tx-desc').value.trim(),
+          });
+          document.getElementById('fin-add-form').reset();
+          toast('התנועה הפיננסית נרשמה בהצלחה!');
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('fin-filter-q').addEventListener('input', renderFinanceTab);
+      document.getElementById('fin-filter-type').addEventListener('change', renderFinanceTab);
+      document.getElementById('btn-export-fin-csv').addEventListener('click', () => {
+        const txs = state.data?.finance?.transactions || [];
+        const rows = [['תאריך', 'סוג', 'גורם', 'תיאור', 'סכום'], ...txs.map((t) => [fmtDate(t.date), t.type, t.userName, t.item, t.amount])];
+        const csv = '\uFEFF' + rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+        a.download = `kol-hasefer-finance-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+      });
+
+      // Comments & Inquiries Smart Filters
+      document.getElementById('cmt-search-input').addEventListener('input', renderLibraryComments);
+      ['inq-filter-q', 'inq-filter-status', 'inq-filter-time'].forEach((id) => {
+        document.getElementById(id).addEventListener('input', renderInquiries);
+        document.getElementById(id).addEventListener('change', renderInquiries);
+      });
+      document.getElementById('inq-select-all').addEventListener('change', (e) => {
+        document.querySelectorAll('.inq-row-check').forEach((cb) => { cb.checked = e.target.checked; });
+      });
+      const getSelectedInqIds = () => Array.from(document.querySelectorAll('.inq-row-check:checked')).map((c) => c.value);
+      document.getElementById('btn-inq-bulk-archive').addEventListener('click', async () => {
+        const ids = getSelectedInqIds();
+        if (!ids.length) return toast('סמן לפחות פנייה אחת להעברה לארכיון');
+        try {
+          await apiPost({ action: 'admin_archive_inquiries', ids });
+          toast(`${ids.length} פניות הועברו לארכיון רדום.`);
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('btn-inq-bulk-delete').addEventListener('click', async () => {
+        const ids = getSelectedInqIds();
+        if (!ids.length) return toast('סמן לפחות פנייה אחת למחיקה');
+        if (!confirm(`למחוק לצמיתות ${ids.length} פניות מסומנות?`)) return;
+        try {
+          await apiPost({ action: 'admin_delete_inquiries', ids });
+          toast(`${ids.length} פניות נמחקו.`);
+          await loadData();
+        } catch (err) { toast(err.message); }
+      });
+      document.getElementById('btn-inq-del-by-date').addEventListener('click', async () => {
+        const dt = document.getElementById('inq-del-before-date').value;
+        if (!dt) return toast('בחר תאריך קודם');
+        if (!confirm(`למחוק את כל הפניות שהתקבלו לפני ${dt}?`)) return;
+        try {
+          const r = await apiPost({ action: 'admin_delete_inquiries', beforeDate: dt });
+          toast(`נמחקו ${r.deleted || 0} פניות ישנות.`);
+          await loadData();
+        } catch (err) { toast(err.message); }
       });
 
       document.getElementById('users-search').addEventListener('input', renderUsersTable);
@@ -1469,6 +1676,27 @@
           try {
             await apiPost({ action: 'delete_ai_rule', id: delRule.getAttribute('data-del-rule') });
             toast('הכלל נמחק!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
+        }
+
+        const delFin = e.target.closest('[data-del-fin-tx]');
+        if (delFin) {
+          if (!confirm('למחוק תנועה פיננסית זו? (ניתן לשחזר ב-Undo)')) return;
+          try {
+            await apiPost({ action: 'admin_delete_finance_tx', id: delFin.getAttribute('data-del-fin-tx') });
+            toast('התנועה נמחקה!');
+            await loadData();
+          } catch (err) { toast(err.message); }
+          return;
+        }
+
+        const markRead = e.target.closest('[data-mark-inq-read]');
+        if (markRead) {
+          try {
+            await apiPost({ action: 'admin_mark_inquiry_read', id: markRead.getAttribute('data-mark-inq-read') });
+            toast('הפנייה סומנה כנקראה.');
             await loadData();
           } catch (err) { toast(err.message); }
           return;

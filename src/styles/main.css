@@ -473,3 +473,20 @@ body.a11y-large-text {
   transform-origin: center bottom;
   animation: kh-wave-pulse 1.35s ease-in-out infinite;
 }
+
+/* Global Modal Overflow & Stability Guard: prevents any modal from jumping or overflowing viewport */
+div[id$="-modal"] > div,
+#floating-donation-card {
+  max-width: min(100%, calc(100vw - 1.5rem));
+  max-height: 92vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+div[id$="-modal"] input,
+div[id$="-modal"] select,
+div[id$="-modal"] textarea {
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}

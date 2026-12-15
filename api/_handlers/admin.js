@@ -42,20 +42,24 @@ function getAdminPassword() {
   return process.env.ADMIN_PASSWORD || 'yehuda2026';
 }
 
-function getOwnerEmail() {
-  return String(process.env.OWNER_EMAIL || 'y0584767@gmail.com').trim().toLowerCase();
+function getOwnerEmails() {
+  const envList = String(process.env.OWNER_EMAIL || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  return Array.from(new Set(['y0584767@gmail.com', 'yeudashtern@gmail.com', ...envList]));
 }
 
 function isProtectedOwnerAccount(accOrKey) {
-  const ownerEmail = getOwnerEmail();
-  if (!ownerEmail) return false;
+  const owners = getOwnerEmails();
+  if (!owners.length) return false;
   if (typeof accOrKey === 'string') {
-    return accOrKey.toLowerCase().includes(ownerEmail);
+    const low = accOrKey.toLowerCase();
+    return owners.some((em) => low.includes(em));
   }
-  return (
-    String(accOrKey?.email || '').toLowerCase() === ownerEmail ||
-    String(accOrKey?.accountKey || '').toLowerCase().includes(ownerEmail)
-  );
+  const emailLow = String(accOrKey?.email || '').toLowerCase();
+  const keyLow = String(accOrKey?.accountKey || '').toLowerCase();
+  return owners.some((em) => emailLow === em || keyLow.includes(em));
 }
 
 async function resolveAdminSession(req, body) {
@@ -194,13 +198,14 @@ export default async function handler(req, res) {
       if (item.ownerId && item.ownerId !== 'system_seed') uniqueUsers.add(item.ownerId);
     }
 
-    const [rawUsers, kvItems, kvComments, broadcasts, rawSubAdmins, undoEntries] = await Promise.all([
+    const [rawUsers, kvItems, kvComments, broadcasts, rawSubAdmins, undoEntries, manualFinTxs] = await Promise.all([
       dbList('account', 300),
       dbList('lib_item', 200),
       dbList('cmt', 300),
       dbList('broadcast', 50),
       adminSession.isSuper ? dbList('subadmin', 50) : Promise.resolve([]),
       dbList('undo', 30),
+      dbList('fin_tx', 250),
     ]);
 
     // Super-Owner privacy: non-owner sub-admins NEVER see or access the Super-Owner's personal account!
@@ -286,22 +291,25 @@ export default async function handler(req, res) {
       })
       .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 
-    // Online vs Offline users (active in last 5 minutes)
+    // Online vs Offline users (explicit logout sets isOnline=false immediately; otherwise 5-min window)
     const ONLINE_WINDOW_MS = 5 * 60 * 1000;
     const usersWithStatus = users.map((u) => {
       const lastSeen = new Date(u.lastSeenAt || u.lastLoginAt || 0).getTime();
-      const online = nowMs - lastSeen <= ONLINE_WINDOW_MS;
+      const online = u.isOnline !== false && nowMs - lastSeen <= ONLINE_WINDOW_MS;
       return { ...u, online };
     });
     const onlineUsersCount = usersWithStatus.filter((u) => u.online).length;
     const offlineUsersCount = Math.max(0, usersWithStatus.length - onlineUsersCount);
 
-    // Tier distribution & Real Company Finance Metrics
+    // Tier distribution & Real Company Finance Engine (ZERO fake expenses!)
     const tierDist = { gilyon: 0, kuntres: 0, sefer: 0 };
     const transactions = [];
     let revPlans = 0;
     let revDedications = 0;
     let revMinutes = 0;
+    let revCommissions = 0;
+    let revManual = 0;
+    let totalExpensesIls = 0;
     let payingUsers = 0;
 
     for (const u of usersWithStatus) {
@@ -316,7 +324,10 @@ export default async function handler(req, res) {
         else if (String(p.name || '').includes('חד-פעמי')) revMinutes += amt;
         else revPlans += amt;
         transactions.push({
-          id: p.id || '',
+          id: p.id || `usr_tx_${Math.random().toString(36).slice(2, 7)}`,
+          source: 'user',
+          type: 'income',
+          category: 'רכישת לקוח',
           userName: u.name,
           item: p.name || 'רכישה',
           amount: amt,
@@ -324,11 +335,31 @@ export default async function handler(req, res) {
         });
       }
     }
+
+    for (const tx of manualFinTxs || []) {
+      if (!tx || !tx.id) continue;
+      const amt = Math.max(0, Number(tx.amount) || 0);
+      if (tx.type === 'expense') {
+        totalExpensesIls += amt;
+      } else if (tx.type === 'commission') {
+        revCommissions += amt;
+      } else {
+        revManual += amt;
+      }
+      transactions.push({
+        id: tx.id,
+        source: 'ledger',
+        type: tx.type || 'income',
+        category: tx.category || (tx.type === 'expense' ? 'הוצאה' : 'הכנסה'),
+        userName: tx.userName || tx.paymentMethod || 'מערכת',
+        item: tx.description || tx.item || 'תנועה פיננסית',
+        amount: amt,
+        date: tx.date || tx.createdAt,
+      });
+    }
+
     transactions.sort((a, b) => new Date(b.date || 0) - new Date(a.date || 0));
-    const totalRevenueIls = revPlans + revDedications + revMinutes;
-    const estApiCostIls = Math.round(usageLogs.length * 0.08);
-    const estInfraCostIls = sb ? 92 : 0;
-    const totalExpensesIls = estApiCostIls + estInfraCostIls;
+    const totalRevenueIls = revPlans + revDedications + revMinutes + revCommissions + revManual;
     const netProfitIls = totalRevenueIls - totalExpensesIls;
 
     const dailyTrend = [];
@@ -399,12 +430,12 @@ export default async function handler(req, res) {
         revPlans,
         revMinutes,
         revDedications,
-        estApiCostIls,
-        estInfraCostIls,
+        revCommissions,
+        revManual,
         totalExpensesIls,
         netProfitIls,
         marginPct: totalRevenueIls > 0 ? Math.round((netProfitIls / totalRevenueIls) * 100) : 0,
-        transactions: transactions.slice(0, 50),
+        transactions: transactions.slice(0, 120),
       },
       inquiries,
       aiFeedback,
@@ -689,14 +720,128 @@ export default async function handler(req, res) {
       const commentId = String(body.commentId || '').trim();
       const cmtSnap = (await dbGet('cmt', commentId)) || (globalThis.__KH_LIBRARY_COMMENTS || []).find((c) => c.id === commentId);
       if (cmtSnap) {
-        await pushUndoEntry(`מחיקת תגובה של ${cmtSnap.sender_name || 'לומד'}`, 'restore_library_comment', cmtSnap, adminSession.name);
+        await pushUndoEntry(`מחיקת תגובה של ${cmtSnap.sender_name || 'לומד'}`, 'restore_library_comment', { ...cmtSnap }, adminSession.name);
+        // Soft-delete preserves comment hierarchy for child replies!
+        cmtSnap.deleted = true;
+        cmtSnap.deleted_at = new Date().toISOString();
+        cmtSnap.body_text = '[תגובה זו נמחקה ע״י מנהל]';
+        await dbSet('cmt', commentId, cmtSnap);
       }
-      await dbDelete('cmt', commentId);
-      globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.id !== commentId);
+      const memRef = (globalThis.__KH_LIBRARY_COMMENTS || []).find((c) => c.id === commentId);
+      if (memRef) {
+        memRef.deleted = true;
+        memRef.body_text = '[תגובה זו נמחקה ע״י מנהל]';
+      }
       if (sb && commentId) {
         await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
-          method: 'DELETE',
-          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+          method: 'PATCH',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body_text: '[תגובה זו נמחקה ע״י מנהל]' }),
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return res.status(200).json({ ok: true, softDeleted: true });
+    }
+
+    // ==================== ACTIVE FINANCE LEDGER ENGINE (ADD / DELETE TRANSACTIONS) ====================
+    if (action === 'admin_add_finance_tx') {
+      const type = ['income', 'expense', 'commission'].includes(body.type) ? body.type : 'income';
+      const amount = Math.max(0, Number(body.amount) || 0);
+      const description = String(body.description || '').trim().slice(0, 200);
+      const category = String(body.category || (type === 'expense' ? 'הוצאה תפעולית' : 'הכנסה ישירה')).trim().slice(0, 60);
+      const userName = String(body.userName || body.paymentMethod || 'ניהול כספים').trim().slice(0, 80);
+      const date = body.date ? new Date(body.date).toISOString() : new Date().toISOString();
+      if (!amount || !description) {
+        return res.status(400).json({ ok: false, error: 'יש להזין סכום ותיאור לעסקה' });
+      }
+      const entry = {
+        id: `tx_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+        type,
+        category,
+        description,
+        amount,
+        userName,
+        date,
+        createdBy: adminSession.name,
+        createdAt: new Date().toISOString(),
+      };
+      await dbSet('fin_tx', entry.id, entry);
+      await pushUndoEntry(`רישום תנועה פיננסית: ${description} (₪${amount})`, 'delete_fin_tx', { id: entry.id }, adminSession.name);
+      return res.status(200).json({ ok: true, transaction: entry });
+    }
+
+    if (action === 'admin_delete_finance_tx') {
+      const id = String(body.id || '').trim();
+      const snap = id ? await dbGet('fin_tx', id) : null;
+      if (snap) {
+        await pushUndoEntry(`מחיקת תנועה פיננסית: ${snap.description}`, 'restore_fin_tx', snap, adminSession.name);
+        await dbDelete('fin_tx', id);
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    // ==================== INQUIRIES BULK ARCHIVE / DELETE / MARK READ ====================
+    if (action === 'admin_archive_inquiries') {
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => String(x).trim()).filter(Boolean) : [];
+      for (const id of ids) {
+        const m = (globalThis.__KH_CONTACT_MESSAGES || []).find((x) => x.id === id);
+        if (m) m.status = 'archived';
+        if (sb) {
+          await fetch(`${sb.url}/rest/v1/contact_messages?id=eq.${encodeURIComponent(id)}`, {
+            method: 'PATCH',
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ status: 'archived' }),
+            signal: AbortSignal.timeout(3000),
+          }).catch(() => {});
+        }
+      }
+      return res.status(200).json({ ok: true, count: ids.length });
+    }
+
+    if (action === 'admin_delete_inquiries') {
+      const ids = Array.isArray(body.ids) ? body.ids.map((x) => String(x).trim()).filter(Boolean) : [];
+      const beforeDate = body.beforeDate ? new Date(body.beforeDate).getTime() : 0;
+      let deleted = 0;
+
+      if (beforeDate > 0) {
+        const beforeIso = new Date(beforeDate).toISOString();
+        const prevLen = (globalThis.__KH_CONTACT_MESSAGES || []).length;
+        globalThis.__KH_CONTACT_MESSAGES = (globalThis.__KH_CONTACT_MESSAGES || []).filter(
+          (m) => new Date(m.created_at || 0).getTime() >= beforeDate,
+        );
+        deleted = prevLen - globalThis.__KH_CONTACT_MESSAGES.length;
+        if (sb) {
+          await fetch(`${sb.url}/rest/v1/contact_messages?created_at=lt.${encodeURIComponent(beforeIso)}`, {
+            method: 'DELETE',
+            headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+            signal: AbortSignal.timeout(4000),
+          }).catch(() => {});
+        }
+      } else {
+        for (const id of ids) {
+          globalThis.__KH_CONTACT_MESSAGES = (globalThis.__KH_CONTACT_MESSAGES || []).filter((m) => m.id !== id);
+          deleted++;
+          if (sb) {
+            await fetch(`${sb.url}/rest/v1/contact_messages?id=eq.${encodeURIComponent(id)}`, {
+              method: 'DELETE',
+              headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+              signal: AbortSignal.timeout(3000),
+            }).catch(() => {});
+          }
+        }
+      }
+      return res.status(200).json({ ok: true, deleted });
+    }
+
+    if (action === 'admin_mark_inquiry_read') {
+      const id = String(body.id || '').trim();
+      const m = (globalThis.__KH_CONTACT_MESSAGES || []).find((x) => x.id === id);
+      if (m && m.status === 'open') m.status = 'read';
+      if (sb && id) {
+        await fetch(`${sb.url}/rest/v1/contact_messages?id=eq.${encodeURIComponent(id)}`, {
+          method: 'PATCH',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'read' }),
           signal: AbortSignal.timeout(3000),
         }).catch(() => {});
       }
@@ -776,6 +921,10 @@ export default async function handler(req, res) {
         await dbSet('broadcast', entry.snapshot.id, entry.snapshot);
       } else if (entry.type === 'delete_broadcast' && entry.snapshot?.id) {
         await dbDelete('broadcast', entry.snapshot.id);
+      } else if (entry.type === 'delete_fin_tx' && entry.snapshot?.id) {
+        await dbDelete('fin_tx', entry.snapshot.id);
+      } else if (entry.type === 'restore_fin_tx' && entry.snapshot?.id) {
+        await dbSet('fin_tx', entry.snapshot.id, entry.snapshot);
       }
 
       entry.reverted = true;

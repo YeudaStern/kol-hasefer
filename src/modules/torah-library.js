@@ -89,6 +89,27 @@ function mergeServerAndLocal(serverItems) {
 export async function loadLibraryItems() {
   const q = document.getElementById('library-search-input')?.value?.trim() || '';
   const ownerId = getActiveOwnerId();
+  const grid = document.getElementById('library-items-grid');
+  if (grid) {
+    grid.innerHTML = Array.from({ length: 6 })
+      .map(
+        () => `
+        <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-soft animate-pulse space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="h-5 w-24 rounded-full bg-slate-200"></div>
+            <div class="h-5 w-16 rounded-md bg-gold-soft"></div>
+          </div>
+          <div class="h-6 w-3/4 rounded-lg bg-slate-200"></div>
+          <div class="h-4 w-full rounded bg-slate-100"></div>
+          <div class="h-4 w-2/3 rounded bg-slate-100"></div>
+          <div class="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div class="h-7 w-24 rounded-xl bg-slate-200"></div>
+            <div class="h-7 w-20 rounded-xl bg-gold-soft"></div>
+          </div>
+        </div>`,
+      )
+      .join('');
+  }
   try {
     const res = await fetch(
       `/api/library?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeCategory === 'הכל' ? '' : activeCategory)}&ownerId=${encodeURIComponent(ownerId)}`,
@@ -315,6 +336,22 @@ function renderCommentTreeHtml(comments, itemId, isMine, parentId = null, depth 
           ? `relative mr-4 sm:mr-7 pr-4 mt-2.5 before:content-[''] before:absolute before:top-0 before:right-0 before:w-3.5 before:h-7 before:border-r-2 before:border-b-2 before:${depthBorders[depth % depthBorders.length]} before:rounded-br-xl after:content-[''] after:absolute after:top-0 after:bottom-0 after:right-0 after:border-r-2 after:${depthBorders[depth % depthBorders.length]} after:opacity-45`
           : 'mt-3';
       const cardBg = depth === 0 ? 'bg-white border-slate-200' : depth === 1 ? 'bg-amber-50/45 border-gold-border/80' : 'bg-indigo-50/35 border-indigo-200/70';
+
+      const isDeleted = Boolean(
+        c.deleted ||
+        c.body_text === '[תגובה זו נמחקה]' ||
+        c.body_text === '[תגובה זו נמחקה ע״י מנהל]',
+      );
+
+      if (isDeleted) {
+        return `<div class="${indentCls}" data-cmt-wrap="${escapeHtml(c.id)}">
+          <div class="rounded-2xl bg-slate-50 border border-dashed border-slate-300 px-3.5 py-2.5 text-xs text-slate-400 flex items-center gap-2 italic">
+            <span>🗑️</span>
+            <span>תגובה #${num} נמחקה (ההיררכיה נשמרה)</span>
+          </div>
+          ${renderCommentTreeHtml(comments, itemId, isMine, c.id, Math.min(depth + 1, 3))}
+        </div>`;
+      }
 
       return `<div class="${indentCls}" data-cmt-wrap="${escapeHtml(c.id)}">
         <div class="rounded-2xl ${cardBg} border p-3.5 space-y-2 text-xs shadow-xs hover:shadow-soft transition">
@@ -579,6 +616,14 @@ export async function submitReaderComment(ev) {
     created_at: new Date().toISOString(),
   };
 
+  const submitBtn = document.getElementById('btn-submit-reader-comment');
+  const origBtnHtml = submitBtn?.innerHTML || 'פרסם תגובה';
+  if (submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.classList.add('opacity-80', 'cursor-wait');
+    submitBtn.innerHTML = `<svg class="w-3.5 h-3.5 animate-spin inline-block ml-1.5" viewBox="0 0 24 24" fill="none"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path></svg>שולח תגובה...`;
+  }
+
   try {
     const res = await fetch('/api/library', {
       method: 'POST',
@@ -602,6 +647,12 @@ export async function submitReaderComment(ev) {
   } catch (err) {
     showToast(err.message || 'שגיאה בשליחת תגובה', 'error');
     return;
+  } finally {
+    if (submitBtn) {
+      submitBtn.disabled = false;
+      submitBtn.classList.remove('opacity-80', 'cursor-wait');
+      submitBtn.innerHTML = origBtnHtml;
+    }
   }
 
   item.recentComments = [...(item.recentComments || []).filter((c) => c.item_id === item.id && c.id !== newCmt.id), newCmt];
@@ -883,8 +934,16 @@ export async function deleteLibraryComment(commentId, itemId) {
     }
     const item = libraryItems.find((i) => i.id === itemId);
     if (item) {
-      item.recentComments = (item.recentComments || []).filter((c) => c.id !== commentId);
-      item.commentsCount = typeof data.commentsCount === 'number' ? data.commentsCount : item.recentComments.length;
+      // Soft-delete locally so thread hierarchy stays intact and placeholder renders immediately!
+      const targetCmt = (item.recentComments || []).find((c) => c.id === commentId);
+      if (targetCmt) {
+        targetCmt.deleted = true;
+        targetCmt.body_text = '[תגובה זו נמחקה]';
+      }
+      item.commentsCount =
+        typeof data.commentsCount === 'number'
+          ? data.commentsCount
+          : (item.recentComments || []).filter((c) => !c.deleted).length;
       saveLocalOverlay(libraryItems);
       renderLibraryGrid();
     }
@@ -947,8 +1006,29 @@ export function openPublishToLibraryModal({ prefillFromEditor = false, prefillFr
     const catEl = document.getElementById('lib-up-category');
     const contentEl = document.getElementById('lib-up-content');
     if (titleEl) titleEl.value = `${cfg.newsletterName || 'עלון שבת'} - ${store.parashaLabel || 'פרשת השבוע'}`;
-    if (catEl) catEl.value = 'עלוני שבת';
-    if (contentEl) contentEl.value = textParts.join('\n\n') || 'עלון שבת קהילתי';
+    if (catEl) {
+      catEl.value = 'עלוני שבת';
+      catEl.disabled = true;
+    }
+    if (contentEl) {
+      contentEl.value = textParts.join('\n\n') || 'עלון שבת קהילתי מוכן להפצה';
+      contentEl.classList.add('hidden');
+    }
+    let badge = document.getElementById('lib-up-alon-auto-badge');
+    if (!badge && contentEl?.parentElement) {
+      badge = document.createElement('div');
+      badge.id = 'lib-up-alon-auto-badge';
+      badge.className = 'p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-xs';
+      badge.textContent = '✓ קובץ העלון המוכן נאסף אוטומטית מהסטודיו! ניתן גם לטעון קובץ מקומי מהמחשב בלחיצה על "+ טען מקובץ".';
+      contentEl.parentElement.appendChild(badge);
+    }
+    badge?.classList.remove('hidden');
+  } else {
+    const catEl = document.getElementById('lib-up-category');
+    const contentEl = document.getElementById('lib-up-content');
+    if (catEl) catEl.disabled = false;
+    contentEl?.classList.remove('hidden');
+    document.getElementById('lib-up-alon-auto-badge')?.classList.add('hidden');
   }
 }
 

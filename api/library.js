@@ -296,6 +296,22 @@ export default async function handler(req, res) {
         return res.status(400).json({ ok: false, error: 'יש למלא כותרת ותוכן' });
       }
 
+      // Prevent duplicate Alon Shabbat names across the community library!
+      if (category === 'עלוני שבת') {
+        const kvItems = await dbList('lib_item', 200);
+        const allKnown = [...globalThis.__KH_LIBRARY_ITEMS, ...kvItems];
+        const normTitle = title.trim().toLowerCase();
+        const dup = allKnown.find(
+          (i) => i && i.category === 'עלוני שבת' && String(i.title || '').trim().toLowerCase() === normTitle,
+        );
+        if (dup) {
+          return res.status(409).json({
+            ok: false,
+            error: `עלון בשם "${title}" כבר קיים באוצר! אנא בחר שם אחר או הוסף מספר גיליון / פרשה.`,
+          });
+        }
+      }
+
       const nextShortCode =
         Math.max(1000, ...globalThis.__KH_LIBRARY_ITEMS.map((i) => Number(i.shortCode) || 1000)) + 1;
 
@@ -624,17 +640,29 @@ export default async function handler(req, res) {
       }
 
       const affectedItemId = cmt?.item_id || itemId;
-      await dbDelete('cmt', commentId);
-      globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.id !== commentId);
-      const remaining = (await getAllPersistedComments()).filter((c) => c.item_id === affectedItemId);
+      // Soft-delete preserves thread hierarchy & displays a clean placeholder where the comment stood!
+      if (cmt) {
+        cmt.deleted = true;
+        cmt.deleted_at = new Date().toISOString();
+        cmt.body_text = '[תגובה זו נמחקה]';
+        await dbSet('cmt', commentId, cmt);
+        const memRef = globalThis.__KH_LIBRARY_COMMENTS.find((c) => c.id === commentId);
+        if (memRef) {
+          memRef.deleted = true;
+          memRef.deleted_at = cmt.deleted_at;
+          memRef.body_text = '[תגובה זו נמחקה]';
+        }
+      }
+      const remaining = (await getAllPersistedComments()).filter((c) => c.item_id === affectedItemId && !c.deleted);
       const exactCount = remaining.length;
       const targetItem = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === affectedItemId);
       if (targetItem) targetItem.commentsCount = exactCount;
 
       if (sb && commentId) {
         await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
-          method: 'DELETE',
-          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+          method: 'PATCH',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ body_text: '[תגובה זו נמחקה]' }),
           signal: AbortSignal.timeout(3000),
         }).catch(() => {});
         if (affectedItemId) {
@@ -646,7 +674,7 @@ export default async function handler(req, res) {
           }).catch(() => {});
         }
       }
-      return res.status(200).json({ ok: true, commentsCount: exactCount });
+      return res.status(200).json({ ok: true, softDeleted: true, commentsCount: exactCount });
     }
 
     if (action === 'report') {
