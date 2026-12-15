@@ -123,11 +123,102 @@ export function closeAuthGateModal() {
   modal?.classList.remove('flex');
 }
 
-export function submitAuthAndMockBilling(ev) {
+export function getAccountKey() {
+  if (store.authUser?.accountKey) return store.authUser.accountKey;
+  if (store.authUser?.email) return store.authUser.email.toLowerCase();
+  if (store.authUser?.phone) return store.authUser.phone.replace(/\D/g, '');
+  return '';
+}
+
+export async function syncAccountToServer() {
+  const key = getAccountKey();
+  if (!key || !isUserLoggedIn()) return;
+  try {
+    await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'sync_state',
+        accountKey: key,
+        state: {
+          name: store.authUser.name,
+          email: store.authUser.email || '',
+          phone: store.authUser.phone || '',
+          cardLast4: store.authUser.cardLast4 || '4242',
+          paymentMethodConnected: Boolean(store.paymentMethodConnected),
+          minutes: Number(store.minutes) || 0,
+          pages: Number(store.pages) || 0,
+          alonCredits: Number(store.alonCredits) || 0,
+          totalPaidIls: Number(store.totalPaidIls) || 0,
+          totalGenerations: Number(store.totalGenerations) || 0,
+          estimatedSavedIls: Number(store.estimatedSavedIls) || 0,
+          history: Array.isArray(store.history) ? store.history.slice(0, 60) : [],
+          purchaseHistory: Array.isArray(store.purchaseHistory) ? store.purchaseHistory.slice(0, 60) : [],
+          dailyDedication: store.dailyDedication || null,
+        },
+      }),
+    });
+  } catch {
+    // offline safe
+  }
+}
+
+export async function requestAuthLoginCode() {
+  const email = document.getElementById('auth-email-input')?.value?.trim() || '';
+  const phone = document.getElementById('auth-phone-input')?.value?.trim() || '';
+  const channel = document.getElementById('auth-verify-channel')?.value || (email ? 'email' : 'sms');
+  const identifier = channel === 'email' ? email || phone : phone || email;
+
+  if (!identifier) {
+    showToast('אנא הזן אימייל או מספר טלפון לקבלת קוד התחברות', 'error');
+    return;
+  }
+
+  const btn = document.getElementById('btn-send-auth-code');
+  const statusEl = document.getElementById('auth-code-status');
+  if (btn) btn.disabled = true;
+
+  try {
+    const res = await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'send_code', identifier, channel }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאה בשליחת הקוד');
+
+    document.getElementById('auth-code-step')?.classList.remove('hidden');
+    if (data.existingName) {
+      const nameIn = document.getElementById('auth-name-input');
+      if (nameIn && !nameIn.value.trim()) nameIn.value = data.existingName;
+    }
+
+    const chLabel = channel === 'email' ? 'למייל' : channel === 'call' ? 'בשיחה קולית' : 'בהודעת SMS';
+    if (statusEl) {
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = data.demoCode
+        ? `קוד אימות נשלח ${chLabel}! (מצב דמו — הקוד שלך: ${data.demoCode})`
+        : `קוד אימות בן 6 ספרות נשלח ${chLabel}. הזן אותו למטה להשלמת ההתחברות.`;
+    }
+    if (data.demoCode) {
+      const codeIn = document.getElementById('auth-otp-input');
+      if (codeIn) codeIn.value = data.demoCode;
+    }
+    showToast(`קוד אימות נשלח ${chLabel}!`, 'success');
+  } catch (err) {
+    showToast(err.message || 'שגיאה בשליחת קוד אימות', 'error');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+export async function submitAuthAndMockBilling(ev) {
   ev?.preventDefault();
   const name = document.getElementById('auth-name-input')?.value?.trim();
   const email = document.getElementById('auth-email-input')?.value?.trim();
   const phone = document.getElementById('auth-phone-input')?.value?.trim();
+  const channel = document.getElementById('auth-verify-channel')?.value || (email ? 'email' : 'sms');
+  const code = document.getElementById('auth-otp-input')?.value?.trim() || '';
   const activatePayment = document.getElementById('auth-mock-payment-check')?.checked ?? true;
   const cardLast4 = (document.getElementById('auth-mock-card-input')?.value || '4242').replace(/\D/g, '').slice(-4) || '4242';
 
@@ -140,32 +231,98 @@ export function submitAuthAndMockBilling(ev) {
     return;
   }
 
-  store.authUser = {
-    name,
-    email: email || '',
-    phone: phone || '',
-    cardLast4,
-    connectedAt: new Date().toISOString(),
-  };
-  if (email) store.deliveryEmail = email;
-  if (phone) store.deliveryPhone = phone;
+  const identifier = channel === 'email' ? email || phone : phone || email;
 
-  if (activatePayment) {
-    store.paymentMethodConnected = true;
-    if (store.minutes < 60) store.minutes = 60;
-    if (store.pages < 15) store.pages = 15;
-    if (store.alonCredits < 2) store.alonCredits = 2;
+  // If code step is visible and code entered, verify with persistent accounts API
+  let restoredAccount = null;
+  if (code) {
+    try {
+      const res = await fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'verify_code',
+          identifier,
+          code,
+          name,
+          email,
+          phone,
+          cardLast4,
+          activatePayment,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        showToast(data.error || 'קוד אימות שגוי', 'error');
+        return;
+      }
+      restoredAccount = data.account;
+    } catch {
+      // offline fallback
+    }
+  } else {
+    // Prompt user to send verification code first so account persists properly
+    await requestAuthLoginCode();
+    return;
+  }
+
+  if (restoredAccount) {
+    store.authUser = {
+      accountKey: restoredAccount.accountKey,
+      name: restoredAccount.name || name,
+      email: restoredAccount.email || email || '',
+      phone: restoredAccount.phone || phone || '',
+      cardLast4: restoredAccount.cardLast4 || cardLast4,
+      connectedAt: restoredAccount.createdAt || new Date().toISOString(),
+    };
+    store.paymentMethodConnected = Boolean(restoredAccount.paymentMethodConnected || activatePayment);
+    store.minutes = Math.max(Number(restoredAccount.minutes) || 0, activatePayment ? 60 : 0);
+    store.pages = Math.max(Number(restoredAccount.pages) || 0, activatePayment ? 15 : 0);
+    store.alonCredits = Math.max(Number(restoredAccount.alonCredits) || 0, activatePayment ? 2 : 0);
+    store.totalPaidIls = Number(restoredAccount.totalPaidIls) || store.totalPaidIls || 0;
+    store.totalGenerations = Number(restoredAccount.totalGenerations) || store.totalGenerations || 0;
+    store.estimatedSavedIls = Number(restoredAccount.estimatedSavedIls) || store.estimatedSavedIls || 0;
+    if (Array.isArray(restoredAccount.history) && restoredAccount.history.length > 0) {
+      store.history = restoredAccount.history;
+    }
+    if (Array.isArray(restoredAccount.purchaseHistory) && restoredAccount.purchaseHistory.length > 0) {
+      store.purchaseHistory = restoredAccount.purchaseHistory;
+    }
+    if (restoredAccount.dailyDedication) {
+      store.dailyDedication = restoredAccount.dailyDedication;
+    }
+  } else {
+    store.authUser = {
+      accountKey: identifier.toLowerCase(),
+      name,
+      email: email || '',
+      phone: phone || '',
+      cardLast4,
+      connectedAt: new Date().toISOString(),
+    };
+    if (activatePayment) {
+      store.paymentMethodConnected = true;
+      if (store.minutes < 60) store.minutes = 60;
+      if (store.pages < 15) store.pages = 15;
+      if (store.alonCredits < 2) store.alonCredits = 2;
+    }
+  }
+
+  if (store.authUser.email) store.deliveryEmail = store.authUser.email;
+  if (store.authUser.phone) store.deliveryPhone = store.authUser.phone;
+  // Auto-bind Alon Shabbat weekly owner contact from logged-in user!
+  if (store.alonConfig) {
+    store.alonConfig.ownerContact = store.authUser.email || store.authUser.phone || '';
   }
 
   persistState();
+  syncAccountToServer();
   updateBalanceUI();
   renderAuthNavbarUI();
   closeAuthGateModal();
 
   showToast(
-    activatePayment
-      ? `שלום ${name}! התחברת בהצלחה ואמצעי התשלום (דמו ****${cardLast4}) הופעל. כעת ניתן לגנרט!`
-      : `שלום ${name}! התחברת למערכת.`,
+    `שלום ${store.authUser.name}! החשבון שלך אומת ונטען בהצלחה (כולל ההיסטוריה והיתרות שלך).`,
     'success',
   );
 
@@ -174,6 +331,62 @@ export function submitAuthAndMockBilling(ev) {
     pendingGenerationCallback = null;
     cb();
   }
+}
+
+export async function deleteUserAccountWithConfirm() {
+  if (!isUserLoggedIn()) return;
+  const ok1 = window.confirm(
+    'האם אתה בטוח שברצונך למחוק את החשבון שלך לצמיתות?\nפעולה זו תמחק את כל הפרטים, ההיסטוריה והיתרות שלך ואינה ניתנת לשחזור.',
+  );
+  if (!ok1) return;
+
+  const key = getAccountKey();
+  try {
+    await fetch('/api/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'delete_account', accountKey: key }),
+    });
+  } catch {
+    // proceed with local wipe
+  }
+
+  store.authUser = null;
+  store.paymentMethodConnected = false;
+  store.kosherAuthPhone = '';
+  store.history = [];
+  store.purchaseHistory = [];
+  store.dailyDedication = null;
+  store.minutes = 60;
+  store.pages = 15;
+  store.alonCredits = 0;
+  store.totalPaidIls = 0;
+  store.totalGenerations = 0;
+  store.estimatedSavedIls = 0;
+  persistState();
+  updateBalanceUI();
+  renderAuthNavbarUI();
+  document.dispatchEvent(new CustomEvent('app:navigate-view', { detail: { view: 'home' } }));
+  showToast('החשבון נמחק לצמיתות מהמערכת.', 'info');
+}
+
+export function openQuickTopUpModal() {
+  const modal = document.getElementById('quick-topup-modal');
+  if (!modal) return;
+  const minEl = document.getElementById('qt-current-minutes');
+  const pageEl = document.getElementById('qt-current-pages');
+  const tierEl = document.getElementById('qt-current-tier');
+  if (minEl) minEl.textContent = (store.minutes || 0).toLocaleString('he-IL');
+  if (pageEl) pageEl.textContent = store.pages >= 9000 ? 'ללא הגבלה' : (store.pages || 0).toLocaleString('he-IL');
+  if (tierEl) tierEl.textContent = getUserTierInfo().label;
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+export function closeQuickTopUpModal() {
+  const modal = document.getElementById('quick-topup-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
 }
 
 export function logoutUserAccount() {
@@ -224,7 +437,7 @@ export async function refreshPersonalInboxBadge() {
 }
 
 export function switchPersonalAreaTab(tabName) {
-  ['profile', 'billing', 'inbox', 'donate', 'phone-docs'].forEach((t) => {
+  ['profile', 'history', 'billing', 'inbox', 'donate', 'phone-docs'].forEach((t) => {
     document.getElementById(`pa-panel-${t}`)?.classList.toggle('hidden', t !== tabName);
   });
   document.querySelectorAll('[data-pa-tab]').forEach((btn) => {
@@ -234,6 +447,51 @@ export function switchPersonalAreaTab(tabName) {
       : 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
   });
   if (tabName === 'phone-docs') loadPhoneGeneratedDocs();
+  if (tabName === 'history') renderPersonalHistoryTab();
+}
+
+export function renderPersonalHistoryTab(filterQuery = '') {
+  const listEl = document.getElementById('pa-history-list');
+  const countEl = document.getElementById('pa-history-count');
+  if (!listEl) return;
+
+  const q = String(filterQuery || '').trim().toLowerCase();
+  const items = (Array.isArray(store.history) ? store.history : []).filter((h) => {
+    if (!q) return true;
+    return `${h.title || ''} ${h.text || ''}`.toLowerCase().includes(q);
+  });
+
+  if (countEl) countEl.textContent = `${items.length} יצירות שמורות`;
+
+  if (items.length === 0) {
+    listEl.innerHTML =
+      '<div class="text-xs text-slate-500 text-center py-10 bg-alabaster rounded-2xl border border-slate-200">עדיין אין יצירות שמורות בהיסטוריה האישית שלך. כל תמלול, פענוח או חידוש תורה שתיצור בסטודיו יישמר כאן אוטומטית!</div>';
+    return;
+  }
+
+  listEl.innerHTML = items
+    .map((h) => {
+      const safeTitle = String(h.title || 'מסמך תורני').replace(/</g, '&lt;');
+      const preview = String(h.text || '').replace(/\s+/g, ' ').slice(0, 140).replace(/</g, '&lt;');
+      const dt = h.date || (h.createdAt ? new Date(h.createdAt).toLocaleString('he-IL') : '');
+      return `<div class="p-4 rounded-2xl bg-white border border-slate-200 hover:border-gold/70 shadow-soft transition space-y-2.5 text-xs">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <div class="font-torah text-lg font-bold text-midnight">${safeTitle}</div>
+            <div class="text-[11px] text-slate-400">${dt}</div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-pa-hist-edit="${h.id}" class="px-2.5 py-1.5 rounded-lg bg-midnight hover:bg-midnight-700 text-gold-light font-bold transition">✏️ ערוך בעורך</button>
+            <button type="button" data-pa-hist-pdf="${h.id}" class="px-2.5 py-1.5 rounded-lg bg-gold-soft hover:bg-gold/25 border border-gold-border text-midnight font-bold transition">📄 PDF</button>
+            <button type="button" data-pa-hist-word="${h.id}" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-midnight font-bold transition">📝 Word</button>
+            <button type="button" data-pa-hist-share="${h.id}" class="px-2.5 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold transition">📚 שתף לאוצר</button>
+            <button type="button" data-pa-hist-del="${h.id}" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 font-bold transition">🗑 מחק</button>
+          </div>
+        </div>
+        <p class="text-slate-600 leading-relaxed">${preview}${preview.length >= 140 ? '...' : ''}</p>
+      </div>`;
+    })
+    .join('');
 }
 
 export function renderPersonalAreaStats() {
@@ -329,9 +587,10 @@ export function savePersonalProfileEdit(ev) {
   if (email) store.deliveryEmail = email;
   if (phone) store.deliveryPhone = phone;
   persistState();
+  syncAccountToServer();
   renderAuthNavbarUI();
   renderPersonalAreaStats();
-  showToast('פרטי הפרופיל האישי עודכנו בהצלחה!', 'success');
+  showToast('פרטי הפרופיל האישי עודכנו ונשמרו בחשבון!', 'success');
 }
 
 export async function loadPhoneGeneratedDocs() {
@@ -385,19 +644,52 @@ export async function openPersonalInboxModal(initialTab = 'profile', onNavigateV
   try {
     const userId = getActiveOwnerId();
     const userEmail = store.authUser?.email || '';
-    const res = await fetch(
-      `/api/contact?userId=${encodeURIComponent(userId)}&userEmail=${encodeURIComponent(userEmail)}`,
-    );
-    const data = await res.json().catch(() => ({}));
+    const accKey = getAccountKey();
+
+    const [contactRes, accRes] = await Promise.all([
+      fetch(`/api/contact?userId=${encodeURIComponent(userId)}&userEmail=${encodeURIComponent(userEmail)}`),
+      accKey ? fetch(`/api/accounts?accountKey=${encodeURIComponent(accKey)}`) : Promise.resolve(null),
+    ]);
+
+    const data = await contactRes.json().catch(() => ({}));
     const msgs = Array.isArray(data.messages) ? data.messages : [];
+    const accData = accRes ? await accRes.json().catch(() => ({})) : {};
+    const notifs = Array.isArray(accData?.account?.notifications) ? accData.account.notifications : [];
 
     if (!list) return;
-    if (msgs.length === 0) {
-      list.innerHTML = '<div class="text-xs text-slate-500 text-center py-8 bg-alabaster rounded-2xl border border-slate-200">עדיין לא שלחת פניות למערכת. ניתן לפנות אלינו דרך "צור קשר" והתגובה תופיע כאן ובמייל!</div>';
+    if (msgs.length === 0 && notifs.length === 0) {
+      list.innerHTML = '<div class="text-xs text-slate-500 text-center py-8 bg-alabaster rounded-2xl border border-slate-200">עדיין אין הודעות או התראות. תגובות על קבצים שהעלית לאוצר ומענה מהנהלת המערכת יופיעו כאן!</div>';
       return;
     }
 
-    list.innerHTML = msgs
+    const notifsHtml = notifs
+      .map(
+        (n) => `<div class="rounded-2xl border border-gold bg-gold-soft/60 p-4 space-y-2 text-xs">
+          <div class="flex items-center justify-between gap-2">
+            <strong class="text-midnight">💬 ${String(n.title || 'תגובה חדשה באוצר').replace(/</g, '&lt;')}</strong>
+            <span class="text-[10px] text-slate-500">${n.createdAt ? new Date(n.createdAt).toLocaleString('he-IL') : ''}</span>
+          </div>
+          <p class="text-slate-700">${String(n.body || '').replace(/</g, '&lt;')}</p>
+          ${
+            n.libraryItemId
+              ? `<button type="button" data-open-lib-reader="${String(n.libraryItemId).replace(/"/g, '&quot;')}" class="px-3.5 py-1.5 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-[11px] font-extrabold transition">
+                  כנס לעמוד התגובות ←
+                </button>`
+              : ''
+          }
+        </div>`,
+      )
+      .join('');
+
+    if (accKey && notifs.some((n) => !n.read)) {
+      fetch('/api/accounts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'mark_notifications_read', accountKey: accKey }),
+      }).catch(() => {});
+    }
+
+    const msgsHtml = msgs
       .map((m) => {
         const hasReply = Boolean(m.admin_reply);
         if (hasReply && !m.reply_read_by_user) {
@@ -424,6 +716,8 @@ export async function openPersonalInboxModal(initialTab = 'profile', onNavigateV
         </div>`;
       })
       .join('');
+
+    list.innerHTML = notifsHtml + msgsHtml;
 
     const badge = document.getElementById('inbox-unread-badge');
     if (badge) badge.classList.add('hidden');

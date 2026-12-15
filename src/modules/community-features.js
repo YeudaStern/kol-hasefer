@@ -21,9 +21,26 @@ const DEDICATION_ICONS = {
   'לעילוי נשמת': '🕯️',
   'לזיווג הגון': '💍',
   'לרפואה שלמה': '💚',
+  'להצלחה וברכה בכל': '✨',
   'להצלחה וברכה': '✨',
+  'לזרע של קיימא': '🌿',
+  'לפרנסה בשפע': '🌾',
+  'לשמירה והגנה': '🛡️',
+  'להודאה לה׳': '☀️',
   'לזכות כלל ישראל': '📖',
 };
+
+export const CURATED_DEDICATION_TOPICS = [
+  'לעילוי נשמת',
+  'לזיווג הגון',
+  'לרפואה שלמה',
+  'להצלחה וברכה בכל',
+  'לזרע של קיימא',
+  'לפרנסה בשפע',
+  'לשמירה והגנה',
+  'להודאה לה׳',
+  'לזכות כלל ישראל',
+];
 
 const CONTEXT_PHRASES = {
   vort: 'הוורט לפרשת השבוע שנוצר ברגעים אלו הוא',
@@ -86,6 +103,95 @@ export function getMiniCandleSvg() {
         <ellipse cx="12" cy="24.2" rx="6.2" ry="1.3" fill="#C6922E" opacity="0.7"/>
       </svg>
     </span>`;
+}
+
+/**
+ * Returns a tailored animated SVG icon matching the exact dedication topic
+ * (Flickering candle ONLY for לעילוי נשמת; rings for זיווג הגון; healing heart for רפואה שלמה; etc.)
+ */
+export function getTopicAnimatedIconSvg(type = 'לעילוי נשמת') {
+  if (type === 'לעילוי נשמת') return getMiniCandleSvg();
+
+  if (type === 'לזיווג הגון') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow" style="background:radial-gradient(circle, rgba(251,191,36,0.65), transparent 72%)"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 kh-float" fill="none">
+        <circle cx="9.2" cy="13.2" r="5" stroke="#F6D587" stroke-width="2.1"/>
+        <circle cx="14.8" cy="13.2" r="5" stroke="#D4A034" stroke-width="2.1"/>
+        <path d="M12 4.2L13.4 6.8L12 8.2L10.6 6.8L12 4.2Z" fill="#FFF7D6" class="animate-pulse"/>
+      </svg>
+    </span>`;
+  }
+
+  if (type === 'לרפואה שלמה') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow" style="background:radial-gradient(circle, rgba(52,211,153,0.6), transparent 72%)"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 animate-pulse" fill="none">
+        <path d="M12 20.5C12 20.5 4.5 15.6 4.5 9.6C4.5 6.8 6.7 4.8 9.2 4.8C10.7 4.8 11.7 5.6 12 6.4C12.3 5.6 13.3 4.8 14.8 4.8C17.3 4.8 19.5 6.8 19.5 9.6C19.5 15.6 12 20.5 12 20.5Z" fill="#10B981" stroke="#A7F3D0" stroke-width="1.5"/>
+        <path d="M12 8.8V14.2M9.3 11.5H14.7" stroke="#FFFDF5" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+    </span>`;
+  }
+
+  if (type === 'לזרע של קיימא') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow" style="background:radial-gradient(circle, rgba(134,239,172,0.55), transparent 72%)"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 kh-float" fill="none">
+        <path d="M12 21V10" stroke="#86EFAC" stroke-width="2" stroke-linecap="round"/>
+        <path d="M12 13C12 9 15.5 6 19 6C19 9.8 16 13 12 13Z" fill="#34D399" stroke="#D1FAE5" stroke-width="1.2"/>
+        <path d="M12 11C12 7.5 8.8 5 5.5 5C5.5 8.5 8.2 11 12 11Z" fill="#10B981" stroke="#D1FAE5" stroke-width="1.2"/>
+      </svg>
+    </span>`;
+  }
+
+  if (type === 'לפרנסה בשפע') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 kh-float" fill="none">
+        <ellipse cx="12" cy="7.5" rx="6.5" ry="2.8" fill="#F6D587" stroke="#B8821C" stroke-width="1.4"/>
+        <path d="M5.5 7.5V12C5.5 13.6 8.4 14.8 12 14.8C15.6 14.8 18.5 13.6 18.5 12V7.5" stroke="#F6D587" stroke-width="1.6"/>
+        <path d="M5.5 12V16.5C5.5 18.1 8.4 19.3 12 19.3C15.6 19.3 18.5 18.1 18.5 16.5V12" stroke="#D4A034" stroke-width="1.6"/>
+      </svg>
+    </span>`;
+  }
+
+  if (type === 'לשמירה והגנה') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow" style="background:radial-gradient(circle, rgba(96,165,250,0.55), transparent 72%)"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 animate-pulse" fill="none">
+        <path d="M12 3L19 6V11.8C19 16.2 16 19.8 12 21C8 19.8 5 16.2 5 11.8V6L12 3Z" fill="#1E3A8A" stroke="#F6D587" stroke-width="1.8"/>
+        <path d="M9.5 12L11.2 13.8L14.8 10" stroke="#F6D587" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </span>`;
+  }
+
+  if (type === 'להודאה לה׳') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 animate-pulse" fill="none">
+        <circle cx="12" cy="12" r="4.5" fill="#FDE68A" stroke="#F59E0B" stroke-width="1.5"/>
+        <path d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7.1 7.1M16.9 16.9L18.7 18.7M18.7 5.3L16.9 7.1M7.1 16.9L5.3 18.7" stroke="#F6D587" stroke-width="1.7" stroke-linecap="round"/>
+      </svg>
+    </span>`;
+  }
+
+  if (type === 'לזכות כלל ישראל') {
+    return `<span class="kh-candle-wrap" aria-hidden="true">
+      <span class="kh-candle-glow"></span>
+      <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 kh-float" fill="none">
+        <path d="M3.5 6.5C6.5 5.5 9.8 6 12 7.8C14.2 6 17.5 5.5 20.5 6.5V18.2C17.5 17.2 14.2 17.7 12 19.5C9.8 17.7 6.5 17.2 3.5 18.2V6.5Z" fill="#1C2541" stroke="#F6D587" stroke-width="1.7"/>
+        <path d="M12 7.8V19.5" stroke="#F6D587" stroke-width="1.5"/>
+      </svg>
+    </span>`;
+  }
+
+  // Default: להצלחה וברכה בכל (sparkling golden star)
+  return `<span class="kh-candle-wrap" aria-hidden="true">
+    <span class="kh-candle-glow"></span>
+    <svg viewBox="0 0 24 24" class="w-5 h-5 relative z-10 animate-pulse" fill="none">
+      <path d="M12 2.5L14.5 9.2L21.5 11.5L14.5 13.8L12 20.5L9.5 13.8L2.5 11.5L9.5 9.2L12 2.5Z" fill="#F6D587" stroke="#FFF7D6" stroke-width="1.2"/>
+    </svg>
+  </span>`;
 }
 
 /* ==================== PRICING CALCULATOR FOR TIMED DEDICATIONS ==================== */
@@ -225,6 +331,8 @@ function renderSlideAt(index, animate = true) {
   const slide = dedicationSlides[safeIdx];
 
   const applyContent = () => {
+    const candleSlot = document.getElementById('dedication-candle-slot');
+    if (candleSlot) candleSlot.innerHTML = getTopicAnimatedIconSvg(slide.tag);
     if (tagEl) tagEl.textContent = slide.tag;
     textEl.innerHTML = `<span class="kh-gold-3d-text font-torah text-sm sm:text-[15px] font-bold tracking-wide">${escapeHtml(slide.main)}</span>`;
     textEl.classList.remove('kh-ded-slide-out');
@@ -297,9 +405,7 @@ export function renderDedicationMarquee() {
 export function updateDedicationPricePreview() {
   const unit = document.getElementById('pa-ded-duration-unit')?.value || 'days';
   const qty = Number(document.getElementById('pa-ded-duration-qty')?.value) || 1;
-  const presetType = document.getElementById('pa-dedication-type')?.value || 'לעילוי נשמת';
-  const customType = document.getElementById('pa-dedication-custom-type')?.value?.trim() || '';
-  const type = presetType === '__custom__' && customType ? customType : presetType;
+  const type = document.getElementById('pa-dedication-type')?.value || 'לעילוי נשמת';
   const text = document.getElementById('pa-dedication-text')?.value?.trim() || 'ר׳ משה בן אברהם ז״ל';
 
   const calc = calculateDedicationPrice(unit, qty);
@@ -322,7 +428,7 @@ export function updateDedicationPricePreview() {
   if (livePrev) {
     livePrev.innerHTML = `
       <div class="kh-dedication-bar rounded-2xl px-3.5 py-2.5 flex items-center gap-2.5">
-        ${getMiniCandleSvg()}
+        ${getTopicAnimatedIconSvg(type)}
         <span class="kh-gold-3d-text font-torah text-sm font-bold leading-snug">
           הלימוד והגינרוטים היום מוקדשים ${escapeHtml(type)} ${escapeHtml(text)}
         </span>
@@ -450,12 +556,11 @@ export async function cancelActiveDedication() {
 
 export async function saveDailyDedication(ev) {
   ev?.preventDefault();
-  const presetType = document.getElementById('pa-dedication-type')?.value || 'לעילוי נשמת';
-  const customType = document.getElementById('pa-dedication-custom-type')?.value?.trim() || '';
-  const type = presetType === '__custom__' && customType ? customType : presetType;
+  const type = document.getElementById('pa-dedication-type')?.value || 'לעילוי נשמת';
   const text = document.getElementById('pa-dedication-text')?.value?.trim() || '';
   const unit = document.getElementById('pa-ded-duration-unit')?.value || 'days';
   const qty = Number(document.getElementById('pa-ded-duration-qty')?.value) || 1;
+  const guestName = document.getElementById('pa-ded-donor-name')?.value?.trim() || '';
 
   if (!text) {
     showToast('אנא הזן את פרטי ההקדשה (למשל שם הנפטר או הזכות).', 'error');
@@ -464,100 +569,106 @@ export async function saveDailyDedication(ev) {
 
   const calc = calculateDedicationPrice(unit, qty);
 
-  const proceed = async () => {
-    const ownerId = getActiveOwnerId();
-    const donorName = store.authUser?.name || 'נדבן';
+  // Guests AND logged-in users can dedicate! (No login wall required for dedications)
+  const ownerId = getActiveOwnerId();
+  const donorName = guestName || store.authUser?.name || 'נדבן';
 
-    let created = null;
-    try {
-      const res = await fetch('/api/donations', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'dedicate',
-          ownerId,
-          donorName,
-          dedicationType: type,
-          dedicationText: text,
-          durationHours: calc.hours,
-          durationLabel: calc.label,
-          priceIls: calc.price,
-        }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
-        created = data.dedication;
-        if (Array.isArray(data.dedications)) {
-          activeServerDedications = data.dedications;
-        }
+  let created = null;
+  try {
+    const res = await fetch('/api/donations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'dedicate',
+        ownerId,
+        donorName,
+        dedicationType: type,
+        dedicationText: text,
+        durationHours: calc.hours,
+        durationLabel: calc.label,
+        priceIls: calc.price,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) {
+      created = data.dedication;
+      if (Array.isArray(data.dedications)) {
+        activeServerDedications = data.dedications;
       }
-    } catch {
-      // offline fallback below
     }
+  } catch {
+    // offline fallback below
+  }
 
-    const now = Date.now();
-    const dedRecord = created || {
-      id: `ded_${now.toString(36)}`,
-      ownerId,
-      donorName,
-      type,
-      text,
-      durationHours: calc.hours,
-      durationLabel: calc.label,
-      priceIls: calc.price,
-      createdAt: new Date(now).toISOString(),
-      expiresAt: new Date(now + calc.hours * 3600 * 1000).toISOString(),
-      cancelled: false,
-    };
-
-    store.dailyDedication = dedRecord;
-    store.totalPaidIls = (Number(store.totalPaidIls) || 0) + calc.price;
-    store.purchaseHistory = [
-      {
-        id: `DED-${now.toString(36).toUpperCase().slice(-5)}`,
-        name: `הקדשת אתר (${type} ${text}) — ${calc.label}`,
-        minutes: 0,
-        pages: 0,
-        alonIssues: 0,
-        price: calc.price,
-        purchasedAt: new Date(now).toISOString(),
-      },
-      ...(store.purchaseHistory || []),
-    ].slice(0, 50);
-
-    persistState();
-    renderAuthNavbarUI();
-    renderPersonalAreaStats();
-    renderPersonalDedicationStatus();
-    renderDedicationMarquee();
-
-    showToast(
-      `תזכו למצוות! ההקדשה (${type} ${text}) שולמה (₪${calc.price}) ועלתה ל-${calc.label} בראש האתר ובמסכי היצירה!`,
-      'success',
-    );
+  const now = Date.now();
+  const dedRecord = created || {
+    id: `ded_${now.toString(36)}`,
+    ownerId,
+    donorName,
+    type,
+    text,
+    durationHours: calc.hours,
+    durationLabel: calc.label,
+    priceIls: calc.price,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + calc.hours * 3600 * 1000).toISOString(),
+    cancelled: false,
   };
 
-  if (!ensureCanGenerate(`הקדשת האתר ל-${calc.label} (₪${calc.price})`, proceed)) {
-    return;
-  }
-  await proceed();
+  store.dailyDedication = dedRecord;
+  store.totalPaidIls = (Number(store.totalPaidIls) || 0) + calc.price;
+  store.purchaseHistory = [
+    {
+      id: `DED-${now.toString(36).toUpperCase().slice(-5)}`,
+      name: `הקדשת אתר (${type} ${text}) — ${calc.label}`,
+      minutes: 0,
+      pages: 0,
+      alonIssues: 0,
+      price: calc.price,
+      purchasedAt: new Date(now).toISOString(),
+    },
+    ...(store.purchaseHistory || []),
+  ].slice(0, 50);
+
+  persistState();
+  renderAuthNavbarUI();
+  renderPersonalAreaStats();
+  renderPersonalDedicationStatus();
+  renderDedicationMarquee();
+
+  showToast(
+    `תזכו למצוות! ההקדשה (${type} ${text}) שולמה (₪${calc.price}) ועלתה ל-${calc.label} בראש האתר ובמסכי היצירה!`,
+    'success',
+  );
 }
 
 /* ==================== 3. SPONSORED DONATIONS & CENTERED MODAL POPUP ==================== */
 
 export function updateDonationCostPreview() {
+  const source = document.getElementById('donate-source-select')?.value || 'pay_new';
   const type = document.getElementById('donate-resource-type')?.value || 'minutes';
-  const amount = Math.max(20, Number(document.getElementById('donate-amount-input')?.value) || 500);
+  const amount = Math.max(5, Number(document.getElementById('donate-amount-input')?.value) || 500);
   const unitCost = type === 'pages' ? 0.15 : 0.07;
   const cost = Math.max(5, Math.round(amount * unitCost));
   const out = document.getElementById('donate-cost-preview');
+  const unitTxt = type === 'pages' ? 'דפי כתב יד' : 'דקות תמלול';
+
   if (out) {
-    out.textContent = `עלות משוערת לתרומה: ₪${cost.toLocaleString('he-IL')} (${amount.toLocaleString('he-IL')} ${type === 'pages' ? 'דפי כתב יד' : 'דקות תמלול'})`;
+    if (source === 'from_balance') {
+      const avail = type === 'pages' ? Number(store.pages) || 0 : Number(store.minutes) || 0;
+      out.innerHTML =
+        avail >= amount
+          ? `<span class="text-emerald-700">תרומה מתוך היתרה הקיימת שלך — ₪0 לתשלום!</span> (יתרה זמינה: ${avail.toLocaleString('he-IL')} ${unitTxt})`
+          : `<span class="text-red-600">אין מספיק יתרה לתרומה זו</span> (יש לך ${avail.toLocaleString('he-IL')} ${unitTxt}, ביקשת ${amount.toLocaleString('he-IL')})`;
+    } else {
+      out.textContent = `עלות משוערת לתרומה: ₪${cost.toLocaleString('he-IL')} (${amount.toLocaleString('he-IL')} ${unitTxt})`;
+    }
   }
 }
 
 export async function submitSponsoredDonation(ev) {
   ev?.preventDefault();
+  const source = document.getElementById('donate-source-select')?.value || 'pay_new';
   const donorName = document.getElementById('donate-donor-name')?.value?.trim() || store.authUser?.name || 'נדבן';
   const dedicationType = document.getElementById('donate-ded-type')?.value || 'לעילוי נשמת';
   const dedicationText = document.getElementById('donate-ded-text')?.value?.trim() || 'כלל ישראל';
@@ -565,8 +676,16 @@ export async function submitSponsoredDonation(ev) {
   const topicSel = document.getElementById('donate-topic-select');
   const topic = topicSel?.options?.[topicSel.selectedIndex]?.text || 'תמלול שיעורי תורה';
   const targetTab = topicSel?.value || (resourceType === 'pages' ? 'ocr' : 'audio');
-  const totalAmount = Math.max(20, Number(document.getElementById('donate-amount-input')?.value) || 500);
-  const maxPerUser = Math.max(5, Number(document.getElementById('donate-max-per-user')?.value) || 20);
+  const totalAmount = Math.max(5, Number(document.getElementById('donate-amount-input')?.value) || 500);
+  const maxPerUser = Math.max(5, Math.min(totalAmount, Number(document.getElementById('donate-max-per-user')?.value) || 20));
+
+  if (source === 'from_balance') {
+    const avail = resourceType === 'pages' ? Number(store.pages) || 0 : Number(store.minutes) || 0;
+    if (avail < totalAmount) {
+      showToast('אין מספיק יתרה בחשבון שלך כדי לתרום כמות זו. הקטן את הכמות או בחר תשלום חדש.', 'error');
+      return;
+    }
+  }
 
   try {
     const res = await fetch('/api/donations', {
@@ -582,31 +701,45 @@ export async function submitSponsoredDonation(ev) {
         targetTab,
         totalAmount,
         maxPerUser,
+        fromBalance: source === 'from_balance',
       }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאה ביצירת התרומה');
 
-    store.totalPaidIls = (Number(store.totalPaidIls) || 0) + (Number(data.pool?.costIls) || 0);
-    store.purchaseHistory = [
-      {
-        id: `DON-${Date.now().toString(36).toUpperCase().slice(-5)}`,
-        name: `תרומת ${totalAmount} ${resourceType === 'pages' ? 'דפים' : 'דקות'} (${dedicationType} ${dedicationText})`,
-        minutes: 0,
-        pages: 0,
-        alonIssues: 0,
-        price: Number(data.pool?.costIls) || 0,
-        purchasedAt: new Date().toISOString(),
-      },
-      ...(store.purchaseHistory || []),
-    ].slice(0, 50);
+    if (source === 'from_balance') {
+      if (resourceType === 'pages') {
+        store.pages = Math.max(0, (Number(store.pages) || 0) - totalAmount);
+      } else {
+        store.minutes = Math.max(0, (Number(store.minutes) || 0) - totalAmount);
+      }
+      updateBalanceUI();
+    } else {
+      store.totalPaidIls = (Number(store.totalPaidIls) || 0) + (Number(data.pool?.costIls) || 0);
+      store.purchaseHistory = [
+        {
+          id: `DON-${Date.now().toString(36).toUpperCase().slice(-5)}`,
+          name: `תרומת ${totalAmount} ${resourceType === 'pages' ? 'דפים' : 'דקות'} (${dedicationType} ${dedicationText})`,
+          minutes: 0,
+          pages: 0,
+          alonIssues: 0,
+          price: Number(data.pool?.costIls) || 0,
+          purchasedAt: new Date().toISOString(),
+        },
+        ...(store.purchaseHistory || []),
+      ].slice(0, 50);
+    }
+
     persistState();
     renderAuthNavbarUI();
     renderPersonalAreaStats();
+    updateDonationCostPreview();
 
     await loadAndRenderFloatingDonation();
     showToast(
-      `תזכו למצוות! תרמתם ${totalAmount} ${resourceType === 'pages' ? 'דפים' : 'דקות'} (${dedicationType} ${dedicationText}). ההודעה עלתה לאוויר!`,
+      source === 'from_balance'
+        ? `תזכו למצוות! תרמתם ${totalAmount} ${resourceType === 'pages' ? 'דפים' : 'דקות'} מתוך היתרה שלכם (${dedicationType} ${dedicationText})!`
+        : `תזכו למצוות! תרמתם ${totalAmount} ${resourceType === 'pages' ? 'דפים' : 'דקות'} (${dedicationType} ${dedicationText}). ההודעה עלתה לאוויר!`,
       'success',
     );
   } catch (err) {
@@ -733,10 +866,12 @@ export function getContextualLoadingDedicationHTML(contextKey = 'chiddushim') {
     })
     .join('');
 
+  const firstType = listItems[0]?.type || 'לעילוי נשמת';
+
   return `
     <div class="kh-gen-dedication-box rounded-2xl px-4 py-3 text-center space-y-2 max-w-lg mx-auto w-full">
       <div class="flex items-center justify-center gap-2">
-        ${getMiniCandleSvg()}
+        ${getTopicAnimatedIconSvg(firstType)}
         <span class="kh-gold-3d-text font-torah text-sm sm:text-base font-bold">${escapeHtml(phrase)}:</span>
       </div>
       <ul class="space-y-1">${chipsHtml}</ul>
@@ -794,6 +929,18 @@ function getUpcomingHolidayOffer() {
   };
 }
 
+let holidayTimer = null;
+
+function getOfferEndTimeMs() {
+  // Ends at the upcoming end-of-week / 3-day rolling promo window (consistent per calendar week)
+  const now = new Date();
+  const end = new Date(now);
+  const daysToEnd = (5 - now.getDay() + 7) % 7 || 4;
+  end.setDate(now.getDate() + daysToEnd);
+  end.setHours(23, 59, 59, 0);
+  return end.getTime();
+}
+
 export function renderHolidayOfferBanner() {
   const offer = getUpcomingHolidayOffer();
   const titleEl = document.getElementById('holiday-offer-title');
@@ -812,6 +959,19 @@ export function renderHolidayOfferBanner() {
     giftBtn.disabled = claimed;
     giftBtn.textContent = claimed ? '✓ דקות המתנה כבר נאספו' : `🎁 קבל ${offer.giftMinutes} דקות מתנה`;
   }
+
+  // Live ticking countdown clock on promo offers
+  const endMs = getOfferEndTimeMs();
+  const updateOfferClock = () => {
+    const rem = Math.max(0, endMs - Date.now());
+    const text = formatRemainingTime(rem);
+    document.querySelectorAll('[data-offer-countdown]').forEach((el) => {
+      el.textContent = text;
+    });
+  };
+  updateOfferClock();
+  if (holidayTimer) clearInterval(holidayTimer);
+  holidayTimer = setInterval(updateOfferClock, 1000);
 }
 
 export function claimHolidayGift() {

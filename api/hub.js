@@ -11,8 +11,10 @@
  *  /api/voice-comments -> /api/hub?route=voice-comments
  */
 
+import accountsHandler from './_handlers/accounts.js';
 import adminHandler from './_handlers/admin.js';
 import aiFeedbackHandler from './_handlers/ai-feedback.js';
+import alonSponsorsHandler from './_handlers/alon-sponsors.js';
 import contactHandler from './_handlers/contact.js';
 import donationsHandler from './_handlers/donations.js';
 import ivrHubHandler from './_handlers/ivr-hub.js';
@@ -21,7 +23,9 @@ import voiceAuthHandler from './_handlers/voice-auth.js';
 import voiceCommentsHandler from './_handlers/voice-comments.js';
 
 const ROUTES = {
+  accounts: accountsHandler,
   admin: adminHandler,
+  'alon-sponsors': alonSponsorsHandler,
   contact: contactHandler,
   donations: donationsHandler,
   'ai-feedback': aiFeedbackHandler,

@@ -68,7 +68,10 @@
           <div class="flex items-center gap-3">
             <img src="/favicon.svg" alt="קול הספר AI" class="w-9 h-9" />
             <div>
-              <div class="font-torah text-xl font-bold text-gold-light leading-none">קול הספר AI — חדר בקרה</div>
+              <div class="flex items-center gap-2">
+                <div class="font-torah text-xl font-bold text-gold-light leading-none">קול הספר AI — חדר בקרה</div>
+                <span id="admin-role-badge" class="px-2.5 py-0.5 rounded-full bg-gold/20 border border-gold/50 text-gold-light text-[10px] font-extrabold">מנהל-על</span>
+              </div>
               <div id="last-sync-label" class="text-[11px] text-slate-400 mt-0.5">מתחבר לשרת...</div>
             </div>
           </div>
@@ -170,6 +173,59 @@
             <div id="pools-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
           </div>
         </section>
+
+        <!-- FULL USER MANAGEMENT (ADD / EDIT BALANCES & TIER / BAN / DELETE) -->
+        <section class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 class="font-torah text-2xl font-bold text-gold-light">ניהול משתמשים מלא (הוספה ידנית, יתרות, חבילות, הגבלה ומחיקה)</h2>
+              <p class="text-xs text-slate-400">שליטה מלאה בחשבונות המשתמשים — טעינת דקות/דפים/עלונים, שינוי דרגה, חסימת פרסום או מחיקה</p>
+            </div>
+          </div>
+
+          <form id="admin-add-user-form" class="grid grid-cols-2 sm:grid-cols-6 gap-2 bg-midnight p-3.5 rounded-2xl border border-slate-800 text-xs">
+            <input id="au-name" type="text" required placeholder="שם מלא *" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
+            <input id="au-email" type="email" dir="ltr" placeholder="אימייל" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white text-right" />
+            <input id="au-phone" type="tel" dir="ltr" placeholder="טלפון" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white text-right" />
+            <input id="au-mins" type="number" value="60" placeholder="דקות" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
+            <input id="au-pages" type="number" value="15" placeholder="דפים" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold transition">+ הוסף משתמש</button>
+          </form>
+
+          <div id="admin-users-list" class="space-y-2 max-h-80 overflow-y-auto text-xs"></div>
+        </section>
+
+        <!-- LIBRARY FILES & COMMENTS MODERATION -->
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
+            <h3 class="font-torah text-xl font-bold text-emerald-400">שליטה בקבצי אוצר הקהילה (הסרה / מחיקה)</h3>
+            <div id="admin-lib-items-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+          </div>
+          <div class="bg-midnight-800 rounded-3xl border border-slate-800 p-5 space-y-3">
+            <h3 class="font-torah text-xl font-bold text-sky-400">שליטה בתגובות האוצר (מחיקה ישירה)</h3>
+            <div id="admin-lib-comments-list" class="space-y-2 max-h-72 overflow-y-auto text-xs"></div>
+          </div>
+        </section>
+
+        <!-- SUB-ADMIN ROLES & PASSWORD ASSIGNMENT (SUPER-ADMIN ONLY) -->
+        <section id="sub-admins-section" class="hidden bg-midnight-800 rounded-3xl border-2 border-gold/50 p-5 space-y-4">
+          <div>
+            <h2 class="font-torah text-2xl font-bold text-gold-light">👑 ניהול דרגות מנהלים והקצאת סיסמאות</h2>
+            <p class="text-xs text-slate-400">הקצה מנהלים נוספים לפי רמת הרשאה וסיסמה ייעודית לכניסה לדשבורד זה</p>
+          </div>
+          <form id="add-subadmin-form" class="grid grid-cols-1 sm:grid-cols-4 gap-2 bg-midnight p-3.5 rounded-2xl border border-slate-800 text-xs">
+            <input id="sa-name" type="text" required placeholder="שם המנהל *" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white" />
+            <select id="sa-role" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white font-bold">
+              <option value="support">מנהל תמיכה ומשתמשים</option>
+              <option value="content">מנהל תוכן ואוצר</option>
+              <option value="billing">מנהל כספים וחבילות</option>
+              <option value="super">מנהל-על (גישה מלאה)</option>
+            </select>
+            <input id="sa-pwd" type="text" dir="ltr" required placeholder="סיסמה להקצאה *" class="px-3 py-2 rounded-xl bg-midnight-800 border border-slate-700 text-white text-center font-mono" />
+            <button type="submit" class="px-3 py-2 rounded-xl bg-gold hover:bg-amber-500 text-midnight font-extrabold transition">+ הוסף מנהל</button>
+          </form>
+          <div id="sub-admins-list" class="space-y-2 text-xs"></div>
+        </section>
       </main>
 
       <footer class="py-4 text-center text-xs text-slate-500 border-t border-slate-800" dir="ltr">
@@ -258,6 +314,80 @@
         document.getElementById('pools-list').innerHTML = pools.length
           ? pools.map((p) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2"><div><div class="font-bold text-white">${esc(p.dedication_type || p.dedicationType)} ${esc(p.dedication_text || p.dedicationText)}</div><div class="text-slate-400">${esc(p.topic)} • תורם: ${esc(p.donor_name || p.donorName)}</div></div><span class="px-2.5 py-1 rounded-lg bg-gold/20 text-gold-light font-extrabold shrink-0">נותרו ${p.remaining_amount ?? p.remainingAmount}/${p.total_amount ?? p.totalAmount}</span></div>`).join('')
           : '<div class="text-slate-500">אין תרומות פעילות כרגע.</div>';
+
+        // Admin role badge & super-admin sub-admins panel
+        const sess = data.adminSession || { isSuper: true, roleLabel: 'מנהל-על', name: 'מנהל' };
+        document.getElementById('admin-role-badge').textContent = `${sess.name} • ${sess.roleLabel}`;
+        document.getElementById('sub-admins-section').classList.toggle('hidden', !sess.isSuper);
+
+        // Render Users Management
+        const users = Array.isArray(data.users) ? data.users : [];
+        document.getElementById('admin-users-list').innerHTML = users.length
+          ? users
+              .map(
+                (u) => `<div class="p-3 rounded-xl bg-midnight border ${u.banned ? 'border-red-500/60' : 'border-slate-800'} flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-white">${esc(u.name)} ${u.banned ? '<span class="text-red-400 text-[10px]">(מושעה)</span>' : ''} ${u.restrictedFromPublishing ? '<span class="text-amber-400 text-[10px]">(מוגבל פרסום)</span>' : ''}</div>
+                    <div class="text-slate-400" dir="ltr">${esc(u.email || u.phone || u.accountKey)}</div>
+                    <div class="text-gold-light mt-0.5">יתרה: <strong>${u.minutes ?? 0}</strong> דק׳ • <strong>${u.pages ?? 0}</strong> דפים • <strong>${u.alonCredits ?? 0}</strong> עלונים • שילם: ₪${u.totalPaidIls ?? 0}</div>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <button type="button" data-u-gift="${esc(u.accountKey)}|${(u.minutes ?? 0) + 100}|${(u.pages ?? 0) + 50}|${(u.alonCredits ?? 0) + 1}" class="px-2.5 py-1 rounded-lg bg-emerald-600/25 hover:bg-emerald-600/45 text-emerald-300 font-bold">+100 דק׳ / +50 ד׳</button>
+                    <button type="button" data-u-ban="${esc(u.accountKey)}|${u.banned ? '0' : '1'}" class="px-2.5 py-1 rounded-lg bg-amber-600/25 hover:bg-amber-600/45 text-amber-300 font-bold">${u.banned ? 'בטל חסימה' : 'חסום'}</button>
+                    <button type="button" data-u-del="${esc(u.accountKey)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold">מחק</button>
+                  </div>
+                </div>`,
+              )
+              .join('')
+          : '<div class="text-slate-500">אין משתמשים רשומים בשרת עדיין. הוסף ידנית למעלה או המתן להתחברות ראשונה.</div>';
+
+        // Render Library Items Moderation
+        const libItems = Array.isArray(data.libraryItems) ? data.libraryItems : [];
+        document.getElementById('admin-lib-items-list').innerHTML = libItems.length
+          ? libItems
+              .map(
+                (it) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-white truncate">${esc(it.title)}</div>
+                    <div class="text-slate-400">מאת: ${esc(it.authorName)} • קס-${it.shortCode || 1001} • ⬇ ${it.downloads || 0}</div>
+                  </div>
+                  <button type="button" data-adm-del-lib="${esc(it.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold shrink-0">הסר קובץ</button>
+                </div>`,
+              )
+              .join('')
+          : '<div class="text-slate-500">אין קבצים באוצר.</div>';
+
+        // Render Library Comments Moderation
+        const libCmts = Array.isArray(data.libraryComments) ? data.libraryComments : [];
+        document.getElementById('admin-lib-comments-list').innerHTML = libCmts.length
+          ? libCmts
+              .map(
+                (c) => `<div class="p-3 rounded-xl bg-midnight border border-slate-800 flex items-start justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="font-bold text-gold-light">${esc(c.sender_name || 'לומד')} <span class="text-slate-500 font-normal">(#${c.comment_number || ''})</span></div>
+                    <div class="text-slate-300 break-words">${esc(c.body_text)}</div>
+                  </div>
+                  <button type="button" data-adm-del-cmt="${esc(c.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold shrink-0">מחק</button>
+                </div>`,
+              )
+              .join('')
+          : '<div class="text-slate-500">אין תגובות באוצר.</div>';
+
+        // Render Sub-Admins
+        const subAdmins = Array.isArray(data.subAdmins) ? data.subAdmins : [];
+        document.getElementById('sub-admins-list').innerHTML = subAdmins.length
+          ? subAdmins
+              .map(
+                (sa) => `<div class="p-3 rounded-xl bg-midnight border border-gold/30 flex items-center justify-between gap-2">
+                  <div>
+                    <div class="font-bold text-white">${esc(sa.name)} — <span class="text-gold-light">${esc(sa.roleLabel)}</span></div>
+                    <div class="text-slate-400 font-mono" dir="ltr">סיסמה: ${esc(sa.password)}</div>
+                  </div>
+                  <button type="button" data-del-subadmin="${esc(sa.id)}" class="px-2.5 py-1 rounded-lg bg-red-600/25 hover:bg-red-600/45 text-red-300 font-bold">הסר הרשאה</button>
+                </div>`,
+              )
+              .join('')
+          : '<div class="text-slate-500">עדיין לא הוקצו מנהלים נוספים.</div>';
 
         return true;
       }
@@ -390,6 +520,123 @@
           toast('הכלל נמחק.');
           fetchOverview();
         }
+      });
+
+      document.getElementById('admin-add-user-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({
+            action: 'admin_add_user',
+            name: document.getElementById('au-name').value.trim(),
+            email: document.getElementById('au-email').value.trim(),
+            phone: document.getElementById('au-phone').value.trim(),
+            minutes: Number(document.getElementById('au-mins').value) || 60,
+            pages: Number(document.getElementById('au-pages').value) || 15,
+          }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d.ok) {
+          e.target.reset();
+          toast('המשתמש נוסף בהצלחה!');
+          fetchOverview();
+        } else {
+          toast(d.error || 'שגיאה בהוספת משתמש');
+        }
+      });
+
+      document.getElementById('admin-users-list').addEventListener('click', async (e) => {
+        const giftBtn = e.target.closest('[data-u-gift]');
+        if (giftBtn) {
+          const [accountKey, minutes, pages, alonCredits] = giftBtn.getAttribute('data-u-gift').split('|');
+          await fetch('/api/admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+            body: JSON.stringify({ action: 'admin_update_user', accountKey, minutes: Number(minutes), pages: Number(pages), alonCredits: Number(alonCredits) }),
+          });
+          toast('היתרות עודכנו למשתמש!');
+          return fetchOverview();
+        }
+        const banBtn = e.target.closest('[data-u-ban]');
+        if (banBtn) {
+          const [accountKey, banFlag] = banBtn.getAttribute('data-u-ban').split('|');
+          await fetch('/api/admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+            body: JSON.stringify({ action: 'admin_update_user', accountKey, banned: banFlag === '1' }),
+          });
+          toast(banFlag === '1' ? 'המשתמש נחסם.' : 'החסימה בוטלה.');
+          return fetchOverview();
+        }
+        const delBtn = e.target.closest('[data-u-del]');
+        if (delBtn && confirm('למחוק משתמש זה לצמיתות?')) {
+          await fetch('/api/admin', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+            body: JSON.stringify({ action: 'admin_delete_user', accountKey: delBtn.getAttribute('data-u-del') }),
+          });
+          toast('המשתמש נמחק.');
+          return fetchOverview();
+        }
+      });
+
+      document.getElementById('admin-lib-items-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-adm-del-lib]');
+        if (!btn || !confirm('להסיר קובץ זה מאוצר הקהילה?')) return;
+        await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'admin_delete_library_item', id: btn.getAttribute('data-adm-del-lib') }),
+        });
+        toast('הקובץ הוסר מהאוצר.');
+        fetchOverview();
+      });
+
+      document.getElementById('admin-lib-comments-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-adm-del-cmt]');
+        if (!btn || !confirm('למחוק תגובה זו?')) return;
+        await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'admin_delete_library_comment', commentId: btn.getAttribute('data-adm-del-cmt') }),
+        });
+        toast('התגובה נמחקה.');
+        fetchOverview();
+      });
+
+      document.getElementById('add-subadmin-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const res = await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({
+            action: 'admin_add_subadmin',
+            name: document.getElementById('sa-name').value.trim(),
+            role: document.getElementById('sa-role').value,
+            subPassword: document.getElementById('sa-pwd').value.trim(),
+          }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d.ok) {
+          e.target.reset();
+          toast('מנהל חדש נוסף בהצלחה!');
+          fetchOverview();
+        } else {
+          toast(d.error || 'שגיאה בהוספת מנהל');
+        }
+      });
+
+      document.getElementById('sub-admins-list').addEventListener('click', async (e) => {
+        const btn = e.target.closest('[data-del-subadmin]');
+        if (!btn || !confirm('להסיר הרשאת מנהל זו?')) return;
+        await fetch('/api/admin', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Password': adminPwd },
+          body: JSON.stringify({ action: 'admin_delete_subadmin', id: btn.getAttribute('data-del-subadmin') }),
+        });
+        toast('הרשאת המנהל הוסרה.');
+        fetchOverview();
       });
 
       if (adminPwd) fetchOverview();

@@ -26,6 +26,7 @@ import { renderLiveA4Canvas } from './alon-canvas-editor.js';
 import { compressImageForOcr } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { renderAlonCitiesPreview } from '../ui/parasha-bar.js';
+import { getActiveOwnerId } from './auth-billing.js';
 import { renderLoadingDedicationSlot } from './community-features.js';
 import { showToast } from '../ui/toast.js';
 import { addToHistory } from './history-drawer.js';
@@ -352,10 +353,259 @@ export function addManualReadyArticle({ tag, title, content, page, layoutStyle =
   showToast(`המאמר "${cleanTitle}" נוסף ישירות לעמוד ${targetPage}!`, 'success');
 }
 
+let pendingAlonSponsors = [];
+let registeredAlonim = [];
+
+function getAlonSponsorPricingClient(scope, issuesRaw) {
+  const issues = Math.min(12, Math.max(1, Math.round(Number(issuesRaw) || 1)));
+  const map = {
+    '1_page': { label: 'עמוד 1 בעלון', unit: 18, credit: 12, fullCover: false },
+    '2_pages': { label: '2 עמודים בעלון', unit: 32, credit: 19, fullCover: true },
+    full_issue: { label: 'גיליון שלם', unit: 55, credit: 19, fullCover: true },
+  };
+  const c = map[scope] || map['1_page'];
+  const disc = issues >= 4 ? 0.15 : issues >= 2 ? 0.1 : 0;
+  const total = Math.max(10, Math.round(c.unit * issues * (1 - disc)));
+  return { ...c, issues, total, discPct: Math.round(disc * 100) };
+}
+
+export async function loadAlonSponsorsQueue() {
+  const ownerId = getActiveOwnerId();
+  const cfg = store.alonConfig;
+
+  // Register this user's Alon in the site directory automatically so donors can sponsor it
+  if (cfg?.newsletterName?.trim()) {
+    fetch('/api/alon-sponsors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'register_alon',
+        ownerId,
+        newsletterName: cfg.newsletterName,
+        communityName: cfg.communityName,
+      }),
+    }).catch(() => {});
+  }
+
+  try {
+    const res = await fetch(`/api/alon-sponsors?ownerId=${encodeURIComponent(ownerId)}`);
+    const data = await res.json().catch(() => ({}));
+    registeredAlonim = Array.isArray(data.alonim) ? data.alonim : [];
+    pendingAlonSponsors = Array.isArray(data.pendingSponsors) ? data.pendingSponsors : [];
+  } catch {
+    // offline fallback
+  }
+
+  // Populate donor modal Alon dropdown (ONLY registered Alonim from the site!)
+  const sel = document.getElementById('alon-sponsor-target-select');
+  if (sel && registeredAlonim.length > 0) {
+    const prev = sel.value;
+    sel.innerHTML = registeredAlonim
+      .map(
+        (a) =>
+          `<option value="${a.alonId}">${String(a.newsletterName).replace(/</g, '&lt;')} — ${String(a.communityName || '').replace(/</g, '&lt;')}</option>`,
+      )
+      .join('');
+    if (prev && registeredAlonim.some((a) => a.alonId === prev)) sel.value = prev;
+  }
+
+  // Render owner's waiting paid dedications queue (FIFO order)
+  const queueBox = document.getElementById('alon-pending-sponsors-box');
+  if (queueBox) {
+    if (pendingAlonSponsors.length === 0) {
+      queueBox.classList.add('hidden');
+    } else {
+      const next = pendingAlonSponsors[0];
+      // Auto-prefill the #1 waiting dedication directly into the Alon form!
+      cfg.dedicationType = next.dedicationType || 'לעילוי נשמת';
+      cfg.dedicationText = next.dedicationText || '';
+      const typeEl = document.getElementById('alon-dedication-type');
+      const textEl = document.getElementById('alon-dedication-text');
+      if (typeEl) typeEl.value = cfg.dedicationType;
+      if (textEl) textEl.value = cfg.dedicationText;
+
+      queueBox.classList.remove('hidden');
+      queueBox.innerHTML = `
+        <div class="rounded-2xl bg-midnight text-white border-2 border-gold p-4 space-y-2.5 text-xs shadow-elevated">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="font-extrabold text-gold-light">🕯️ מחכות לך ${pendingAlonSponsors.length} הקדשות בתשלום לעלון שלך! (חובה לכלול בגיליון)</div>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 text-[10px] font-extrabold">
+              ${next.fullCover ? 'מכסה 100% מעלות העלון השבוע!' : `זיכוי ₪${next.creditIls} להפקת העלון`}
+            </span>
+          </div>
+          <div class="space-y-1.5">
+            ${pendingAlonSponsors
+              .slice(0, 4)
+              .map(
+                (s, idx) => `<div class="p-2.5 rounded-xl ${idx === 0 ? 'bg-gold/20 border border-gold/60' : 'bg-white/5 border border-white/10'} flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <span class="font-mono text-gold-light font-extrabold ml-1">#${idx + 1} בתור</span>
+                    <strong>${String(s.dedicationType).replace(/</g, '&lt;')} ${String(s.dedicationText).replace(/</g, '&lt;')}</strong>
+                    <span class="text-slate-300"> (${s.scopeLabel} • גיליון ${s.issueIndex}/${s.totalIssues})</span>
+                  </div>
+                  <span class="text-[10px] text-emerald-300 font-bold">${idx === 0 ? '✓ הוטמע אוטומטית בגיליון זה' : 'ממתין לגיליון הבא'}</span>
+                </div>`,
+              )
+              .join('')}
+          </div>
+          <p class="text-[11px] text-amber-200">שימו לב: ההקדשה #1 בתור כבר הוזנה אוטומטית בעלון. לא ניתן להפיק או לייצא את העלון ללא ההקדשה של התורם.</p>
+        </div>`;
+    }
+  }
+}
+
+function enforcePendingAlonDedication() {
+  if (pendingAlonSponsors.length === 0) return true;
+  const next = pendingAlonSponsors[0];
+  const curText = (document.getElementById('alon-dedication-text')?.value || store.alonConfig.dedicationText || '').trim();
+  if (!curText || !curText.includes(next.dedicationText.slice(0, 8))) {
+    store.alonConfig.dedicationType = next.dedicationType;
+    store.alonConfig.dedicationText = next.dedicationText;
+    const typeEl = document.getElementById('alon-dedication-type');
+    const textEl = document.getElementById('alon-dedication-text');
+    if (typeEl) typeEl.value = next.dedicationType;
+    if (textEl) textEl.value = next.dedicationText;
+    showToast(
+      `חובה לכלול את ההקדשה בתשלום שמחכה בתור (#1: ${next.dedicationType} ${next.dedicationText})! היא שוחזרה אוטומטית לתוך העלון.`,
+      'error',
+    );
+    return false;
+  }
+  return true;
+}
+
+export function openSponsorAlonModal() {
+  loadAlonSponsorsQueue();
+  updateAlonSponsorPricePreview();
+  const modal = document.getElementById('alon-sponsor-modal');
+  modal?.classList.remove('hidden');
+  modal?.classList.add('flex');
+}
+
+export function closeSponsorAlonModal() {
+  const modal = document.getElementById('alon-sponsor-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
+export function updateAlonSponsorPricePreview() {
+  const scope = document.getElementById('alon-sponsor-scope')?.value || '1_page';
+  const issues = Number(document.getElementById('alon-sponsor-issues')?.value) || 1;
+  const p = getAlonSponsorPricingClient(scope, issues);
+  const el = document.getElementById('alon-sponsor-price-preview');
+  if (el) {
+    el.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <div class="font-bold text-midnight">${p.label} × ${p.issues} ${p.issues === 1 ? 'גיליון' : 'גיליונות'}${p.discPct ? ` (כולל ${p.discPct}% הנחת כמות)` : ''}</div>
+          <div class="text-[11px] text-emerald-700 font-semibold">${p.fullCover ? 'מכסה לבעל העלון 100% מעלות ההפקה!' : `מזכה את בעל העלון ב-₪${p.credit} לגיליון`}</div>
+        </div>
+        <div class="text-2xl font-extrabold text-midnight">₪${p.total}</div>
+      </div>`;
+  }
+}
+
+export async function submitAlonSponsorship(ev) {
+  ev?.preventDefault();
+  const alonId = document.getElementById('alon-sponsor-target-select')?.value || '';
+  const donorName = document.getElementById('alon-sponsor-donor')?.value?.trim() || store.authUser?.name || 'נדבן';
+  const dedicationType = document.getElementById('alon-sponsor-ded-type')?.value || 'לעילוי נשמת';
+  const dedicationText = document.getElementById('alon-sponsor-ded-text')?.value?.trim() || '';
+  const scope = document.getElementById('alon-sponsor-scope')?.value || '1_page';
+  const issuesCount = Number(document.getElementById('alon-sponsor-issues')?.value) || 1;
+
+  if (!alonId || !dedicationText) {
+    showToast('בחר עלון מהרשימה והזן את פרטי ההקדשה', 'error');
+    return;
+  }
+
+  try {
+    const res = await fetch('/api/alon-sponsors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'sponsor',
+        alonId,
+        donorName,
+        dedicationType,
+        dedicationText,
+        scope,
+        issuesCount,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) throw new Error(data.error || 'שגיאה ביצירת ההקדשה לעלון');
+
+    closeSponsorAlonModal();
+    await loadAlonSponsorsQueue();
+    showToast(
+      `תזכו למצוות! ההקדשה לעלון נרשמה בתור ל-${issuesCount} ${issuesCount === 1 ? 'גיליון' : 'גיליונות'} (₪${data.pricing?.totalPriceIls || ''}) ותוטמע אוטומטית בגיליון הבא!`,
+      'success',
+    );
+  } catch (err) {
+    showToast(err.message || 'שגיאה בשמירת הקדשת העלון', 'error');
+  }
+}
+
+export function openAlonPostDraftModal() {
+  const modal = document.getElementById('alon-post-draft-modal');
+  const infoEl = document.getElementById('alon-post-draft-cost-info');
+  if (!modal) return;
+
+  const hasFullSponsorCover = pendingAlonSponsors.length > 0 && pendingAlonSponsors[0].fullCover;
+  const partialCredit = pendingAlonSponsors.length > 0 ? pendingAlonSponsors[0].creditIls : 0;
+  const credits = Number(store.alonCredits) || 0;
+  const remainingAfter = hasFullSponsorCover ? credits : Math.max(0, credits - 1);
+
+  if (infoEl) {
+    infoEl.innerHTML = `
+      <div class="grid grid-cols-2 gap-2.5 text-center">
+        <div class="p-3 rounded-2xl bg-gold-soft border border-gold-border">
+          <div class="text-[11px] text-slate-600 font-bold">עלות ייצוא הגיליון</div>
+          <div class="text-lg font-extrabold text-midnight mt-0.5">${
+            hasFullSponsorCover
+              ? '₪0 (מכוסה ע״י הקדשה!)'
+              : credits > 0
+                ? '1 קרדיט גיליון'
+                : partialCredit > 0
+                  ? `₪${Math.max(0, 19 - partialCredit)} (אחרי זיכוי הקדשה)`
+                  : '₪19 (גיליון בודד)'
+          }</div>
+        </div>
+        <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200">
+          <div class="text-[11px] text-emerald-800 font-bold">יתרה לאחר הייצוא</div>
+          <div class="text-lg font-extrabold text-emerald-700 mt-0.5">${remainingAfter} גיליונות</div>
+        </div>
+      </div>`;
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+export function closeAlonPostDraftModal() {
+  const modal = document.getElementById('alon-post-draft-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+}
+
 export function renderAlonBuilderUI() {
   const cfg = store.alonConfig;
   const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
   const palette = resolveAlonPalette(cfg);
+
+  // Auto-bind Alon weekly owner ID from logged-in account!
+  if (store.authUser && (store.authUser.email || store.authUser.phone)) {
+    cfg.ownerContact = store.authUser.email || store.authUser.phone;
+  }
+  const autoBadge = document.getElementById('alon-auto-owner-badge');
+  if (autoBadge) {
+    autoBadge.textContent = cfg.ownerContact
+      ? `✓ מזוהה אוטומטית מהחשבון שלך: ${cfg.ownerContact}`
+      : 'התחבר לחשבון שלך כדי לשמור את העלון השבועי אוטומטית';
+  }
+
+  loadAlonSponsorsQueue();
 
   const setVal = (id, val) => {
     const el = document.getElementById(id);
@@ -845,6 +1095,8 @@ export async function generateFullAlonDraft() {
     return;
   }
 
+  if (!enforcePendingAlonDedication()) return;
+
   const btn = document.getElementById('btn-generate-alon');
   const overlay = document.getElementById('alon-loading-box');
   if (btn) btn.disabled = true;
@@ -923,7 +1175,8 @@ ${sectionsSpec}
     persistState();
     renderLiveA4Canvas();
     document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
-    showToast(`העלון ל${parasha} נפתח בעורך ה-A4 החי! לחץ על כל טקסט לעריכה או גרור כל אלמנט.`, 'success');
+    showToast(`העלון ל${parasha} נוצר בהצלחה!`, 'success');
+    openAlonPostDraftModal();
   } catch (err) {
     showToast(`שגיאה ביצירת העלון: ${err.message}`, 'error');
   } finally {
@@ -1014,6 +1267,8 @@ export function closeAlonLivePreview() {
 
 export function exportApprovedAlonPdf() {
   syncAlonFormToStore();
+  if (!enforcePendingAlonDedication()) return;
+
   const cfg = store.alonConfig;
   const hasContent = (cfg.blocks && cfg.blocks.length > 0) || (cfg.generatedSections && cfg.generatedSections.length > 0);
   if (!hasContent) {
@@ -1021,16 +1276,28 @@ export function exportApprovedAlonPdf() {
     return;
   }
 
-  if (store.alonCredits < 1 && !store.paymentMethodConnected) {
-    showToast('להורדת ה-PDF המוכן להדפסה יש לחבר כרטיס אשראי / נדרים פלוס או לרכוש חבילת גיליונות!', 'error');
+  const activeSponsor = pendingAlonSponsors.length > 0 ? pendingAlonSponsors[0] : null;
+  const isCoveredBySponsor = Boolean(activeSponsor?.fullCover);
+
+  if (!isCoveredBySponsor && store.alonCredits < 1 && !store.paymentMethodConnected) {
+    showToast('להורדת ה-PDF המוכן להדפסה יש לחבר אמצעי תשלום או לרכוש חבילת גיליונות!', 'error');
     openCheckoutModal('תוסף עלון שבת PRO (4 גיליונות בחודש)', 0, 0, 49, 4);
     return;
   }
 
   const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
-  if (store.alonCredits > 0) {
+  if (!isCoveredBySponsor && store.alonCredits > 0) {
     store.alonCredits = Math.max(0, store.alonCredits - 1);
   }
+  if (activeSponsor) {
+    fetch('/api/alon-sponsors', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'consume', sponsorIds: [activeSponsor.id], ownerId: getActiveOwnerId() }),
+    }).catch(() => {});
+    pendingAlonSponsors = pendingAlonSponsors.filter((s) => s.id !== activeSponsor.id);
+  }
+  closeAlonPostDraftModal();
   persistState();
   updateBalanceUI();
 

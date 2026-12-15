@@ -13,6 +13,7 @@
  *  - POST /api/library { action: 'report', id, reason }
  */
 
+import { pushUserNotification } from './_handlers/accounts.js';
 import { applyCors, checkRateLimit } from './_lib/security.js';
 
 const MAX_COMMENT_CHARS = 400;
@@ -380,9 +381,15 @@ export default async function handler(req, res) {
       }
 
       const target = globalThis.__KH_LIBRARY_ITEMS.find((i) => i.id === id);
+      const parentId = String(body.parentId || '').trim() || null;
+      const existingForItem = globalThis.__KH_LIBRARY_COMMENTS.filter((c) => c.item_id === id);
+      const commentNumber = existingForItem.length + 1;
+
       const commentObj = {
         id: `cmt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         item_id: id,
+        parent_id: parentId,
+        comment_number: commentNumber,
         item_owner_id: target?.ownerId || '',
         item_owner_phone: target?.ownerPhone || '',
         sender_name: senderName,
@@ -392,9 +399,16 @@ export default async function handler(req, res) {
         created_at: new Date().toISOString(),
       };
 
-      globalThis.__KH_LIBRARY_COMMENTS.unshift(commentObj);
+      globalThis.__KH_LIBRARY_COMMENTS.push(commentObj);
       if (target) {
-        target.commentsCount = (Number(target.commentsCount) || 0) + 1;
+        target.commentsCount = Math.max((Number(target.commentsCount) || 0) + 1, commentNumber);
+        if (target.ownerId && target.ownerId !== 'system_seed') {
+          pushUserNotification(target.ownerId, {
+            title: `תגובה חדשה (#${commentNumber}) על "${target.title}"`,
+            body: `${senderName}: "${message.slice(0, 140)}"`,
+            libraryItemId: target.id,
+          });
+        }
       }
 
       if (sb) {

@@ -166,39 +166,31 @@ export function renderLibraryGrid() {
       const isPrivate = item.visibility === 'private';
       const comments = Array.isArray(item.recentComments) ? item.recentComments : [];
       const totalComments = Math.max(Number(item.commentsCount) || 0, comments.length);
-      const isRecThis = voiceRecordingItemId === item.id;
 
-      const commentsHtml = comments.length
-        ? comments
-            .slice(0, 5)
-            .map(
-              (c) => `<div class="bg-alabaster rounded-xl px-2.5 py-1.5 border border-slate-200/70 text-[11px] flex items-start justify-between gap-2">
-                <div>
-                  <span class="font-bold text-midnight">${escapeHtml(c.sender_name || c.senderName || 'לומד')}:</span>
-                  ${c.source_type && c.source_type !== 'text' ? '<span class="text-[9px] bg-gold-soft text-gold-amber px-1 rounded font-bold">🎙 קולי</span> ' : ''}
-                  <span class="text-slate-700">${escapeHtml(c.body_text || c.message || '')}</span>
-                </div>
-                ${isMine ? `<button type="button" data-lib-del-comment="${escapeHtml(c.id)}|${escapeHtml(item.id)}" class="text-[10px] text-red-500 hover:underline shrink-0">מחק</button>` : ''}
-              </div>`,
-            )
-            .join('')
-        : '<div class="text-[11px] text-slate-400">עדיין אין תגובות. השאר תגובה בכתב או בהקלטה קולית!</div>';
-
-      return `<article class="bg-white rounded-3xl border ${isPrivate ? 'border-slate-300 bg-slate-50/40' : isMine ? 'border-gold shadow-md' : 'border-slate-200 shadow-soft'} p-5 flex flex-col justify-between gap-4">
+      return `<article class="bg-white rounded-3xl border ${isPrivate ? 'border-slate-300 bg-slate-50/40' : isMine ? 'border-gold shadow-md' : 'border-slate-200 shadow-soft'} hover:border-gold transition p-5 flex flex-col justify-between gap-4">
         <div class="space-y-2.5">
           <div class="flex items-center justify-between gap-2 flex-wrap">
             <div class="flex items-center gap-1.5 flex-wrap">
               <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-gold-soft text-gold-amber border border-gold-border">${escapeHtml(item.category)}</span>
-              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-midnight text-gold-light border border-gold/50" title="סימן מזהה עברי לחיפוש באתר ולתגובה בטלפון">מזהה: קס-${item.shortCode || 1001}</span>`}
+              ${isPrivate ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-slate-800 text-white">🔒 אוצר אישי (פרטי)</span>' : `<span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-midnight text-gold-light border border-gold/50" title="קוד מזהה למציאה באוצר ולתגובה בטלפון">קוד: קס-${item.shortCode || 1001}</span>`}
             </div>
             <div class="flex items-center gap-1.5">
+              ${
+                !isPrivate
+                  ? `<button type="button" data-lib-open-reader="${escapeHtml(item.id)}" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 transition" title="לחץ לקריאה ולתגובות">
+                      💬 ${totalComments} תגובות
+                    </button>`
+                  : ''
+              }
               <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-midnight text-gold-light">
                 ⬇ <span data-lib-dl-count="${escapeHtml(item.id)}">${Number(item.downloads) || 0}</span>
               </span>
             </div>
           </div>
 
-          <h3 class="font-torah text-xl font-bold text-midnight leading-snug">${escapeHtml(item.title)}</h3>
+          <button type="button" data-lib-open-reader="${escapeHtml(item.id)}" class="block text-right w-full group">
+            <h3 class="font-torah text-xl font-bold text-midnight group-hover:text-gold-amber leading-snug transition">${escapeHtml(item.title)}</h3>
+          </button>
           <p class="text-xs text-slate-600 leading-relaxed">${escapeHtml(item.summary)}</p>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
@@ -207,16 +199,19 @@ export function renderLibraryGrid() {
           </div>
         </div>
 
-        <div class="space-y-3 pt-3 border-t border-slate-100">
-          <!-- Download PDF / Word / Open -->
+        <div class="space-y-2.5 pt-3 border-t border-slate-100">
+          <button type="button" data-lib-open-reader="${escapeHtml(item.id)}" class="w-full py-2.5 px-3 rounded-xl bg-gradient-to-l from-midnight via-midnight-700 to-midnight hover:opacity-95 text-gold-light text-xs font-extrabold transition flex items-center justify-center gap-2">
+            📖 פתח לקריאה מלאה ${!isPrivate ? `והצטרף לדיון (${totalComments})` : ''}
+          </button>
+
           <div class="grid grid-cols-3 gap-1.5">
-            <button type="button" data-lib-download-pdf="${escapeHtml(item.id)}" class="py-2 px-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">
+            <button type="button" data-lib-download-pdf="${escapeHtml(item.id)}" class="py-1.5 px-2 rounded-xl bg-slate-100 hover:bg-midnight hover:text-gold-light text-midnight text-[11px] font-extrabold transition">
               הורד PDF
             </button>
-            <button type="button" data-lib-download-word="${escapeHtml(item.id)}" class="py-2 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-midnight text-xs font-bold transition">
+            <button type="button" data-lib-download-word="${escapeHtml(item.id)}" class="py-1.5 px-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-midnight text-[11px] font-bold transition">
               הורד Word
             </button>
-            <button type="button" data-lib-open-editor="${escapeHtml(item.id)}" class="py-2 px-2 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight text-xs font-bold transition">
+            <button type="button" data-lib-open-editor="${escapeHtml(item.id)}" class="py-1.5 px-2 rounded-xl bg-gold-soft hover:bg-gold/20 border border-gold-border text-midnight text-[11px] font-bold transition">
               פתח בעורך
             </button>
           </div>
@@ -235,30 +230,280 @@ export function renderLibraryGrid() {
                   <button type="button" data-lib-report="${escapeHtml(item.id)}" class="text-[10px] text-slate-400 hover:text-red-600 transition">דווח על תוכן</button>
                 </div>`
           }
-
-          ${
-            !isPrivate
-              ? `<div class="space-y-1.5 pt-2 border-t border-slate-100">
-                  <div class="text-[11px] font-bold text-midnight flex items-center justify-between">
-                    <span>תגובות ודיון (${totalComments})</span>
-                    ${totalComments > 5 ? `<button type="button" data-lib-load-more="${escapeHtml(item.id)}" class="text-gold-amber hover:underline text-[10px]">טען עוד תגובות</button>` : ''}
-                  </div>
-                  <div id="lib-comments-${escapeHtml(item.id)}" class="space-y-1 max-h-32 overflow-y-auto">${commentsHtml}</div>
-                  <form data-lib-note-form="${escapeHtml(item.id)}" class="flex items-center gap-1 pt-1">
-                    <input type="text" name="senderName" placeholder="שמך" value="${escapeHtml(store.authUser?.name || '')}" class="w-16 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] focus:border-gold focus:outline-none" />
-                    <input type="text" name="message" maxlength="400" placeholder="תגובה (עד 400 תווים)..." class="flex-1 px-2 py-1.5 rounded-lg border border-slate-200 text-[11px] focus:border-gold focus:outline-none min-w-0" />
-                    <button type="button" data-lib-voice-rec="${escapeHtml(item.id)}" title="הקלט תגובה קולית (עד 45 שניות)" class="px-2 py-1.5 rounded-lg ${isRecThis ? 'bg-red-600 text-white animate-pulse' : 'bg-slate-100 hover:bg-gold-soft text-midnight'} text-[11px] font-bold shrink-0 transition">
-                      ${isRecThis ? `⏹ ${voiceSeconds}ש׳` : '🎙'}
-                    </button>
-                    <button type="submit" class="px-2.5 py-1.5 rounded-lg bg-gold hover:bg-gold-amber text-white text-[11px] font-bold shrink-0 transition">שלח</button>
-                  </form>
-                </div>`
-              : ''
-          }
         </div>
       </article>`;
     })
     .join('');
+}
+
+/* ==================== FULL-SCREEN READER & THREADED NEWS-STYLE COMMENTS ==================== */
+
+let activeReaderItemId = null;
+let replyingToComment = null;
+
+function formatReaderBody(text) {
+  return String(text || '')
+    .split('\n')
+    .map((line) => {
+      const t = line.trim();
+      if (!t) return '<div class="h-3"></div>';
+      if (t.startsWith('##')) {
+        return `<h3 class="font-torah text-2xl font-bold text-midnight mt-5 mb-2 border-b border-gold-border/60 pb-1">${escapeHtml(t.replace(/^#+\s*/, ''))}</h3>`;
+      }
+      return `<p class="font-torah text-lg leading-[1.95] text-slate-800">${escapeHtml(t)}</p>`;
+    })
+    .join('');
+}
+
+function renderCommentTreeHtml(comments, itemId, isMine, parentId = null, depth = 0) {
+  const children = comments.filter((c) => (c.parent_id || null) === parentId);
+  if (children.length === 0) return '';
+
+  return children
+    .map((c, idx) => {
+      const num = c.comment_number || idx + 1;
+      const dt = c.created_at ? new Date(c.created_at) : new Date();
+      const timeStr = dt.toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' });
+      const dateStr = dt.toLocaleDateString('he-IL');
+      const sender = escapeHtml(c.sender_name || c.senderName || 'לומד תורה');
+      const body = escapeHtml(c.body_text || c.message || '');
+      const indentCls = depth > 0 ? 'mr-5 sm:mr-8 border-r-2 border-gold/60 pr-3 mt-2' : 'mt-3';
+
+      return `<div class="${indentCls}">
+        <div class="rounded-2xl ${depth > 0 ? 'bg-gold-soft/45' : 'bg-alabaster'} border border-slate-200/80 p-3.5 space-y-1.5 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-lg bg-midnight text-gold-light font-mono text-[10px] font-extrabold">#${num}</span>
+              <span class="font-extrabold text-midnight">${sender}</span>
+              ${c.source_type && c.source_type !== 'text' ? '<span class="text-[10px] bg-gold-soft text-gold-amber px-1.5 py-0.5 rounded font-bold">🎙 קולי</span>' : ''}
+            </div>
+            <div class="flex items-center gap-2.5 text-[11px] text-slate-400">
+              <span dir="ltr">${timeStr} • ${dateStr}</span>
+              <button type="button" data-reader-reply="${escapeHtml(c.id)}|${num}|${sender}" class="text-gold-amber hover:underline font-bold">↩️ השב</button>
+              ${isMine ? `<button type="button" data-reader-del-comment="${escapeHtml(c.id)}|${escapeHtml(itemId)}" class="text-red-500 hover:underline font-bold">🗑 מחק</button>` : ''}
+            </div>
+          </div>
+          <p class="text-slate-700 leading-relaxed whitespace-pre-wrap">${body}</p>
+        </div>
+        ${renderCommentTreeHtml(comments, itemId, isMine, c.id, Math.min(depth + 1, 3))}
+      </div>`;
+    })
+    .join('');
+}
+
+export async function openLibraryReader(itemId, { justUploaded = false } = {}) {
+  let item = libraryItems.find((i) => i.id === itemId);
+  if (!item) {
+    await loadLibraryItems();
+    item = libraryItems.find((i) => i.id === itemId);
+  }
+  if (!item) return;
+
+  activeReaderItemId = item.id;
+  replyingToComment = null;
+
+  const modal = document.getElementById('library-reader-modal');
+  if (!modal) return;
+
+  const myId = getActiveOwnerId();
+  const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+  const isPrivate = item.visibility === 'private';
+
+  try {
+    const res = await fetch(`/api/library?action=comments&itemId=${encodeURIComponent(item.id)}&page=1&limit=100`);
+    const data = await res.json().catch(() => ({}));
+    if (Array.isArray(data.comments)) {
+      item.recentComments = data.comments;
+      item.commentsCount = Math.max(Number(item.commentsCount) || 0, data.comments.length);
+    }
+  } catch {
+    // keep cached comments
+  }
+
+  const codeLabel = `קס-${item.shortCode || 1001} (KS-${item.shortCode || 1001})`;
+  const uploadBanner = document.getElementById('reader-upload-banner');
+  if (uploadBanner) {
+    if (justUploaded) {
+      uploadBanner.classList.remove('hidden');
+      uploadBanner.innerHTML = `
+        <div class="rounded-2xl bg-emerald-50 border-2 border-emerald-400 p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="space-y-0.5">
+            <div class="font-extrabold text-emerald-900 text-sm">🎉 הקובץ הועלה בהצלחה ונפתח עבורך באוצר!</div>
+            <div class="text-emerald-800">קוד למציאה מהירה באתר ובטלפון: <strong class="font-mono bg-white px-2 py-0.5 rounded border border-emerald-300 text-midnight">${codeLabel}</strong> • קטגוריה: <strong>${escapeHtml(item.category)}</strong></div>
+          </div>
+          <button type="button" id="btn-copy-lib-code" class="px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-extrabold transition">📋 העתק קוד למציאה</button>
+        </div>`;
+      document.getElementById('btn-copy-lib-code')?.addEventListener('click', () => {
+        navigator.clipboard?.writeText(`קס-${item.shortCode || 1001}`);
+        showToast(`הקוד קס-${item.shortCode || 1001} הועתק ללוח!`, 'success');
+      });
+    } else {
+      uploadBanner.classList.add('hidden');
+    }
+  }
+
+  const setHtml = (id, html) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = html;
+  };
+  const setTxt = (id, txt) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = txt;
+  };
+
+  setTxt('reader-title', item.title);
+  setTxt('reader-meta', `מאת: ${item.authorName} • ${item.category} • קוד: קס-${item.shortCode || 1001}`);
+  setHtml('reader-body', formatReaderBody(item.content));
+
+  const actionsEl = document.getElementById('reader-actions');
+  if (actionsEl) {
+    actionsEl.innerHTML = `
+      <button type="button" data-lib-download-pdf="${escapeHtml(item.id)}" class="px-3.5 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-xs font-extrabold transition">📄 הורד PDF</button>
+      <button type="button" data-lib-download-word="${escapeHtml(item.id)}" class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-midnight text-xs font-bold transition">📝 הורד Word</button>
+      <button type="button" data-lib-open-editor="${escapeHtml(item.id)}" class="px-3.5 py-2 rounded-xl bg-gold-soft hover:bg-gold/25 border border-gold-border text-midnight text-xs font-bold transition">✏️ פתח בעורך</button>
+    `;
+  }
+
+  const commentsWrap = document.getElementById('reader-comments-section');
+  if (commentsWrap) {
+    commentsWrap.classList.toggle('hidden', isPrivate);
+  }
+
+  renderReaderComments(item, isMine);
+
+  const nameIn = document.getElementById('reader-comment-name');
+  if (nameIn && !nameIn.value && store.authUser?.name) {
+    nameIn.value = store.authUser.name;
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+}
+
+export function closeLibraryReader() {
+  const modal = document.getElementById('library-reader-modal');
+  modal?.classList.add('hidden');
+  modal?.classList.remove('flex');
+  activeReaderItemId = null;
+  replyingToComment = null;
+}
+
+export function renderReaderComments(item, isMine) {
+  const listEl = document.getElementById('reader-comments-list');
+  const countEl = document.getElementById('reader-comments-total');
+  const replyChip = document.getElementById('reader-reply-indicator');
+  if (!listEl || !item) return;
+
+  const comments = Array.isArray(item.recentComments) ? item.recentComments : [];
+  const sorted = [...comments].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  sorted.forEach((c, i) => {
+    if (!c.comment_number) c.comment_number = i + 1;
+  });
+
+  if (countEl) {
+    countEl.textContent = `סה״כ ${sorted.length} תגובות בעמוד זה`;
+  }
+
+  if (replyChip) {
+    if (replyingToComment) {
+      replyChip.classList.remove('hidden');
+      replyChip.innerHTML = `<span>↩️ משיב לתגובה <strong>#${replyingToComment.number}</strong> של <strong>${escapeHtml(replyingToComment.senderName)}</strong></span>
+        <button type="button" id="btn-cancel-reply" class="text-red-600 font-bold hover:underline mr-2">בטל</button>`;
+      document.getElementById('btn-cancel-reply')?.addEventListener('click', () => {
+        replyingToComment = null;
+        renderReaderComments(item, isMine);
+      });
+    } else {
+      replyChip.classList.add('hidden');
+    }
+  }
+
+  if (sorted.length === 0) {
+    listEl.innerHTML = '<div class="text-xs text-slate-400 text-center py-6 bg-alabaster rounded-2xl border border-slate-200">עדיין אין תגובות בעמוד זה. היה הראשון להגיב ולהתחיל דיון!</div>';
+    return;
+  }
+
+  listEl.innerHTML = renderCommentTreeHtml(sorted, item.id, isMine, null, 0);
+}
+
+export function setReaderReplyTarget(commentId, number, senderName) {
+  replyingToComment = { id: commentId, number, senderName };
+  const item = libraryItems.find((i) => i.id === activeReaderItemId);
+  if (item) {
+    const myId = getActiveOwnerId();
+    const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+    renderReaderComments(item, isMine);
+  }
+  document.getElementById('reader-comment-msg')?.focus();
+}
+
+export async function submitReaderComment(ev) {
+  ev?.preventDefault();
+  if (!activeReaderItemId) return;
+  const senderName = document.getElementById('reader-comment-name')?.value?.trim() || store.authUser?.name || 'לומד תורה';
+  const msgIn = document.getElementById('reader-comment-msg');
+  const message = msgIn?.value?.trim();
+  if (!message) {
+    showToast('אנא כתוב תגובה לפני השליחה', 'error');
+    return;
+  }
+
+  const item = libraryItems.find((i) => i.id === activeReaderItemId);
+  if (!item) return;
+
+  const parentId = replyingToComment?.id || null;
+  let newCmt = {
+    id: `cmt_${Date.now().toString(36)}`,
+    item_id: item.id,
+    parent_id: parentId,
+    comment_number: (item.recentComments?.length || 0) + 1,
+    sender_name: senderName,
+    body_text: message,
+    source_type: 'text',
+    created_at: new Date().toISOString(),
+  };
+
+  try {
+    const res = await fetch('/api/library', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        action: 'note',
+        id: item.id,
+        senderName,
+        message,
+        parentId,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'שגיאה בשליחת התגובה');
+    if (data.comment) newCmt = data.comment;
+  } catch (err) {
+    showToast(err.message || 'שגיאה בשליחת תגובה', 'error');
+    return;
+  }
+
+  item.recentComments = [...(item.recentComments || []), newCmt];
+  item.commentsCount = Math.max(Number(item.commentsCount) || 0, item.recentComments.length);
+  replyingToComment = null;
+  if (msgIn) msgIn.value = '';
+  saveLocalOverlay(libraryItems);
+  renderLibraryGrid();
+
+  const myId = getActiveOwnerId();
+  const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+  renderReaderComments(item, isMine);
+  showToast(`תגובה #${newCmt.comment_number} פורסמה בהצלחה! המפרסם קיבל התראה באזור האישי.`, 'success');
+}
+
+export async function deleteReaderComment(commentId, itemId) {
+  await deleteLibraryComment(commentId, itemId);
+  const item = libraryItems.find((i) => i.id === itemId);
+  if (item && activeReaderItemId === itemId) {
+    const myId = getActiveOwnerId();
+    const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+    renderReaderComments(item, isMine);
+  }
 }
 
 async function incrementDownloadCounter(id) {
@@ -677,10 +922,16 @@ export async function publishToCommunityLibrary(ev) {
 
   showToast(
     visibility === 'private'
-      ? 'המסמך נשמר באוצר האישי שלך (פרטי — גלוי רק לך)!'
-      : `זכות הרבים! המסמך פורסם לכולם (קוד טלפון לתגובות: #${publishedItem.shortCode}).`,
+      ? `המסמך נשמר באוצר האישי שלך! קוד: קס-${publishedItem.shortCode}`
+      : `זכות הרבים! המסמך פורסם באוצר (קוד למציאה: קס-${publishedItem.shortCode}). מועבר ישירות לעמוד המסמך...`,
     'success',
   );
+
+  // Redirect directly to Library view and open the newly uploaded file in the full-screen reader!
+  document.dispatchEvent(new CustomEvent('app:navigate-view', { detail: { view: 'library' } }));
+  setTimeout(() => {
+    openLibraryReader(publishedItem.id, { justUploaded: true });
+  }, 120);
 }
 
 export function getLibraryItemById(id) {

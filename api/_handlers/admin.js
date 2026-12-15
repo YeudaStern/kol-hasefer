@@ -8,11 +8,21 @@
  *  - Admin moderation (delete library item / comment)
  */
 
+import { normalizeAccountKey } from './accounts.js';
 import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
 
 globalThis.__KH_CONTACT_MESSAGES = globalThis.__KH_CONTACT_MESSAGES || [];
 globalThis.__KH_LIBRARY_ITEMS = globalThis.__KH_LIBRARY_ITEMS || [];
 globalThis.__KH_LIBRARY_COMMENTS = globalThis.__KH_LIBRARY_COMMENTS || [];
+globalThis.__KH_ACCOUNTS = globalThis.__KH_ACCOUNTS || {};
+globalThis.__KH_SUB_ADMINS = globalThis.__KH_SUB_ADMINS || [];
+
+const ROLE_LABELS = {
+  super: 'מנהל-על (גישה מלאה)',
+  content: 'מנהל תוכן ואוצר',
+  support: 'מנהל תמיכה ומשתמשים',
+  billing: 'מנהל כספים וחבילות',
+};
 
 function getAdminPassword() {
   return process.env.ADMIN_PASSWORD || 'yehuda2026';
@@ -25,13 +35,32 @@ function getSupabase() {
   return { url: url.replace(/\/$/, ''), key };
 }
 
-function isAuthorized(req, body) {
-  const provided =
-    req.headers['x-admin-password'] ||
-    body?.password ||
-    req.query?.password ||
-    '';
-  return String(provided) === getAdminPassword();
+function resolveAdminSession(req, body) {
+  const provided = String(
+    req.headers['x-admin-password'] || body?.password || req.query?.password || '',
+  ).trim();
+  if (!provided) return null;
+
+  if (provided === getAdminPassword()) {
+    return {
+      isSuper: true,
+      role: 'super',
+      roleLabel: ROLE_LABELS.super,
+      name: 'יהודה שטרן (מנהל-על)',
+    };
+  }
+
+  const sub = (globalThis.__KH_SUB_ADMINS || []).find((a) => a.password === provided);
+  if (sub) {
+    return {
+      isSuper: sub.role === 'super',
+      role: sub.role,
+      roleLabel: ROLE_LABELS[sub.role] || sub.role,
+      name: sub.name,
+      id: sub.id,
+    };
+  }
+  return null;
 }
 
 export default async function handler(req, res) {
@@ -54,7 +83,8 @@ export default async function handler(req, res) {
     }
   }
 
-  if (!isAuthorized(req, body)) {
+  const adminSession = resolveAdminSession(req, body);
+  if (!adminSession) {
     return res.status(401).json({ ok: false, error: 'סיסמת מנהל שגויה' });
   }
 
@@ -138,9 +168,24 @@ export default async function handler(req, res) {
       if (item.ownerId && item.ownerId !== 'system_seed') uniqueUsers.add(item.ownerId);
     }
 
+    const users = Object.values(globalThis.__KH_ACCOUNTS || {});
+    const libraryItems = (globalThis.__KH_LIBRARY_ITEMS || []).slice(0, 80);
+    const libraryComments = (globalThis.__KH_LIBRARY_COMMENTS || []).slice(0, 100);
+    const subAdmins = adminSession.isSuper
+      ? (globalThis.__KH_SUB_ADMINS || []).map((a) => ({
+          id: a.id,
+          name: a.name,
+          role: a.role,
+          roleLabel: ROLE_LABELS[a.role] || a.role,
+          password: a.password,
+          createdAt: a.createdAt,
+        }))
+      : [];
+
     return res.status(200).json({
       ok: true,
       serverTime: new Date().toISOString(),
+      adminSession,
       services: {
         gemini: Boolean(process.env.GEMINI_API_KEY),
         supabaseEnv: Boolean(sb),
@@ -151,7 +196,7 @@ export default async function handler(req, res) {
         inboundEmail: Boolean(process.env.INBOUND_EMAIL_SECRET),
       },
       metrics: {
-        usersCount: Math.max(uniqueUsers.size, inquiries.length > 0 ? 1 : 0),
+        usersCount: Math.max(uniqueUsers.size, users.length, inquiries.length > 0 ? 1 : 0),
         totalGenerations: usageLogs.length,
         todayGenerations: todayGens,
         errorCount,
@@ -164,6 +209,10 @@ export default async function handler(req, res) {
       inquiries,
       aiFeedback,
       sponsoredPools,
+      users,
+      libraryItems,
+      libraryComments,
+      subAdmins,
     });
   }
 
@@ -326,6 +375,121 @@ export default async function handler(req, res) {
           signal: AbortSignal.timeout(3000),
         }).catch(() => {});
       }
+      return res.status(200).json({ ok: true });
+    }
+
+    // ==================== FULL USER MANAGEMENT (ADD / UPDATE / BAN / DELETE) ====================
+    if (action === 'admin_add_user') {
+      const name = String(body.name || '').trim().slice(0, 80);
+      const email = String(body.email || '').trim().slice(0, 120);
+      const phone = String(body.phone || '').trim().slice(0, 40);
+      const identifier = email || phone;
+      if (!name || !identifier) {
+        return res.status(400).json({ ok: false, error: 'יש להזין שם מלא ואימייל או טלפון' });
+      }
+      const key = normalizeAccountKey(identifier);
+      const acc = {
+        accountKey: key,
+        name,
+        email,
+        phone,
+        cardLast4: '0000',
+        paymentMethodConnected: true,
+        minutes: Math.max(0, Number(body.minutes) || 60),
+        pages: Math.max(0, Number(body.pages) || 15),
+        alonCredits: Math.max(0, Number(body.alonCredits) || 1),
+        totalPaidIls: Math.max(0, Number(body.totalPaidIls) || 0),
+        totalGenerations: 0,
+        estimatedSavedIls: 0,
+        history: [],
+        purchaseHistory: [],
+        notifications: [],
+        banned: false,
+        restrictedFromPublishing: false,
+        createdAt: new Date().toISOString(),
+      };
+      globalThis.__KH_ACCOUNTS[key] = acc;
+      return res.status(200).json({ ok: true, user: acc });
+    }
+
+    if (action === 'admin_update_user') {
+      const key = String(body.accountKey || '').trim();
+      const acc = globalThis.__KH_ACCOUNTS[key];
+      if (!acc) return res.status(404).json({ ok: false, error: 'משתמש לא נמצא' });
+      if (body.minutes !== undefined) acc.minutes = Math.max(0, Number(body.minutes) || 0);
+      if (body.pages !== undefined) acc.pages = Math.max(0, Number(body.pages) || 0);
+      if (body.alonCredits !== undefined) acc.alonCredits = Math.max(0, Number(body.alonCredits) || 0);
+      if (body.totalPaidIls !== undefined) acc.totalPaidIls = Math.max(0, Number(body.totalPaidIls) || 0);
+      if (body.banned !== undefined) acc.banned = Boolean(body.banned);
+      if (body.restrictedFromPublishing !== undefined) acc.restrictedFromPublishing = Boolean(body.restrictedFromPublishing);
+      return res.status(200).json({ ok: true, user: acc });
+    }
+
+    if (action === 'admin_delete_user') {
+      const key = String(body.accountKey || '').trim();
+      if (key && globalThis.__KH_ACCOUNTS[key]) {
+        delete globalThis.__KH_ACCOUNTS[key];
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    // ==================== LIBRARY & COMMENTS MODERATION ====================
+    if (action === 'admin_delete_library_item') {
+      const id = String(body.id || '').trim();
+      globalThis.__KH_LIBRARY_ITEMS = (globalThis.__KH_LIBRARY_ITEMS || []).filter((i) => i.id !== id);
+      globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.item_id !== id);
+      if (sb && id) {
+        await fetch(`${sb.url}/rest/v1/library_items?id=eq.${encodeURIComponent(id)}`, {
+          method: 'DELETE',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    if (action === 'admin_delete_library_comment') {
+      const commentId = String(body.commentId || '').trim();
+      globalThis.__KH_LIBRARY_COMMENTS = (globalThis.__KH_LIBRARY_COMMENTS || []).filter((c) => c.id !== commentId);
+      if (sb && commentId) {
+        await fetch(`${sb.url}/rest/v1/library_comments?id=eq.${encodeURIComponent(commentId)}`, {
+          method: 'DELETE',
+          headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+          signal: AbortSignal.timeout(3000),
+        }).catch(() => {});
+      }
+      return res.status(200).json({ ok: true });
+    }
+
+    // ==================== SUB-ADMIN ROLES & PASSWORD ASSIGNMENT (SUPER-ADMIN ONLY) ====================
+    if (action === 'admin_add_subadmin') {
+      if (!adminSession.isSuper) {
+        return res.status(403).json({ ok: false, error: 'רק מנהל-על רשאי להקצות דרגות מנהל וסיסמאות' });
+      }
+      const name = String(body.name || '').trim().slice(0, 60);
+      const role = ROLE_LABELS[body.role] ? body.role : 'support';
+      const password = String(body.subPassword || '').trim().slice(0, 40);
+      if (!name || password.length < 4) {
+        return res.status(400).json({ ok: false, error: 'יש להזין שם מנהל וסיסמה (לפחות 4 תווים)' });
+      }
+      const entry = {
+        id: `adm_${Date.now().toString(36)}`,
+        name,
+        role,
+        roleLabel: ROLE_LABELS[role],
+        password,
+        createdAt: new Date().toISOString(),
+      };
+      globalThis.__KH_SUB_ADMINS.unshift(entry);
+      return res.status(200).json({ ok: true, subAdmin: entry });
+    }
+
+    if (action === 'admin_delete_subadmin') {
+      if (!adminSession.isSuper) {
+        return res.status(403).json({ ok: false, error: 'רק מנהל-על רשאי להסיר מנהלים' });
+      }
+      const id = String(body.id || '').trim();
+      globalThis.__KH_SUB_ADMINS = (globalThis.__KH_SUB_ADMINS || []).filter((a) => a.id !== id);
       return res.status(200).json({ ok: true });
     }
 

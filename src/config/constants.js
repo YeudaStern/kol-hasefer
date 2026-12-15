@@ -52,17 +52,62 @@ export const SAMPLE_TEXTS = {
   },
 };
 
+function toHebrewGematria(numRaw) {
+  let n = Math.floor(Number(numRaw) || 0);
+  if (n <= 0) return '';
+  if (n >= 5000) n = n % 1000; // e.g., 5787 -> 787 -> תשפ"ז
+
+  const hundreds = ['', 'ק', 'ר', 'ש', 'ת', 'תק', 'תר', 'תש', 'תת', 'תתק'];
+  const tens = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+  const ones = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+
+  let out = '';
+  if (n >= 100) {
+    out += hundreds[Math.floor(n / 100)] || '';
+    n %= 100;
+  }
+  if (n === 15) {
+    out += 'טו';
+  } else if (n === 16) {
+    out += 'טז';
+  } else {
+    if (n >= 10) {
+      out += tens[Math.floor(n / 10)] || '';
+      n %= 10;
+    }
+    if (n > 0) {
+      out += ones[n] || '';
+    }
+  }
+
+  if (out.length === 1) return `${out}׳`;
+  if (out.length >= 2) return `${out.slice(0, -1)}״${out.slice(-1)}`;
+  return out;
+}
+
 /**
- * Computes Hebrew date string offline using standard Intl API (100% NetFree-safe, zero network calls).
+ * Computes Hebrew date string offline with authentic Hebrew letters (e.g., ה׳ בטבת תשפ״ז).
  */
 export function getHebrewDateInfo(date = new Date()) {
   try {
-    const hebrewDate = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+    const parts = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
       day: 'numeric',
       month: 'long',
       year: 'numeric',
-    }).format(date);
+    }).formatToParts(date);
 
+    const dayPart = parts.find((p) => p.type === 'day')?.value || '';
+    const monthPart = parts.find((p) => p.type === 'month')?.value || '';
+    const yearPart = parts.find((p) => p.type === 'year')?.value || '';
+
+    const dayNum = parseInt(dayPart, 10);
+    const yearNum = parseInt(yearPart, 10);
+
+    const dayHeb = Number.isFinite(dayNum) ? toHebrewGematria(dayNum) : dayPart;
+    const yearHeb = Number.isFinite(yearNum) ? toHebrewGematria(yearNum) : yearPart;
+    const monthWithBet = monthPart && !monthPart.startsWith('ב') ? `ב${monthPart}` : monthPart;
+
+    const hebrewDate = [dayHeb, monthWithBet, yearHeb].filter(Boolean).join(' ');
     const weekday = new Intl.DateTimeFormat('he-IL', { weekday: 'long' }).format(date);
     return { hebrewDate, weekday };
   } catch {

@@ -24,6 +24,8 @@
     { "source": "/dashbord/", "destination": "/dashboard.html" },
     { "source": "/dashboard", "destination": "/dashboard.html" },
     { "source": "/dashboard/", "destination": "/dashboard.html" },
+    { "source": "/api/accounts", "destination": "/api/hub?route=accounts" },
+    { "source": "/api/alon-sponsors", "destination": "/api/hub?route=alon-sponsors" },
     { "source": "/api/admin", "destination": "/api/hub?route=admin" },
     { "source": "/api/contact", "destination": "/api/hub?route=contact" },
     { "source": "/api/donations", "destination": "/api/hub?route=donations" },

@@ -39,9 +39,11 @@ import {
   verifyVoiceOtpCode,
 } from './modules/kiosk-and-auth.js';
 import {
+  closeLibraryReader,
   closePublishToLibraryModal,
   deleteLibraryComment,
   deleteLibraryItemWithConfirm,
+  deleteReaderComment,
   downloadLibraryItemPdf,
   downloadLibraryItemWord,
   filterLibraryByAuthor,
@@ -49,22 +51,30 @@ import {
   handleLibraryFileImport,
   loadLibraryItems,
   loadMoreComments,
+  openLibraryReader,
   openPublishToLibraryModal,
   publishToCommunityLibrary,
   renderLibraryGrid,
   reportLibraryItem,
   setLibraryCategory,
+  setReaderReplyTarget,
   submitLibraryNote,
+  submitReaderComment,
   toggleLibraryItemVisibility,
   toggleVoiceCommentRecording,
 } from './modules/torah-library.js';
 import {
   closeAuthGateModal,
   closePersonalInboxModal,
+  closeQuickTopUpModal,
+  deleteUserAccountWithConfirm,
   logoutUserAccount,
   openAuthGateModal,
   openPersonalInboxModal,
+  openQuickTopUpModal,
   renderAuthNavbarUI,
+  renderPersonalHistoryTab,
+  requestAuthLoginCode,
   savePersonalProfileEdit,
   submitAuthAndMockBilling,
   switchPersonalAreaTab,
@@ -153,19 +163,24 @@ import {
   applyInspirationPreset,
   clearAlonLogo,
   closeAlonLivePreview,
+  closeAlonPostDraftModal,
   closeInspirationModal,
+  closeSponsorAlonModal,
   exportApprovedAlonPdf,
   generateFullAlonDraft,
   gotoInspirationModalPage,
   handleAlonLogoUpload,
   openAlonLivePreview,
   openInspirationModal,
+  openSponsorAlonModal,
   removeCustomAiSection,
   renderAlonBuilderUI,
   resetAlonColorsToTemplate,
   stepInspirationModalPage,
+  submitAlonSponsorship,
   syncAlonFormToStore,
   updateAlonCustomColor,
+  updateAlonSponsorPricePreview,
 } from './modules/alon-builder.js';
 import {
   addBlockToActivePage,
@@ -936,6 +951,8 @@ function bindEvents() {
   });
   const libGrid = document.getElementById('library-items-grid');
   libGrid?.addEventListener('click', (e) => {
+    const readerBtn = e.target.closest('[data-lib-open-reader]');
+    if (readerBtn) return openLibraryReader(readerBtn.getAttribute('data-lib-open-reader'));
     const pdfBtn = e.target.closest('[data-lib-download-pdf]');
     if (pdfBtn) return downloadLibraryItemPdf(pdfBtn.getAttribute('data-lib-download-pdf'));
     const wordBtn = e.target.closest('[data-lib-download-word]');
@@ -1035,13 +1052,147 @@ function bindEvents() {
   });
   document.getElementById('btn-claim-holiday-gift')?.addEventListener('click', claimHolidayGift);
 
-  // Top Dedication Bar CTA -> jump directly to Paid Dedication in Personal Area
+  // Top Dedication Bar CTA -> works for BOTH guests and logged-in users!
   document.getElementById('btn-top-dedicate-cta')?.addEventListener('click', () => {
-    openPersonalInboxModal('profile');
+    switchView('personal-area');
+    switchPersonalAreaTab('profile');
     setTimeout(() => {
       document.getElementById('pa-dedication-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }, 150);
   });
+
+  // Navbar Balance Pill & Personal Area Upgrade Button -> Floating Quick Top-Up Modal
+  document.getElementById('nav-balance-btn')?.addEventListener('click', openQuickTopUpModal);
+  document.getElementById('btn-pa-quick-topup')?.addEventListener('click', openQuickTopUpModal);
+  document.getElementById('btn-close-quick-topup')?.addEventListener('click', closeQuickTopUpModal);
+  document.getElementById('quick-topup-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeQuickTopUpModal();
+  });
+  document.getElementById('qt-minutes-slider')?.addEventListener('input', () => {
+    updateOneTimeMinutesSlider('qt-minutes-slider', 'qt-slider-mins', 'qt-slider-price');
+  });
+  document.getElementById('btn-buy-qt-slider')?.addEventListener('click', () => {
+    buyOneTimeMinutesFromSlider('qt-minutes-slider');
+    closeQuickTopUpModal();
+  });
+  document.getElementById('btn-qt-open-pricing')?.addEventListener('click', () => {
+    closeQuickTopUpModal();
+    switchView('pricing');
+  });
+
+  // Persistent Auth Code Send & Permanent Account Delete
+  document.getElementById('btn-send-auth-code')?.addEventListener('click', requestAuthLoginCode);
+  document.getElementById('btn-delete-user-account')?.addEventListener('click', deleteUserAccountWithConfirm);
+  document.getElementById('donate-source-select')?.addEventListener('change', updateDonationCostPreview);
+
+  // Personal Area History Tab Actions (Edit, PDF, Word, Share, Delete)
+  document.getElementById('pa-history-search')?.addEventListener('input', (e) => {
+    renderPersonalHistoryTab(e.target.value);
+  });
+  document.getElementById('pa-history-list')?.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-pa-hist-edit]');
+    if (editBtn) {
+      const rec = store.history.find((h) => h.id === editBtn.getAttribute('data-pa-hist-edit'));
+      if (rec) {
+        setEditorContent(rec.title, rec.text);
+        switchView('studio');
+        showToast('היצירה נטענה לעורך להמשך עריכה!', 'info');
+      }
+      return;
+    }
+    const pdfBtn = e.target.closest('[data-pa-hist-pdf]');
+    if (pdfBtn) {
+      const rec = store.history.find((h) => h.id === pdfBtn.getAttribute('data-pa-hist-pdf'));
+      if (rec) {
+        setEditorContent(rec.title, rec.text);
+        openPdfModal();
+      }
+      return;
+    }
+    const wordBtn = e.target.closest('[data-pa-hist-word]');
+    if (wordBtn) {
+      const rec = store.history.find((h) => h.id === wordBtn.getAttribute('data-pa-hist-word'));
+      if (rec) {
+        setEditorContent(rec.title, rec.text);
+        exportToWord();
+      }
+      return;
+    }
+    const shareBtn = e.target.closest('[data-pa-hist-share]');
+    if (shareBtn) {
+      const rec = store.history.find((h) => h.id === shareBtn.getAttribute('data-pa-hist-share'));
+      if (rec) {
+        setEditorContent(rec.title, rec.text);
+        openPublishToLibraryModal({ prefillFromEditor: true });
+      }
+      return;
+    }
+    const delBtn = e.target.closest('[data-pa-hist-del]');
+    if (delBtn) {
+      if (window.confirm('למחוק יצירה זו מההיסטוריה האישית?')) {
+        deleteHistoryRecord(delBtn.getAttribute('data-pa-hist-del'));
+        renderPersonalHistoryTab(document.getElementById('pa-history-search')?.value || '');
+      }
+    }
+  });
+
+  // Personal Inbox -> Open Library Comment Thread Directly
+  document.getElementById('personal-inbox-list')?.addEventListener('click', (e) => {
+    const openBtn = e.target.closest('[data-open-lib-reader]');
+    if (openBtn) {
+      const id = openBtn.getAttribute('data-open-lib-reader');
+      switchView('library');
+      openLibraryReader(id);
+    }
+  });
+
+  // Library Full-Screen Reader Modal & Threaded Comments
+  document.getElementById('btn-close-lib-reader')?.addEventListener('click', closeLibraryReader);
+  document.getElementById('library-reader-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeLibraryReader();
+  });
+  document.getElementById('reader-comment-form')?.addEventListener('submit', submitReaderComment);
+  document.getElementById('reader-comments-list')?.addEventListener('click', (e) => {
+    const repBtn = e.target.closest('[data-reader-reply]');
+    if (repBtn) {
+      const [cid, num, sender] = repBtn.getAttribute('data-reader-reply').split('|');
+      setReaderReplyTarget(cid, Number(num), sender);
+      return;
+    }
+    const delBtn = e.target.closest('[data-reader-del-comment]');
+    if (delBtn) {
+      const [cid, iid] = delBtn.getAttribute('data-reader-del-comment').split('|');
+      deleteReaderComment(cid, iid);
+    }
+  });
+  document.getElementById('reader-actions')?.addEventListener('click', (e) => {
+    const pdfBtn = e.target.closest('[data-lib-download-pdf]');
+    if (pdfBtn) return downloadLibraryItemPdf(pdfBtn.getAttribute('data-lib-download-pdf'));
+    const wordBtn = e.target.closest('[data-lib-download-word]');
+    if (wordBtn) return downloadLibraryItemWord(wordBtn.getAttribute('data-lib-download-word'));
+    const openBtn = e.target.closest('[data-lib-open-editor]');
+    if (openBtn) {
+      const item = getLibraryItemById(openBtn.getAttribute('data-lib-open-editor'));
+      if (item) {
+        closeLibraryReader();
+        setEditorContent(item.title, item.content);
+        switchView('studio');
+        showToast('המסמך נטען לעורך!', 'info');
+      }
+    }
+  });
+
+  // Alon Shabbat Sponsorship Modal & Post-Draft Satisfaction Modal
+  document.getElementById('btn-open-alon-sponsor')?.addEventListener('click', openSponsorAlonModal);
+  document.getElementById('btn-close-alon-sponsor')?.addEventListener('click', closeSponsorAlonModal);
+  document.getElementById('alon-sponsor-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeSponsorAlonModal();
+  });
+  document.getElementById('alon-sponsor-scope')?.addEventListener('change', updateAlonSponsorPricePreview);
+  document.getElementById('alon-sponsor-issues')?.addEventListener('input', updateAlonSponsorPricePreview);
+  document.getElementById('alon-sponsor-form')?.addEventListener('submit', submitAlonSponsorship);
+  document.getElementById('btn-post-draft-export')?.addEventListener('click', exportApprovedAlonPdf);
+  document.getElementById('btn-post-draft-edit')?.addEventListener('click', closeAlonPostDraftModal);
 
   // Paid Timed Dedication Presets & Live Preview
   document.querySelectorAll('[data-ded-preset]').forEach((btn) => {
