@@ -26,6 +26,7 @@ import { renderLiveA4Canvas } from './alon-canvas-editor.js';
 import { compressImageForOcr } from '../services/doc-parser.js';
 import { persistState, store, updateBalanceUI } from '../state/store.js';
 import { renderAlonCitiesPreview } from '../ui/parasha-bar.js';
+import { renderLoadingDedicationSlot } from './community-features.js';
 import { showToast } from '../ui/toast.js';
 import { addToHistory } from './history-drawer.js';
 import { openCheckoutModal } from './pricing.js';
@@ -847,6 +848,7 @@ export async function generateFullAlonDraft() {
   const btn = document.getElementById('btn-generate-alon');
   const overlay = document.getElementById('alon-loading-box');
   if (btn) btn.disabled = true;
+  renderLoadingDedicationSlot('alon-loading-dedication', 'alon-pro');
   overlay?.classList.remove('hidden');
 
   try {

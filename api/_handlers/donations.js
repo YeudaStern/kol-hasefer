@@ -29,6 +29,18 @@ if (!globalThis.__KH_DONATION_POOLS || globalThis.__KH_DONATION_POOLS.length ===
   globalThis.__KH_DONATION_POOLS = [...SEED_POOLS];
 }
 
+if (!globalThis.__KH_SITE_DEDICATIONS) {
+  globalThis.__KH_SITE_DEDICATIONS = [];
+}
+
+function getActiveSiteDedications() {
+  const now = Date.now();
+  globalThis.__KH_SITE_DEDICATIONS = (globalThis.__KH_SITE_DEDICATIONS || []).filter(
+    (d) => !d.cancelled && new Date(d.expiresAt).getTime() > now,
+  );
+  return globalThis.__KH_SITE_DEDICATIONS;
+}
+
 function getSupabase() {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -81,7 +93,8 @@ export default async function handler(req, res) {
         // use memory fallback
       }
     }
-    return res.status(200).json({ ok: true, pools });
+    const dedications = getActiveSiteDedications();
+    return res.status(200).json({ ok: true, pools, dedications });
   }
 
   if (req.method !== 'POST') {
@@ -194,6 +207,59 @@ export default async function handler(req, res) {
       targetTab: pool.targetTab,
       remainingAmount: pool.remainingAmount,
       pool,
+    });
+  }
+
+  if (action === 'dedicate') {
+    const ownerId = String(body.ownerId || 'anon').trim().slice(0, 80);
+    const donorName = String(body.donorName || 'נדבן').trim().slice(0, 80);
+    const dedicationType = String(body.dedicationType || 'לעילוי נשמת').trim().slice(0, 50);
+    const dedicationText = String(body.dedicationText || '').trim().slice(0, 160);
+    const durationHours = Math.min(24 * 30, Math.max(1, Number(body.durationHours) || 24));
+    const durationLabel = String(body.durationLabel || `${durationHours} שעות`).trim().slice(0, 40);
+    const priceIls = Math.max(1, Math.round(Number(body.priceIls) || 45));
+
+    if (!dedicationText) {
+      return res.status(400).json({ ok: false, error: 'יש להזין את פרטי ההקדשה' });
+    }
+
+    const now = Date.now();
+    const newDed = {
+      id: `ded_${now.toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+      ownerId,
+      donorName,
+      type: dedicationType,
+      text: dedicationText,
+      durationHours,
+      durationLabel,
+      priceIls,
+      createdAt: new Date(now).toISOString(),
+      expiresAt: new Date(now + durationHours * 3600 * 1000).toISOString(),
+      cancelled: false,
+    };
+
+    getActiveSiteDedications();
+    globalThis.__KH_SITE_DEDICATIONS.unshift(newDed);
+
+    return res.status(200).json({
+      ok: true,
+      dedication: newDed,
+      dedications: getActiveSiteDedications(),
+    });
+  }
+
+  if (action === 'cancel_dedication') {
+    const dedicationId = String(body.dedicationId || '').trim();
+    const ownerId = String(body.ownerId || '').trim();
+    const list = globalThis.__KH_SITE_DEDICATIONS || [];
+    const target = list.find((d) => d.id === dedicationId && (!ownerId || d.ownerId === ownerId));
+    if (target) {
+      target.cancelled = true;
+    }
+    return res.status(200).json({
+      ok: true,
+      cancelledId: dedicationId,
+      dedications: getActiveSiteDedications(),
     });
   }
 

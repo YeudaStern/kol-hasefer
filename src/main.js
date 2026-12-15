@@ -70,14 +70,19 @@ import {
   switchPersonalAreaTab,
 } from './modules/auth-billing.js';
 import {
+  applyDedicationPreset,
   claimFloatingDonation,
   claimHolidayGift,
+  dismissFloatingDonation,
   loadAndRenderFloatingDonation,
   renderDedicationMarquee,
   renderHolidayOfferBanner,
+  renderLoadingDedicationSlot,
+  renderPersonalDedicationStatus,
   saveDailyDedication,
   submitAiImprovementFeedback,
   submitSponsoredDonation,
+  updateDedicationPricePreview,
   updateDonationCostPreview,
 } from './modules/community-features.js';
 import { applyLanguage, toggleSiteLanguage } from './modules/i18n.js';
@@ -293,13 +298,13 @@ function updateSavingsCalculator(hoursRaw) {
   const typistCost = hours * 180;
   const typistDays = Math.max(2, Math.round(hours * 0.6));
 
-  let planName = 'חבילת לומד';
+  let planName = 'מסלול גליון';
   let aiCost = 29;
   if (hours > 15) {
-    planName = 'מוסד וכולל';
+    planName = 'מסלול ספר';
     aiCost = 189;
   } else if (hours > 4) {
-    planName = 'מגיד שיעור';
+    planName = 'מסלול קונטרס';
     aiCost = 79;
   }
 
@@ -1002,9 +1007,21 @@ function bindEvents() {
   document.getElementById('donate-amount-input')?.addEventListener('input', updateDonationCostPreview);
   document.getElementById('donate-pool-form')?.addEventListener('submit', submitSponsoredDonation);
 
-  // Floating Donation Claim + Holiday Gift
-  document.getElementById('btn-dismiss-floating-donation')?.addEventListener('click', () => {
-    document.getElementById('floating-donation-banner')?.classList.add('hidden');
+  // Centered Donation Modal (click outside card, X, Later, or Escape to dismiss) + Holiday Gift
+  document.getElementById('btn-dismiss-floating-donation')?.addEventListener('click', dismissFloatingDonation);
+  document.getElementById('btn-later-floating-donation')?.addEventListener('click', dismissFloatingDonation);
+  document.getElementById('floating-donation-banner')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) {
+      dismissFloatingDonation();
+    }
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      const modal = document.getElementById('floating-donation-banner');
+      if (modal && !modal.classList.contains('hidden')) {
+        dismissFloatingDonation();
+      }
+    }
   });
   document.getElementById('btn-claim-floating-donation')?.addEventListener('click', () => {
     claimFloatingDonation((target) => {
@@ -1017,6 +1034,37 @@ function bindEvents() {
     });
   });
   document.getElementById('btn-claim-holiday-gift')?.addEventListener('click', claimHolidayGift);
+
+  // Top Dedication Bar CTA -> jump directly to Paid Dedication in Personal Area
+  document.getElementById('btn-top-dedicate-cta')?.addEventListener('click', () => {
+    openPersonalInboxModal('profile');
+    setTimeout(() => {
+      document.getElementById('pa-dedication-form')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 150);
+  });
+
+  // Paid Timed Dedication Presets & Live Preview
+  document.querySelectorAll('[data-ded-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const [unit, qty] = (btn.getAttribute('data-ded-preset') || 'days|1').split('|');
+      applyDedicationPreset(unit, Number(qty));
+    });
+  });
+  document.getElementById('pa-ded-duration-unit')?.addEventListener('change', updateDedicationPricePreview);
+  document.getElementById('pa-ded-duration-qty')?.addEventListener('input', updateDedicationPricePreview);
+  document.getElementById('pa-dedication-text')?.addEventListener('input', updateDedicationPricePreview);
+  document.getElementById('pa-dedication-custom-type')?.addEventListener('input', updateDedicationPricePreview);
+
+  // Custom events from auth-billing & toast progress loader
+  document.addEventListener('app:pa-rendered', () => {
+    renderPersonalDedicationStatus();
+    updateDedicationPricePreview();
+  });
+  document.addEventListener('app:progress-dedication', (e) => {
+    if (e.detail?.slotId) {
+      renderLoadingDedicationSlot(e.detail.slotId, e.detail.contextKey);
+    }
+  });
 
   // Free-Topic Studio Generator + Post-Gen Assist (Upload to Library & AI Feedback)
   document.getElementById('btn-run-free-gen')?.addEventListener('click', () => {
@@ -1057,9 +1105,10 @@ function bindEvents() {
     });
   });
 
-  // Free Custom Dedication Type Toggle
+  // Free Custom Dedication Type Toggle + Live Preview
   document.getElementById('pa-dedication-type')?.addEventListener('change', (e) => {
     document.getElementById('pa-dedication-custom-wrap')?.classList.toggle('hidden', e.target.value !== '__custom__');
+    updateDedicationPricePreview();
   });
 
   // Contact Us (Admin dashboard is now standalone at /dashbord)
@@ -1078,6 +1127,8 @@ function init() {
   renderVoiceAuthBadge();
   renderAuthNavbarUI();
   renderDedicationMarquee();
+  renderPersonalDedicationStatus();
+  updateDedicationPricePreview();
   renderHolidayOfferBanner();
   updateDonationCostPreview();
   loadAndRenderFloatingDonation();

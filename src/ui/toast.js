@@ -24,7 +24,7 @@ export function showToast(message, type = 'info') {
   }, 4200);
 }
 
-export function showProgress(visible, title = '', step = '', pct = 0) {
+export function showProgress(visible, title = '', step = '', pct = 0, contextKey = '') {
   const box = document.getElementById('ai-progress-box');
   if (!box) return;
   if (!visible) {
@@ -38,4 +38,16 @@ export function showProgress(visible, title = '', step = '', pct = 0) {
   if (tEl) tEl.textContent = title;
   if (sEl) sEl.textContent = step;
   if (bEl) bEl.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+
+  const combined = `${title} ${step}`;
+  const inferredKey =
+    contextKey ||
+    (combined.includes('כתב יד') || combined.includes('פענוח') || combined.includes('דף')
+      ? 'ocr'
+      : 'audio');
+  document.dispatchEvent(
+    new CustomEvent('app:progress-dedication', {
+      detail: { slotId: 'ai-progress-dedication', contextKey: inferredKey },
+    }),
+  );
 }

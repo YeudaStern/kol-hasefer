@@ -10,7 +10,7 @@ import { callGeminiAPI } from '../services/api.js';
 import { persistState, store } from '../state/store.js';
 import { showToast } from '../ui/toast.js';
 import { ensureCanGenerate } from './auth-billing.js';
-import { showPostGenerationAssistBar } from './community-features.js';
+import { renderLoadingDedicationSlot, showPostGenerationAssistBar } from './community-features.js';
 import { addToHistory } from './history-drawer.js';
 import { detectMasechetOrTopic, openPreGenerationModal } from './pre-gen-modal.js';
 import { getStyleAndGlossaryPromptContext } from './profile-glossary.js';
@@ -330,6 +330,7 @@ export async function runAiTextTransform(mode, preGenOptions = null) {
         ? `${cfg.label} (${parasha})`
         : cfg.label;
   }
+  renderLoadingDedicationSlot('editor-loading-dedication', mode);
   overlay?.classList.remove('hidden');
 
   try {

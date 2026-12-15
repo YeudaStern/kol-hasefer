@@ -26,15 +26,42 @@ export function getActiveOwnerId() {
 export function getUserTierInfo() {
   const paid = Number(store.totalPaidIls) || 0;
   if (paid >= 180 || store.pages >= 9000) {
-    return { label: '🏛️ מוסד VIP', cls: 'bg-amber-400/25 text-amber-200 border-amber-300/50' };
+    return {
+      id: 'sefer',
+      name: 'ספר',
+      subtitle: 'רמת מוסדות ומחברים',
+      label: 'ספר — רמת מוסדות ומחברים',
+      icon: './assets/tiers/tier-sefer-icon.png',
+      art: './assets/tiers/tier-sefer-art.png',
+      card: './assets/tiers/tier-sefer-card.png',
+      cls: 'bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 border-amber-300/60',
+      nextTierHint: 'הגעת לדרגה הגבוהה ביותר באתר — דרגת ספר!',
+    };
   }
   if (paid >= 70 || store.minutes >= 400) {
-    return { label: '👑 מגיד שיעור', cls: 'bg-gold/25 text-gold-light border-gold/50' };
+    return {
+      id: 'kuntres',
+      name: 'קונטרס',
+      subtitle: 'רמת ביניים',
+      label: 'קונטרס — רמת ביניים',
+      icon: './assets/tiers/tier-kuntres-icon.png',
+      art: './assets/tiers/tier-kuntres-art.png',
+      card: './assets/tiers/tier-kuntres-card.png',
+      cls: 'bg-gold/25 hover:bg-gold/35 text-gold-light border-gold/55',
+      nextTierHint: `עוד ₪${Math.max(0, 180 - paid)} ברכישות או שדרוג לחבילת ספר כדי להגיע לדרגת ספר`,
+    };
   }
-  if (store.paymentMethodConnected) {
-    return { label: '⭐ אברך פעיל', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40' };
-  }
-  return { label: '🌱 לומד', cls: 'bg-slate-600/40 text-slate-200 border-slate-500/40' };
+  return {
+    id: 'gilyon',
+    name: 'גליון',
+    subtitle: 'רמת בסיס',
+    label: 'גליון — רמת בסיס',
+    icon: './assets/tiers/tier-gilyon-icon.png',
+    art: './assets/tiers/tier-gilyon-art.png',
+    card: './assets/tiers/tier-gilyon-card.png',
+    cls: 'bg-white/10 hover:bg-white/20 text-amber-100 border-gold/40',
+    nextTierHint: `עוד ₪${Math.max(0, 70 - paid)} ברכישות או שדרוג לחבילת קונטרס כדי לעלות לדרגת קונטרס`,
+  };
 }
 
 export function renderAuthNavbarUI() {
@@ -50,8 +77,9 @@ export function renderAuthNavbarUI() {
     if (userNameEl) userNameEl.textContent = store.authUser.name;
     if (billingBadge) {
       const tier = getUserTierInfo();
-      billingBadge.textContent = tier.label;
-      billingBadge.className = `text-[10px] font-extrabold px-2 py-0.5 rounded border cursor-pointer transition ${tier.cls}`;
+      billingBadge.innerHTML = `<img src="${tier.icon}" alt="${tier.name}" class="kh-tier-nav-icon" /><span>${tier.name}</span>`;
+      billingBadge.setAttribute('data-tip', `דרגת ${tier.name} (${tier.subtitle}) — לחץ לפרטי החשבון והדרגה`);
+      billingBadge.className = `inline-flex items-center gap-1.5 text-[11px] font-extrabold pl-2 pr-1 py-0.5 rounded-lg border cursor-pointer transition ${tier.cls}`;
     }
     refreshPersonalInboxBadge();
   } else {
@@ -229,12 +257,35 @@ export function renderPersonalAreaStats() {
   setTxt('pa-stat-paid', `₪${(Number(store.totalPaidIls) || 0).toLocaleString('he-IL')}`);
   setTxt('pa-stat-gens', (Number(store.totalGenerations) || 0).toLocaleString('he-IL'));
   setTxt('pa-stat-saved', `₪${(Number(store.estimatedSavedIls) || 0).toLocaleString('he-IL')}`);
+  const tier = getUserTierInfo();
   setTxt(
     'pa-billing-card-label',
     store.paymentMethodConnected
-      ? `${getUserTierInfo().label} • כרטיס דמו ****${store.authUser?.cardLast4 || '4242'}`
-      : 'לא מוגדר אמצעי תשלום',
+      ? `דרגת ${tier.name} (${tier.subtitle}) • כרטיס דמו ****${store.authUser?.cardLast4 || '4242'}`
+      : `דרגת ${tier.name} (${tier.subtitle}) • לא מוגדר אמצעי תשלום`,
   );
+
+  // Render full visual tier card with Hebrew subtitle in Personal Area
+  const tierCardWrap = document.getElementById('pa-tier-card-showcase');
+  if (tierCardWrap) {
+    tierCardWrap.innerHTML = `
+      <div class="flex flex-col sm:flex-row items-center gap-5">
+        <div class="shrink-0 w-36 sm:w-40 rounded-2xl overflow-hidden border-2 border-gold/60 shadow-elevated bg-[#fcf9f2]">
+          <img src="${tier.card}" alt="${tier.label}" class="w-full h-auto block" />
+        </div>
+        <div class="space-y-2 text-center sm:text-right flex-1">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gold/20 text-gold-light border border-gold/45 text-[11px] font-extrabold">
+            <img src="${tier.icon}" alt="" class="w-4 h-4 object-contain" />
+            הדרגה הנוכחית שלך
+          </span>
+          <div class="font-torah text-3xl font-bold text-white">דרגת ${tier.name}</div>
+          <div class="text-sm font-bold text-gold-light">${tier.subtitle}</div>
+          <p class="text-xs text-slate-300 leading-relaxed">${tier.nextTierHint}</p>
+        </div>
+      </div>`;
+  }
+
+  document.dispatchEvent(new CustomEvent('app:pa-rendered'));
 
   // Render Purchase History Table (count, exact item, price, exact date & time)
   const history = Array.isArray(store.purchaseHistory) ? store.purchaseHistory : [];
