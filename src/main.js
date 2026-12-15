@@ -1307,7 +1307,40 @@ function bindEvents() {
     if (emb) embedSponsorBlockIntoAlon(emb.getAttribute('data-embed-sponsor'));
   });
   document.getElementById('btn-alon-jump-studio')?.addEventListener('click', () => {
+    document.querySelector('[data-alon-studio-tab="canvas"]')?.click();
     document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
+  });
+  // Switch between Studio AI Generator Tab and Live A4 Canvas Tab
+  document.querySelectorAll('[data-alon-studio-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const tab = btn.getAttribute('data-alon-studio-tab');
+      document.querySelectorAll('[data-alon-studio-tab]').forEach((b) => {
+        const active = b.getAttribute('data-alon-studio-tab') === tab;
+        b.classList.toggle('bg-midnight', active);
+        b.classList.toggle('text-gold-light', active);
+        b.classList.toggle('text-slate-600', !active);
+      });
+      document.getElementById('alon-studio-panel-generator')?.classList.toggle('hidden', tab !== 'generator');
+      document.getElementById('alon-studio-panel-canvas')?.classList.toggle('hidden', tab !== 'canvas');
+    });
+  });
+  // Copy all generated & manually arranged Alon content with 1 click!
+  document.getElementById('btn-copy-all-alon-gen')?.addEventListener('click', async () => {
+    const cfg = store.alonConfig || {};
+    const blocks = Array.isArray(cfg.blocks) && cfg.blocks.length ? cfg.blocks : cfg.generatedSections || [];
+    const lines = blocks
+      .filter((b) => b && (b.title || b.content))
+      .map((b) => `${b.tag ? `[${b.tag}]\n` : ''}${b.title ? `${b.title}\n` : ''}${b.content || ''}`.trim());
+    const fullText = lines.join('\n\n────────────────\n\n');
+    if (!fullText) {
+      return showToast('אין עדיין תוכן מגונרט בעלון להעתקה. גנרט תחילה בלשונית מחולל הנושאים!', 'error');
+    }
+    try {
+      await navigator.clipboard.writeText(fullText);
+      showToast('כל תוכן העלון המגונרט והמסודר הועתק ללוח! ניתן להדביק בכל מקום.', 'success');
+    } catch {
+      showToast('לא ניתן להעתיק אוטומטית בדפדפן זה', 'error');
+    }
   });
   document.querySelectorAll('[data-cv-add-shape]').forEach((b) => {
     b.addEventListener('click', () => addShapeOrIconBlock('shape', b.getAttribute('data-cv-add-shape')));

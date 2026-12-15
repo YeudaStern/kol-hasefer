@@ -1330,6 +1330,7 @@ ${sectionsSpec}
     cfg.blocks = buildBlocksFromSections(cfg, [...generated, ...existingManual]);
     persistState();
     renderLiveA4Canvas();
+    document.querySelector('[data-alon-studio-tab="canvas"]')?.click();
     document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
     showToast(`העלון ל${parasha} נוצר בהצלחה!`, 'success');
     openAlonPostDraftModal();
