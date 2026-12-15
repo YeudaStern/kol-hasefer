@@ -10,6 +10,7 @@
 
 import { normalizeAccountKey } from './accounts.js';
 import { dbDelete, dbGet, dbList, dbSet, getSupabase } from '../_lib/db-store.js';
+import { isEmailConfigured, sendEmail } from '../_lib/email-sender.js';
 import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
 
 globalThis.__KH_CONTACT_MESSAGES = globalThis.__KH_CONTACT_MESSAGES || [];
@@ -257,7 +258,7 @@ export default async function handler(req, res) {
         supabaseEnv: Boolean(sb),
         supabaseTablesReady,
         supabaseError,
-        resendEmail: Boolean(process.env.RESEND_API_KEY),
+        resendEmail: isEmailConfigured(),
         whatsappSms: Boolean(process.env.GREEN_API_ID || process.env.TWILIO_ACCOUNT_SID),
         voiceOtp: Boolean(process.env.VOICE_OTP_WEBHOOK_URL),
         inboundEmail: Boolean(process.env.INBOUND_EMAIL_SECRET),
@@ -352,34 +353,21 @@ export default async function handler(req, res) {
         }
       }
 
-      // Send email copy to user if Resend is configured and user provided an email
+      // Send email copy to user via Brevo or Resend
       let emailSent = false;
-      if (targetEmail && process.env.RESEND_API_KEY) {
-        try {
-          const mailResp = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              from: process.env.EMAIL_FROM || 'קול הספר AI <onboarding@resend.dev>',
-              to: [targetEmail],
-              subject: `תגובה לפנייתך: ${targetSubject} | קול הספר AI`,
-              text: `שלום ${targetName},\n\nלהלן תגובת צוות קול הספר AI:\n${replyText}\n\nניתן לצפות בתגובה גם באזור האישי שלך באתר.`,
-              html: `<div dir="rtl" style="font-family:David,Arial,sans-serif;line-height:1.8;max-width:640px;margin:0 auto;padding:24px;border:1px solid #EED9A9;border-radius:14px;">
-                <h2 style="color:#0B132B;">שלום ${escapeHtml(targetName || 'משתמש יקר')},</h2>
-                <p>התקבלה תגובה חדשה מהמערכת לפנייתך בנושא <strong>${escapeHtml(targetSubject)}</strong>:</p>
-                <div style="background:#FDF8EE;padding:14px;border-right:4px solid #C6922E;white-space:pre-wrap;">${escapeHtml(replyText)}</div>
-                <p style="font-size:12px;color:#64748B;margin-top:16px;">תגובה זו זמינה גם בתיבת ההודעות באזור האישי שלך באתר.</p>
-              </div>`,
-            }),
-            signal: AbortSignal.timeout(8000),
-          });
-          emailSent = mailResp.ok;
-        } catch {
-          emailSent = false;
-        }
+      if (targetEmail && isEmailConfigured()) {
+        const mailRes = await sendEmail({
+          to: targetEmail,
+          subject: `תגובה לפנייתך: ${targetSubject} | קול הספר AI`,
+          text: `שלום ${targetName},\n\nלהלן תגובת צוות קול הספר AI:\n${replyText}\n\nניתן לצפות בתגובה גם באזור האישי שלך באתר.`,
+          html: `<div dir="rtl" style="font-family:David,Arial,sans-serif;line-height:1.8;max-width:640px;margin:0 auto;padding:24px;border:1px solid #EED9A9;border-radius:14px;">
+            <h2 style="color:#0B132B;">שלום ${escapeHtml(targetName || 'משתמש יקר')},</h2>
+            <p>התקבלה תגובה חדשה מהמערכת לפנייתך בנושא <strong>${escapeHtml(targetSubject)}</strong>:</p>
+            <div style="background:#FDF8EE;padding:14px;border-right:4px solid #C6922E;white-space:pre-wrap;">${escapeHtml(replyText)}</div>
+            <p style="font-size:12px;color:#64748B;margin-top:16px;">תגובה זו זמינה גם בתיבת ההודעות באזור האישי שלך באתר.</p>
+          </div>`,
+        });
+        emailSent = mailRes.ok;
       }
 
       return res.status(200).json({ ok: true, emailSent, repliedAt });

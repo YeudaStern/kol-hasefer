@@ -5,6 +5,7 @@
  */
 
 import { dbDelete, dbGet, dbList, dbSet } from '../_lib/db-store.js';
+import { isEmailConfigured, sendEmail } from '../_lib/email-sender.js';
 import { applyCors, checkRateLimit, escapeHtml } from '../_lib/security.js';
 
 export function normalizeAccountKey(identifier) {
@@ -39,33 +40,20 @@ export async function pushUserNotification(ownerIdOrKey, notif) {
 }
 
 async function sendRealOtp({ identifier, channel, code }) {
-  // 1. Real Email via Resend
-  if (channel === 'email' && identifier.includes('@') && process.env.RESEND_API_KEY) {
-    try {
-      const mailResp = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: process.env.EMAIL_FROM || 'קול הספר AI <onboarding@resend.dev>',
-          to: [identifier],
-          subject: `קוד התחברות לקול הספר AI: ${code}`,
-          text: `שלום,\nקוד האימות שלך להתחברות לקול הספר AI הוא: ${code}\nהקוד תקף ל-10 דקות.`,
-          html: `<div dir="rtl" style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;border:1px solid #EED9A9;border-radius:14px;">
-            <h2 style="color:#0B132B;">קוד התחברות — קול הספר AI</h2>
-            <p>קוד האימות החד-פעמי שלך:</p>
-            <div style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#C6922E;background:#0B132B;padding:14px;border-radius:10px;text-align:center;">${escapeHtml(code)}</div>
-            <p style="font-size:12px;color:#64748B;margin-top:12px;">הקוד תקף ל-10 דקות.</p>
-          </div>`,
-        }),
-        signal: AbortSignal.timeout(7000),
-      });
-      if (mailResp.ok) return { delivered: true, provider: 'resend' };
-    } catch {
-      // fall through
-    }
+  // 1. Real Email via Brevo (primary) or Resend (fallback)
+  if (channel === 'email' && identifier.includes('@') && isEmailConfigured()) {
+    const mailRes = await sendEmail({
+      to: identifier,
+      subject: `קוד התחברות לקול הספר AI: ${code}`,
+      text: `שלום,\nקוד האימות שלך להתחברות לקול הספר AI הוא: ${code}\nהקוד תקף ל-10 דקות.`,
+      html: `<div dir="rtl" style="font-family:Arial,sans-serif;padding:24px;max-width:480px;margin:0 auto;border:1px solid #EED9A9;border-radius:14px;">
+        <h2 style="color:#0B132B;">קוד התחברות — קול הספר AI</h2>
+        <p>קוד האימות החד-פעמי שלך:</p>
+        <div style="font-size:32px;font-weight:bold;letter-spacing:6px;color:#C6922E;background:#0B132B;padding:14px;border-radius:10px;text-align:center;">${escapeHtml(code)}</div>
+        <p style="font-size:12px;color:#64748B;margin-top:12px;">הקוד תקף ל-10 דקות.</p>
+      </div>`,
+    });
+    if (mailRes.ok) return { delivered: true, provider: mailRes.provider };
   }
 
   // 2. Real WhatsApp via Green API (if configured)
