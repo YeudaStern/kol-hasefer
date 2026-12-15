@@ -991,7 +991,14 @@
                     type="button"
                     class="px-4 py-2.5 rounded-xl bg-midnight hover:bg-midnight-700 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-sm transition"
                   >
-                    <i data-lucide="file-text" class="w-4 h-4 text-gold-light"></i> הפק PDF תורני מעוצב
+                    <i data-lucide="file-text" class="w-4 h-4 text-gold-light"></i> הפק PDF תורני רגיל
+                  </button>
+                  <button
+                    id="btn-open-ai-doc-designer"
+                    type="button"
+                    class="px-4 py-2.5 rounded-xl bg-gradient-to-l from-gold to-amber-600 hover:opacity-95 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-md transition"
+                  >
+                    ✨ קבל עיצוב AI אוטומטי (תצוגה חינם!)
                   </button>
                   <button id="btn-export-word" type="button" class="px-3 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-xs font-bold text-midnight flex items-center gap-1.5 transition">
                     <i data-lucide="file-down" class="w-4 h-4 text-blue-700"></i> Word
@@ -1199,6 +1206,15 @@
                   <option value="royal-gold">זהב מלכותי (כחול עמוק + זהב)</option>
                   <option value="classic-frame">מסגרת קלף קלאסית</option>
                   <option value="torah-blue">כחול תורני עדין</option>
+                </select>
+              </div>
+              <div class="sm:col-span-2">
+                <label for="alon-max-per-page" class="block text-xs font-bold text-midnight mb-1">כמות הקדשות מקסימלית לכל עמוד בשבוע (לניהול התור)</label>
+                <select id="alon-max-per-page" class="alon-sync w-full px-3 py-2 rounded-xl border border-gold-border bg-gold-soft/40 text-xs font-bold text-midnight">
+                  <option value="1">הקדשה 1 בלבד לעמוד</option>
+                  <option value="2" selected>עד 2 הקדשות בעמוד</option>
+                  <option value="3">עד 3 הקדשות בעמוד</option>
+                  <option value="4">עד 4 הקדשות בעמוד</option>
                 </select>
               </div>
                 <input id="alon-subtitle-input" type="text" class="alon-sync w-full px-3.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
@@ -1449,6 +1465,52 @@
                     <button type="button" data-cv-add-block="prayer_times" class="px-2.5 py-2 rounded-xl bg-alabaster hover:bg-gold-soft border border-slate-200 text-[11px] font-semibold text-slate-700 transition text-right">+ זמני תפילות</button>
                     <button type="button" data-cv-add-block="masthead" class="col-span-2 px-2.5 py-1.5 rounded-xl bg-alabaster hover:bg-gold-soft border border-slate-200 text-[11px] font-semibold text-slate-700 transition">+ כותרת שער ראשית</button>
                   </div>
+                </div>
+
+                <!-- Shapes & Jewish Icons Library (Drag & Resize!) -->
+                <div class="pt-2.5 border-t border-slate-100 space-y-2">
+                  <div class="text-xs font-extrabold text-midnight">🔷 צורות ואייקונים (גרירה ושינוי גודל):</div>
+                  <div class="grid grid-cols-2 gap-1 text-[11px] font-bold">
+                    <button type="button" data-cv-add-shape="rect" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-gold-soft border border-slate-200 text-midnight transition">▭ מלבן מעוגל</button>
+                    <button type="button" data-cv-add-shape="circle" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-gold-soft border border-slate-200 text-midnight transition">◯ עיגול/מדליון</button>
+                    <button type="button" data-cv-add-shape="ribbon" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-gold-soft border border-slate-200 text-midnight transition">🎗️ באנר כותרת</button>
+                    <button type="button" data-cv-add-shape="divider" class="px-2 py-1.5 rounded-lg bg-slate-50 hover:bg-gold-soft border border-slate-200 text-midnight transition">❖ קו מפריד</button>
+                  </div>
+                  <div class="flex flex-wrap gap-1">
+                    <button type="button" data-cv-add-icon="🕯️" title="נרות שבת" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">🕯️</button>
+                    <button type="button" data-cv-add-icon="📜" title="ספר תורה" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">📜</button>
+                    <button type="button" data-cv-add-icon="👑" title="כתר תורה" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">👑</button>
+                    <button type="button" data-cv-add-icon="🍷" title="גביע קידוש" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">🍷</button>
+                    <button type="button" data-cv-add-icon="✡️" title="מגן דוד" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">✡️</button>
+                    <button type="button" data-cv-add-icon="📯" title="שופר" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">📯</button>
+                    <button type="button" data-cv-add-icon="📖" title="ספר פתוח" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">📖</button>
+                    <button type="button" data-cv-add-icon="✨" title="כוכבים" class="w-8 h-8 rounded-lg bg-gold-soft hover:bg-gold/30 border border-gold-border text-base">✨</button>
+                  </div>
+                </div>
+
+                <!-- AI Studio Super-Tools Panel (5 Free AI Actions per Alon, then uses Account Minutes) -->
+                <div class="pt-2.5 border-t border-gold-border space-y-2">
+                  <div class="flex items-center justify-between gap-1">
+                    <span class="text-xs font-extrabold text-midnight">✨ כלי AI חכמים לסטודיו</span>
+                    <span id="alon-ai-quota-badge" class="px-2 py-0.5 rounded-full bg-midnight text-gold-light text-[10px] font-extrabold">5/5 חינם</span>
+                  </div>
+                  <div class="space-y-1.5 text-[11px] font-extrabold">
+                    <button type="button" data-alon-ai-tool="design_block" class="w-full px-2.5 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light text-right transition flex items-center justify-between">
+                      <span>🎨 עצב תיבה נבחרת ב-AI</span><span class="text-[9px] opacity-75">3 דק׳</span>
+                    </button>
+                    <button type="button" data-alon-ai-tool="design_page" class="w-full px-2.5 py-2 rounded-xl bg-gradient-to-l from-gold to-amber-600 hover:opacity-95 text-white text-right transition flex items-center justify-between">
+                      <span>✨ עצב ועמד עמוד שלם ב-AI</span><span class="text-[9px] opacity-90">6 דק׳</span>
+                    </button>
+                    <button type="button" data-alon-ai-tool="next_page" class="w-full px-2.5 py-2 rounded-xl bg-indigo-900 hover:bg-indigo-800 text-indigo-100 text-right transition flex items-center justify-between">
+                      <span>🪄 גנרט עמוד הבא בסגנון הקודם</span><span class="text-[9px] opacity-80">6 דק׳</span>
+                    </button>
+                    <div class="grid grid-cols-2 gap-1">
+                      <button type="button" data-alon-ai-tool="polish_block" class="px-2 py-1.5 rounded-lg bg-gold-soft hover:bg-gold/25 border border-gold-border text-midnight transition">✍️ לטש טקסט</button>
+                      <button type="button" data-alon-ai-tool="sources_block" class="px-2 py-1.5 rounded-lg bg-gold-soft hover:bg-gold/25 border border-gold-border text-midnight transition">📖 הוסף מקורות</button>
+                    </div>
+                    <button type="button" data-alon-ai-tool="palette_parasha" class="w-full px-2 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 transition">🌈 התאם צבעים לפרשת השבוע</button>
+                  </div>
+                  <div class="text-[10px] text-slate-500">כל פעולת AI ניתנת לביטול בלחיצה על "חזור ↩" למעלה.</div>
                 </div>
               </div>
 
@@ -1807,6 +1869,12 @@
                 placeholder="חפש לפי שם מסמך, שם המפרסם, נושא, או סימן מזהה עברי (למשל קס-1001)..."
                 class="w-full px-4 py-2.5 rounded-xl border border-slate-200 text-sm focus:border-gold focus:outline-none"
               />
+            </div>
+            <div class="flex items-center gap-1.5 text-xs shrink-0">
+              <label class="text-slate-500 font-bold">מתאריך:</label>
+              <input id="library-date-from" type="date" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
+              <label class="text-slate-500 font-bold">עד:</label>
+              <input id="library-date-to" type="date" class="px-2.5 py-2 rounded-xl border border-slate-200 text-xs focus:border-gold focus:outline-none" />
             </div>
             <span id="library-results-count" class="text-xs font-bold text-slate-500 shrink-0 px-2">טוען קבצים...</span>
           </div>
@@ -2672,12 +2740,13 @@
 
           <div>
             <div class="flex items-center justify-between mb-1">
-              <label class="font-bold text-midnight">תוכן המסמך * (או טען מקובץ Word/TXT)</label>
+              <label class="font-bold text-midnight">תוכן המסמך * (או טען קובץ מהמחשב: PDF / Word / TXT)</label>
               <label class="text-gold-amber font-bold cursor-pointer hover:underline">
-                <input id="lib-up-file" type="file" accept=".txt,.doc,.docx" class="hidden" />
-                + טען מקובץ
+                <input id="lib-up-file" type="file" accept=".pdf,.txt,.doc,.docx,.md" class="hidden" />
+                + טען קובץ מהמחשב
               </label>
             </div>
+            <div id="lib-up-file-status" class="hidden mb-2 p-2.5 rounded-xl bg-gold-soft border border-gold-border text-[11px] font-bold text-midnight"></div>
             <textarea id="lib-up-content" rows="7" required placeholder="הדבק כאן את תוכן השיעור, הסיכום או עלון השבת..." class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:border-gold focus:outline-none font-torah text-sm"></textarea>
           </div>
 
@@ -2989,13 +3058,30 @@
 
         <div class="flex-1 overflow-y-auto p-5 sm:p-8 space-y-6 bg-[#fcfbf9]">
           <div id="reader-upload-banner" class="hidden"></div>
+
+          <!-- Smart Book Page Slider Bar (for multi-page & 100+ page documents) -->
+          <div id="reader-pager-bar" class="hidden max-w-3xl mx-auto bg-white rounded-2xl border border-gold-border shadow-soft p-3.5 space-y-2 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5">
+                <button id="btn-reader-prev-page" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-gold-soft font-extrabold text-midnight transition">→ עמוד קודם</button>
+                <span id="reader-page-indicator" class="px-3 py-1.5 rounded-xl bg-midnight text-gold-light font-mono font-extrabold">עמוד 1 / 1</span>
+                <button id="btn-reader-next-page" type="button" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-gold-soft font-extrabold text-midnight transition">עמוד הבא ←</button>
+              </div>
+              <div id="reader-page-comment-dots" class="flex flex-wrap items-center gap-1 text-[10px] font-bold text-gold-amber"></div>
+            </div>
+            <input id="reader-page-slider" type="range" min="1" max="1" value="1" class="w-full accent-amber-600 cursor-pointer" />
+          </div>
+
           <article id="reader-body" class="bg-white rounded-3xl border border-slate-200/80 shadow-soft p-6 sm:p-8 max-w-3xl mx-auto"></article>
 
-          <!-- Threaded News-Style Comments Section -->
+          <!-- Threaded News-Style Comments Section with Per-Page Filter -->
           <section id="reader-comments-section" class="max-w-3xl mx-auto bg-white rounded-3xl border border-slate-200 shadow-soft p-5 sm:p-6 space-y-4">
-            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
               <h3 class="font-torah text-2xl font-bold text-midnight">💬 תגובות ודיון על המסמך</h3>
-              <span id="reader-comments-total" class="px-3 py-1 rounded-full bg-gold-soft text-gold-amber border border-gold-border text-xs font-extrabold">0 תגובות</span>
+              <div class="flex items-center gap-2">
+                <button id="btn-reader-cmt-scope" type="button" class="px-3 py-1 rounded-full bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-xs font-extrabold transition">📄 סנן לעמוד הנוכחי</button>
+                <span id="reader-comments-total" class="px-3 py-1 rounded-full bg-gold-soft text-gold-amber border border-gold-border text-xs font-extrabold">0 תגובות</span>
+              </div>
             </div>
 
             <div id="reader-reply-indicator" class="hidden p-2.5 rounded-xl bg-gold-soft border border-gold text-xs text-midnight flex items-center justify-between"></div>
@@ -3028,10 +3114,12 @@
         </div>
 
         <form id="alon-sponsor-form" class="space-y-3 text-xs">
-          <div>
-            <label class="block font-bold text-midnight mb-1">בחר עלון שבת מהרשימה הרשומה באתר *</label>
+          <div class="space-y-1.5">
+            <label class="block font-bold text-midnight">חפש ובחר עלון שבת אמיתי מהאתר (מוצג שם העלון + שם המחבר) *</label>
+            <input id="alon-sponsor-search" type="search" placeholder="🔍 חפש לפי שם העלון או שם המחבר..." class="w-full px-3 py-2 rounded-xl bg-white border border-gold-border text-xs focus:border-gold focus:outline-none" />
             <select id="alon-sponsor-target-select" required class="w-full px-3 py-2.5 rounded-xl bg-alabaster border border-slate-200 font-bold text-midnight"></select>
           </div>
+          <div id="alon-sponsor-availability-box" class="hidden p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-1.5 text-[11px]"></div>
           <div class="grid grid-cols-2 gap-2.5">
             <div>
               <label class="block font-bold text-midnight mb-1">סוג ההקדשה</label>
@@ -3056,17 +3144,26 @@
             <label class="block font-bold text-midnight mb-1">פרטי ההקדשה שיופיעו בתוך העלון *</label>
             <input id="alon-sponsor-ded-text" type="text" required placeholder="למשל: ר׳ יצחק בן יעקב ז״ל" class="w-full px-3 py-2.5 rounded-xl bg-alabaster border border-slate-200" />
           </div>
-          <div class="grid grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
-              <label class="block font-bold text-midnight mb-1">היקף ההקדשה בעלון</label>
+              <label class="block font-bold text-midnight mb-1">בחר עמוד בעלון</label>
               <select id="alon-sponsor-scope" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200 font-bold">
-                <option value="1_page">עמוד 1 בעלון (₪18)</option>
-                <option value="2_pages">2 עמודים בעלון (₪32)</option>
-                <option value="full_issue">גיליון שלם (₪55 - 100% מימון!)</option>
+                <option value="1">עמוד 1 - שער ראשי (₪35)</option>
+                <option value="2">עמוד 2 (₪25)</option>
+                <option value="3">עמוד 3 (₪20)</option>
+                <option value="4">עמוד 4+ (₪15)</option>
+                <option value="full_issue">גיליון שלם (₪55)</option>
               </select>
             </div>
             <div>
-              <label class="block font-bold text-midnight mb-1">לכמה גיליונות קדימה?</label>
+              <label class="block font-bold text-midnight mb-1">לאיזה שבוע?</label>
+              <select id="alon-sponsor-week" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200 font-bold">
+                <option value="0">השבוע הקרוב</option>
+                <option value="1">שבוע הבא (תפיסת מקום)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-bold text-midnight mb-1">כמות גיליונות</label>
               <input id="alon-sponsor-issues" type="number" min="1" max="12" value="1" class="w-full px-3 py-2 rounded-xl bg-alabaster border border-slate-200 font-bold" />
             </div>
           </div>
@@ -3099,6 +3196,49 @@
           <button id="btn-post-draft-edit" type="button" class="w-full py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-midnight font-bold text-xs transition">
             ✏️ אערוך עוד קצת קודם בעורך ה-A4
           </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== REGULAR STUDIO AI DOCUMENT DESIGNER MODAL (FREE 3 PROPOSALS, PAY ONLY IF CHOSEN) ==================== -->
+    <div id="ai-doc-designer-modal" class="hidden fixed inset-0 z-50 bg-midnight/80 backdrop-blur-sm items-center justify-center p-3 sm:p-4">
+      <div class="bg-white rounded-3xl max-w-5xl w-full p-5 sm:p-6 shadow-2xl border-2 border-gold space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <span class="inline-block px-3 py-0.5 rounded-full bg-gold-soft text-gold-amber border border-gold-border text-[11px] font-extrabold">✨ עיצוב AI אוטומטי למסמך • תשלום רק אם בחרת!</span>
+            <h2 class="font-torah text-2xl font-bold text-midnight mt-1">בחר סגנון וקבל 3 הצעות עיצוב חיות בחינם</h2>
+            <p class="text-xs text-slate-600">לא אהבת? סגור ללא תשלום והורד את הקובץ הרגיל שלך כרגיל!</p>
+          </div>
+          <button id="btn-close-ai-doc-designer" type="button" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-600 font-bold">✕</button>
+        </div>
+
+        <form id="aidoc-config-form" class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs items-end">
+          <div class="sm:col-span-4">
+            <label class="block font-bold text-midnight mb-1">בחר כיוון עיצובי</label>
+            <select id="aidoc-style-select" class="w-full px-3 py-2.5 rounded-xl bg-alabaster border border-slate-200 font-bold text-midnight">
+              <option value="sefer_classic">ספר קודש קלאסי ומכובד</option>
+              <option value="two_col">עימוד 2 טורים ישיבתי</option>
+              <option value="chassidic">קלף חסידי חמים וזהוב</option>
+              <option value="modern_clean">קונטרס מודרני ונקי</option>
+            </select>
+          </div>
+          <div class="sm:col-span-5">
+            <label class="block font-bold text-midnight mb-1">הכוונה ידנית קצרה (אופציונלי)</label>
+            <input id="aidoc-guidance-input" type="text" placeholder="למשל: הדגש כותרות, אווירה חגיגית לשבת..." class="w-full px-3 py-2.5 rounded-xl bg-alabaster border border-slate-200 focus:border-gold focus:outline-none" />
+          </div>
+          <div class="sm:col-span-3">
+            <button id="btn-aidoc-generate" type="submit" class="w-full py-2.5 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light font-extrabold transition">✨ צור 3 הצעות עיצוב חינם</button>
+          </div>
+        </form>
+
+        <div id="aidoc-proposals-grid" class="hidden grid grid-cols-1 md:grid-cols-3 gap-3.5"></div>
+
+        <div id="aidoc-pay-bar" class="hidden p-4 rounded-2xl bg-emerald-50 border-2 border-emerald-300 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="font-extrabold text-emerald-950">✓ בחרת עיצוב! בחר אופן תשלום להורדת ה-PDF המעוצב (ללא סימן מים):</div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="btn-aidoc-pay-ils" type="button" class="px-4 py-2 rounded-xl bg-midnight hover:bg-midnight-700 text-gold-light font-extrabold transition">💳 שלם ₪9 חד-פעמי והורד PDF</button>
+            <button id="btn-aidoc-pay-mins" type="button" class="px-4 py-2 rounded-xl bg-gold hover:bg-gold-amber text-white font-extrabold transition">⏱️ שלם 15 דקות מהיתרה והורד</button>
+          </div>
         </div>
       </div>
     </div>

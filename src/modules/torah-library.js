@@ -28,6 +28,66 @@ let voiceChunks = [];
 let voiceTimer = null;
 let voiceRecordingItemId = null;
 let voiceSeconds = 0;
+let readerPages = [];
+let readerCurrentPage = 1;
+let readerFilterCommentsByPage = false;
+let pendingUploadFileMeta = { fileName: '', fileSizeBytes: 0, largeFilePaid: false };
+
+function paginateDocumentText(rawText, wordsPerPage = 420) {
+  const clean = String(rawText || '').trim();
+  if (!clean) return [''];
+  const paras = clean.split(/\n+/);
+  const pages = [];
+  let buf = [];
+  let count = 0;
+  for (const p of paras) {
+    const w = p.trim().split(/\s+/).filter(Boolean).length;
+    if (count > 0 && count + w > wordsPerPage) {
+      pages.push(buf.join('\n\n'));
+      buf = [p];
+      count = w;
+    } else {
+      buf.push(p);
+      count += w;
+    }
+  }
+  if (buf.length) pages.push(buf.join('\n\n'));
+  return pages.length ? pages : [clean];
+}
+
+export function goToReaderPage(pageNum) {
+  const item = libraryItems.find((i) => i.id === activeReaderItemId);
+  if (!item || !readerPages.length) return;
+  readerCurrentPage = Math.max(1, Math.min(readerPages.length, Number(pageNum) || 1));
+
+  const bodyEl = document.getElementById('reader-body');
+  if (bodyEl) bodyEl.innerHTML = formatReaderBody(readerPages[readerCurrentPage - 1] || '');
+
+  const ind = document.getElementById('reader-page-indicator');
+  if (ind) ind.textContent = `עמוד ${readerCurrentPage} / ${readerPages.length}`;
+  const slider = document.getElementById('reader-page-slider');
+  if (slider) {
+    slider.max = String(readerPages.length);
+    slider.value = String(readerCurrentPage);
+  }
+  const prevBtn = document.getElementById('btn-reader-prev-page');
+  const nextBtn = document.getElementById('btn-reader-next-page');
+  if (prevBtn) prevBtn.disabled = readerCurrentPage <= 1;
+  if (nextBtn) nextBtn.disabled = readerCurrentPage >= readerPages.length;
+
+  const myId = getActiveOwnerId();
+  const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+  renderReaderComments(item, isMine);
+}
+
+export function toggleReaderCommentsPageFilter() {
+  readerFilterCommentsByPage = !readerFilterCommentsByPage;
+  const item = libraryItems.find((i) => i.id === activeReaderItemId);
+  if (!item) return;
+  const myId = getActiveOwnerId();
+  const isMine = item.ownerId === myId || item.ownerId === store.clientId;
+  renderReaderComments(item, isMine);
+}
 
 function escapeHtml(str) {
   return String(str || '')
@@ -88,6 +148,8 @@ function mergeServerAndLocal(serverItems) {
 
 export async function loadLibraryItems() {
   const q = document.getElementById('library-search-input')?.value?.trim() || '';
+  const fromDate = document.getElementById('library-date-from')?.value || '';
+  const toDate = document.getElementById('library-date-to')?.value || '';
   const ownerId = getActiveOwnerId();
   const grid = document.getElementById('library-items-grid');
   if (grid) {
@@ -112,7 +174,7 @@ export async function loadLibraryItems() {
   }
   try {
     const res = await fetch(
-      `/api/library?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeCategory === 'הכל' ? '' : activeCategory)}&ownerId=${encodeURIComponent(ownerId)}`,
+      `/api/library?q=${encodeURIComponent(q)}&category=${encodeURIComponent(activeCategory === 'הכל' ? '' : activeCategory)}&ownerId=${encodeURIComponent(ownerId)}&fromDate=${encodeURIComponent(fromDate)}&toDate=${encodeURIComponent(toDate)}`,
     );
     const data = await res.json().catch(() => ({}));
     const serverItems = Array.isArray(data.items) ? data.items : [];
@@ -359,6 +421,7 @@ function renderCommentTreeHtml(comments, itemId, isMine, parentId = null, depth 
             <div class="flex items-center gap-2">
               <span class="w-7 h-7 rounded-full ${getAvatarColor(rawSender)} font-extrabold text-[11px] flex items-center justify-center shrink-0 shadow-xs">${initial}</span>
               <span class="px-2 py-0.5 rounded-lg bg-midnight text-gold-light font-mono text-[10px] font-extrabold">#${num}</span>
+              ${c.page_number ? `<button type="button" data-jump-reader-page="${c.page_number}" class="px-2 py-0.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-[10px] font-extrabold transition">📄 עמוד ${c.page_number}</button>` : ''}
               <span class="font-extrabold text-midnight">${sender}</span>
               ${c.source_type && c.source_type !== 'text' ? '<span class="text-[10px] bg-gold-soft text-gold-amber px-1.5 py-0.5 rounded font-bold">🎙 קולי</span>' : ''}
               ${c.edited_at ? '<span class="text-[10px] text-slate-400 italic">(נערך)</span>' : ''}
@@ -488,7 +551,13 @@ export async function openLibraryReader(itemId, { justUploaded = false } = {}) {
 
   setTxt('reader-title', item.title);
   setTxt('reader-meta', `מאת: ${item.authorName} • ${item.category} • קוד: קס-${item.shortCode || 1001}`);
-  setHtml('reader-body', formatReaderBody(item.content));
+  readerPages = paginateDocumentText(item.content, 420);
+  readerCurrentPage = 1;
+  readerFilterCommentsByPage = false;
+
+  const pagerBar = document.getElementById('reader-pager-bar');
+  if (pagerBar) pagerBar.classList.toggle('hidden', readerPages.length <= 1);
+  goToReaderPage(1);
 
   const actionsEl = document.getElementById('reader-actions');
   if (actionsEl) {
@@ -544,13 +613,44 @@ export function renderReaderComments(item, isMine) {
   if (!listEl || !item) return;
 
   const comments = Array.isArray(item.recentComments) ? item.recentComments : [];
-  const sorted = [...comments].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
-  sorted.forEach((c, i) => {
+  const sortedAll = [...comments].sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
+  sortedAll.forEach((c, i) => {
     if (!c.comment_number) c.comment_number = i + 1;
   });
 
+  // Render gold comment-dot badges on pages that have comments!
+  const dotsEl = document.getElementById('reader-page-comment-dots');
+  if (dotsEl) {
+    const pagesWithCmts = Array.from(new Set(sortedAll.filter((c) => !c.deleted && c.page_number).map((c) => c.page_number))).sort((a, b) => a - b);
+    dotsEl.innerHTML = pagesWithCmts.length
+      ? `<span>הערות בעמודים:</span> ${pagesWithCmts
+          .slice(0, 8)
+          .map(
+            (p) =>
+              `<button type="button" data-jump-reader-page="${p}" class="px-1.5 py-0.5 rounded bg-gold-soft border border-gold text-midnight hover:bg-gold hover:text-white transition">• עמ׳ ${p}</button>`,
+          )
+          .join('')}`
+      : '';
+  }
+
+  const scopeBtn = document.getElementById('btn-reader-cmt-scope');
+  if (scopeBtn) {
+    scopeBtn.classList.toggle('hidden', readerPages.length <= 1);
+    scopeBtn.textContent = readerFilterCommentsByPage
+      ? `💬 הצג את כל התגובות (${sortedAll.length})`
+      : `📄 סנן לעמוד ${readerCurrentPage} בלבד`;
+  }
+
+  const sorted =
+    readerFilterCommentsByPage && readerPages.length > 1
+      ? sortedAll.filter((c) => Number(c.page_number) === readerCurrentPage)
+      : sortedAll;
+
   if (countEl) {
-    countEl.textContent = `סה״כ ${sorted.length} תגובות בעמוד זה`;
+    countEl.textContent =
+      readerFilterCommentsByPage && readerPages.length > 1
+        ? `${sorted.length} תגובות בעמוד ${readerCurrentPage}`
+        : `סה״כ ${sorted.length} תגובות בעמוד זה`;
   }
 
   if (replyChip) {
@@ -636,6 +736,7 @@ export async function submitReaderComment(ev) {
         authorPhone: myPhone,
         message,
         parentId,
+        pageNumber: readerPages.length > 1 ? readerCurrentPage : null,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -1042,12 +1143,31 @@ export async function handleLibraryFileImport(file) {
   if (!file) return;
   const contentEl = document.getElementById('lib-up-content');
   const titleEl = document.getElementById('lib-up-title');
+  const statusEl = document.getElementById('lib-up-file-status');
+  const sizeMb = (file.size / (1024 * 1024)).toFixed(2);
+  pendingUploadFileMeta = { fileName: file.name, fileSizeBytes: file.size, largeFilePaid: false };
+
+  if (statusEl) {
+    statusEl.classList.remove('hidden');
+    if (file.size > 5 * 1024 * 1024) {
+      const fee = file.size > 25 * 1024 * 1024 ? 12 : 5;
+      statusEl.innerHTML = `📦 קובץ נטען: <strong>${escapeHtml(file.name)}</strong> (${sizeMb}MB). קובץ מעל 5MB דורש תשלום אחסון חד-פעמי מזערי של <strong>₪${fee}</strong> לפני פרסום + סריקה מהירה.`;
+    } else {
+      statusEl.innerHTML = `✓ קובץ נטען: <strong>${escapeHtml(file.name)}</strong> (${sizeMb}MB - חינם!) • יעבור סריקת התאמה תורנית זריזה בפרסום.`;
+    }
+  }
+
   try {
     let text = '';
-    if (file.name.toLowerCase().endsWith('.docx') && window.mammoth) {
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.docx') && window.mammoth) {
       const buf = await file.arrayBuffer();
       const res = await window.mammoth.extractRawText({ arrayBuffer: buf });
       text = res.value || '';
+    } else if (lower.endsWith('.pdf')) {
+      const raw = await file.text();
+      const readable = raw.replace(/[^\u0590-\u05FFa-zA-Z0-9\s.,:;"'()\-?!\n]/g, ' ').replace(/\s{2,}/g, ' ').trim();
+      text = readable.length > 60 ? readable : `מסמך PDF תורני: ${file.name} (${sizeMb}MB).`;
     } else {
       text = await file.text();
     }
@@ -1055,7 +1175,7 @@ export async function handleLibraryFileImport(file) {
     if (titleEl && !titleEl.value.trim()) {
       titleEl.value = file.name.replace(/\.[^/.]+$/, '');
     }
-    showToast('תוכן הקובץ נטען ומוכן לשמירה באוצר!', 'success');
+    showToast('הקובץ נטען ומוכן לסריקה ופרסום באוצר!', 'success');
   } catch {
     showToast('לא ניתן לקרוא קובץ זה אוטומטית. הדבק את הטקסט ישירות בתיבה.', 'error');
   }
@@ -1081,28 +1201,21 @@ export async function publishToCommunityLibrary(ev) {
     return;
   }
 
+  // Handle minimal one-time fee for heavy files (> 5MB)
+  if (pendingUploadFileMeta.fileSizeBytes > 5 * 1024 * 1024 && !pendingUploadFileMeta.largeFilePaid) {
+    const fee = pendingUploadFileMeta.fileSizeBytes > 25 * 1024 * 1024 ? 12 : 5;
+    if (!window.confirm(`קובץ זה גדול מ-5MB ודורש תשלום אחסון חד-פעמי מזערי של ₪${fee}. האם לאשר תשלום ₪${fee} ולהמשיך בסריקה ופרסום?`)) {
+      return;
+    }
+    pendingUploadFileMeta.largeFilePaid = true;
+    store.totalPaidIls = (Number(store.totalPaidIls) || 0) + fee;
+  }
+
   const ownerId = getActiveOwnerId();
   const ownerPhone = store.authUser?.phone || store.kosherAuthPhone || '';
+  showToast('סורק פורמט ותוכן תורני במהירות...', 'info');
 
-  let publishedItem = {
-    id: `lib_${Date.now().toString(36)}`,
-    shortCode: Math.floor(1100 + Math.random() * 8800),
-    title,
-    category,
-    topic,
-    authorName,
-    ownerId,
-    ownerPhone,
-    visibility,
-    summary: summary || content.slice(0, 160),
-    content,
-    fileType: 'doc',
-    downloads: 0,
-    commentsCount: 0,
-    recentComments: [],
-    createdAt: new Date().toISOString(),
-  };
-
+  let publishedItem = null;
   try {
     const res = await fetch('/api/library', {
       method: 'POST',
@@ -1118,13 +1231,24 @@ export async function publishToCommunityLibrary(ev) {
         visibility,
         summary,
         content,
+        fileName: pendingUploadFileMeta.fileName,
+        fileSizeBytes: pendingUploadFileMeta.fileSizeBytes,
+        largeFilePaid: pendingUploadFileMeta.largeFilePaid,
       }),
     });
     const data = await res.json().catch(() => ({}));
-    if (data.ok && data.item) publishedItem = data.item;
+    if (!res.ok || !data.ok) {
+      showToast(data.error || 'הקובץ נדחה בבדיקת ההתאמה לאוצר', 'error');
+      return;
+    }
+    publishedItem = data.item;
   } catch {
-    // Save locally
+    showToast('שגיאת תקשורת בפרסום הקובץ. נסה שוב.', 'error');
+    return;
   }
+
+  pendingUploadFileMeta = { fileName: '', fileSizeBytes: 0, largeFilePaid: false };
+  document.getElementById('lib-up-file-status')?.classList.add('hidden');
 
   libraryItems = [publishedItem, ...libraryItems];
   saveLocalOverlay(libraryItems);

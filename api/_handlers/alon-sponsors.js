@@ -1,42 +1,12 @@
 /**
- * Alon Shabbat Sponsored Dedications Queue, Placement Preview, & 10% Platform Fee API.
- * - Persists registered Alonim & paid sponsorships via db-store.js (Supabase KV).
- * - Alon editors define where dedications appear (`dedicationSlot`) so donors preview BEFORE paying.
- * - Automatically deducts 10% platform commission into the Finance Ledger (`fin_tx`).
- * - Once an Alon is generated/exported using a sponsorship, `consume_sponsor` deletes it from active queue.
+ * Alon Shabbat Sponsored Dedications Queue, Real Users Only, Per-Page Tiered Pricing,
+ * Capacity Per Page, Queue Position, & Quiet 2% Platform Commission API.
  */
 
 import { dbDelete, dbGet, dbList, dbSet } from '../_lib/db-store.js';
 import { applyCors, checkRateLimit } from '../_lib/security.js';
 
-const PLATFORM_FEE_RATE = 0.1; // 10% fair platform commission for Kol HaSefer AI
-
-const SEED_ALONIM = [
-  {
-    alonId: 'alon_or_hashabbat',
-    ownerId: 'system_seed',
-    newsletterName: 'אור השבת',
-    communityName: 'בית המדרש המרכזי - ירושלים',
-    dedicationSlot: { placement: 'page1_top', style: 'royal-gold', label: 'ראש עמוד 1 (מתחת לכותרת העלון)' },
-    createdAt: '2026-12-01T08:00:00Z',
-  },
-  {
-    alonId: 'alon_kol_hatorah',
-    ownerId: 'system_seed',
-    newsletterName: 'קול התורה השבועי',
-    communityName: 'כולל אברכים חזון איש - בני ברק',
-    dedicationSlot: { placement: 'page1_bottom', style: 'classic-frame', label: 'תחתית עמוד 1 (מסגרת מהודרת)' },
-    createdAt: '2026-12-02T08:00:00Z',
-  },
-  {
-    alonId: 'alon_shulchan_shabbat',
-    ownerId: 'system_seed',
-    newsletterName: 'שולחן שבת',
-    communityName: 'קהילת אהבת שלום - אלעד',
-    dedicationSlot: { placement: 'last_page_center', style: 'torah-blue', label: 'עמוד אחרון - משבצת מרכזית בולטת' },
-    createdAt: '2026-12-03T08:00:00Z',
-  },
-];
+const PLATFORM_FEE_RATE = 0.02; // Quiet 2% platform commission recorded directly into Finance Ledger
 
 const PLACEMENT_LABELS = {
   page1_top: 'ראש עמוד 1 (מתחת לכותרת העלון)',
@@ -45,15 +15,38 @@ const PLACEMENT_LABELS = {
   all_pages_header: 'כותרת הקדשה בראש כל עמודי העלון',
 };
 
-export function calculateAlonSponsorPricing(scope, issuesCountRaw) {
+export function calculateAlonPagePricing(targetPageRaw, issuesCountRaw) {
   const issuesCount = Math.min(12, Math.max(1, Math.round(Number(issuesCountRaw) || 1)));
-  const rates = {
-    '1_page': { label: 'הקדשת עמוד 1 בעלון', unitPrice: 18, fullCover: false },
-    '2_pages': { label: 'הקדשת 2 עמודים בעלון', unitPrice: 32, fullCover: true },
-    full_issue: { label: 'הקדשת גיליון שלם', unitPrice: 55, fullCover: true },
-  };
-  const cfg = rates[scope] || rates['1_page'];
-  const subtotal = cfg.unitPrice * issuesCount;
+  const isFullIssue = String(targetPageRaw) === 'full_issue';
+  const pageNum = isFullIssue ? 0 : Math.max(1, Math.min(8, Math.round(Number(targetPageRaw) || 1)));
+
+  let unitPrice = 15;
+  let label = `הקדשת עמוד ${pageNum} בעלון`;
+  let fullCover = false;
+
+  if (isFullIssue) {
+    unitPrice = 55;
+    label = 'הקדשת גיליון שלם';
+    fullCover = true;
+  } else if (pageNum === 1) {
+    unitPrice = 35;
+    label = 'הקדשת עמוד 1 (שער ראשי)';
+    fullCover = true;
+  } else if (pageNum === 2) {
+    unitPrice = 25;
+    label = 'הקדשת עמוד 2';
+    fullCover = true;
+  } else if (pageNum === 3) {
+    unitPrice = 20;
+    label = 'הקדשת עמוד 3';
+    fullCover = false;
+  } else {
+    unitPrice = 15;
+    label = `הקדשת עמוד ${pageNum}`;
+    fullCover = false;
+  }
+
+  const subtotal = unitPrice * issuesCount;
   const discountRate = issuesCount >= 4 ? 0.15 : issuesCount >= 2 ? 0.1 : 0;
   const totalPriceIls = Math.max(10, Math.round(subtotal * (1 - discountRate)));
   const platformFeeIls = Math.max(1, Math.round(totalPriceIls * PLATFORM_FEE_RATE));
@@ -61,36 +54,63 @@ export function calculateAlonSponsorPricing(scope, issuesCountRaw) {
   const creditIlsPerIssue = Math.round(ownerNetIls / issuesCount);
 
   return {
-    scope,
-    scopeLabel: cfg.label,
+    targetPage: isFullIssue ? 'full_issue' : pageNum,
+    scope: isFullIssue ? 'full_issue' : `page_${pageNum}`,
+    scopeLabel: label,
     issuesCount,
+    unitPrice,
     totalPriceIls,
-    platformFeePct: Math.round(PLATFORM_FEE_RATE * 100),
+    platformFeePct: 2,
     platformFeeIls,
     ownerNetIls,
     creditIlsPerIssue,
-    fullCover: cfg.fullCover,
+    fullCover,
     discountPct: Math.round(discountRate * 100),
   };
 }
 
-async function getAllAlonim() {
-  const saved = await dbList('alon_reg', 100);
-  const map = new Map();
-  for (const a of [...SEED_ALONIM, ...saved]) {
-    if (a && a.alonId) map.set(a.alonId, a);
-  }
-  return Array.from(map.values());
+async function getRealAlonim() {
+  const saved = await dbList('alon_reg', 150);
+  // ONLY real user-owned Alonim (no fake seed demos!)
+  return (saved || [])
+    .filter((a) => a && a.alonId && a.ownerId && a.ownerId !== 'system_seed')
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
 }
 
 async function getPendingSponsors() {
-  const saved = await dbList('alon_spn', 200);
-  return saved
+  const saved = await dbList('alon_spn', 300);
+  return (saved || [])
     .filter((s) => s && !s.consumed)
     .sort((a, b) => {
+      if ((a.weekOffset || 0) !== (b.weekOffset || 0)) return (a.weekOffset || 0) - (b.weekOffset || 0);
       if ((a.issueIndex || 1) !== (b.issueIndex || 1)) return (a.issueIndex || 1) - (b.issueIndex || 1);
       return new Date(a.createdAt || 0).getTime() - new Date(b.createdAt || 0).getTime();
     });
+}
+
+function buildAlonPageAvailability(alon, pendingForAlon) {
+  const pageCount = Math.max(1, Math.min(6, Number(alon.pageCount) || 4));
+  const maxPerPage = Math.max(1, Math.min(5, Number(alon.maxPerPage) || 2));
+  const pages = [];
+  for (let p = 1; p <= pageCount; p++) {
+    const usedThisWeek = pendingForAlon.filter(
+      (s) => (s.weekOffset || 0) === 0 && (s.targetPage === p || s.targetPage === 'full_issue'),
+    ).length;
+    const usedNextWeek = pendingForAlon.filter(
+      (s) => (s.weekOffset || 0) === 1 && (s.targetPage === p || s.targetPage === 'full_issue'),
+    ).length;
+    const price = calculateAlonPagePricing(p, 1).unitPrice;
+    pages.push({
+      page: p,
+      price,
+      maxPerPage,
+      usedThisWeek,
+      remainingThisWeek: Math.max(0, maxPerPage - usedThisWeek),
+      usedNextWeek,
+      remainingNextWeek: Math.max(0, maxPerPage - usedNextWeek),
+    });
+  }
+  return pages;
 }
 
 export default async function handler(req, res) {
@@ -107,7 +127,19 @@ export default async function handler(req, res) {
   if (req.method === 'GET') {
     const alonId = String(req.query?.alonId || '').trim();
     const ownerId = String(req.query?.ownerId || '').trim();
-    const [alonim, pending] = await Promise.all([getAllAlonim(), getPendingSponsors()]);
+    const q = String(req.query?.q || '').trim().toLowerCase();
+
+    const [alonimRaw, pending] = await Promise.all([getRealAlonim(), getPendingSponsors()]);
+    const alonim = alonimRaw
+      .filter((a) => !q || `${a.newsletterName} ${a.authorName || ''} ${a.communityName || ''}`.toLowerCase().includes(q))
+      .map((a) => {
+        const alonPending = pending.filter((s) => s.alonId === a.alonId);
+        return {
+          ...a,
+          pendingCount: alonPending.length,
+          pageAvailability: buildAlonPageAvailability(a, alonPending),
+        };
+      });
 
     const filtered = alonId
       ? pending.filter((s) => s.alonId === alonId)
@@ -119,7 +151,6 @@ export default async function handler(req, res) {
       ok: true,
       alonim,
       pendingSponsors: filtered,
-      platformFeePct: Math.round(PLATFORM_FEE_RATE * 100),
     });
   }
 
@@ -140,38 +171,40 @@ export default async function handler(req, res) {
 
   if (action === 'register_alon') {
     const ownerId = String(body.ownerId || '').trim().slice(0, 80);
+    const authorName = String(body.authorName || '').trim().slice(0, 80);
     const newsletterName = String(body.newsletterName || '').trim().slice(0, 80);
     const communityName = String(body.communityName || '').trim().slice(0, 100);
     const placement = PLACEMENT_LABELS[body.placement] ? body.placement : 'page1_top';
     const style = ['royal-gold', 'classic-frame', 'torah-blue'].includes(body.style) ? body.style : 'royal-gold';
+    const pageCount = Math.max(1, Math.min(6, Number(body.pageCount) || 4));
+    const maxPerPage = Math.max(1, Math.min(5, Number(body.maxPerPage) || 2));
 
-    if (!newsletterName) {
-      return res.status(400).json({ ok: false, error: 'חסר שם עלון' });
+    if (!newsletterName || !ownerId || ownerId === 'anon' || ownerId === 'system_seed') {
+      return res.status(400).json({ ok: false, error: 'יש להתחבר לחשבון ולהזין שם עלון כדי לרשום עלון באתר' });
     }
 
-    const alonim = await getAllAlonim();
-    // Prevent duplicate Alon name by another owner
+    const alonim = await getRealAlonim();
     const nameDup = alonim.find(
-      (a) =>
-        a.newsletterName.trim().toLowerCase() === newsletterName.toLowerCase() &&
-        a.ownerId !== ownerId &&
-        a.ownerId !== 'system_seed',
+      (a) => a.newsletterName.trim().toLowerCase() === newsletterName.toLowerCase() && a.ownerId !== ownerId,
     );
     if (nameDup) {
       return res.status(409).json({ ok: false, error: `העלון "${newsletterName}" כבר רשום ע״י עורך אחר באתר. בחר שם ייחודי.` });
     }
 
-    const existing = alonim.find((a) => (body.alonId && a.alonId === body.alonId) || (ownerId && a.ownerId === ownerId));
+    const existing = alonim.find((a) => (body.alonId && a.alonId === body.alonId) || a.ownerId === ownerId);
     const alonId =
       existing?.alonId ||
       String(body.alonId || '').trim() ||
-      `alon_${(ownerId || newsletterName).replace(/[^a-zA-Z0-9\u0590-\u05FF]/g, '').slice(0, 24)}_${Date.now().toString(36).slice(-4)}`;
+      `alon_${ownerId.replace(/[^a-zA-Z0-9\u0590-\u05FF]/g, '').slice(0, 20)}_${Date.now().toString(36).slice(-4)}`;
 
     const entry = {
       alonId,
-      ownerId: ownerId || existing?.ownerId || 'anon',
+      ownerId,
+      authorName: authorName || existing?.authorName || 'עורך העלון',
       newsletterName,
       communityName: communityName || existing?.communityName || 'קהילה ובית מדרש',
+      pageCount,
+      maxPerPage,
       dedicationSlot: {
         placement,
         style,
@@ -181,15 +214,15 @@ export default async function handler(req, res) {
       updatedAt: new Date().toISOString(),
     };
     await dbSet('alon_reg', alonId, entry);
-    return res.status(200).json({ ok: true, alon: entry, alonim: await getAllAlonim() });
+    return res.status(200).json({ ok: true, alon: entry, alonim: await getRealAlonim() });
   }
 
   if (action === 'sponsor') {
     const alonId = String(body.alonId || '').trim();
-    const alonim = await getAllAlonim();
+    const [alonim, allPending] = await Promise.all([getRealAlonim(), getPendingSponsors()]);
     const targetAlon = alonim.find((a) => a.alonId === alonId);
     if (!targetAlon) {
-      return res.status(404).json({ ok: false, error: 'ניתן להקדיש רק לעלון מתוך רשימת העלונים הרשומים באתר.' });
+      return res.status(404).json({ ok: false, error: 'ניתן להקדיש רק לעלון אמיתי מתוך רשימת העלונים הרשומים באתר.' });
     }
 
     const donorName = String(body.donorName || 'נדבן').trim().slice(0, 80);
@@ -199,10 +232,24 @@ export default async function handler(req, res) {
       return res.status(400).json({ ok: false, error: 'אנא הזן את פרטי ההקדשה לעלון' });
     }
 
-    const pricing = calculateAlonSponsorPricing(body.scope || '1_page', body.issuesCount || 1);
+    const targetPage = body.targetPage ?? (body.scope === 'full_issue' ? 'full_issue' : 1);
+    const requestedWeekOffset = Number(body.weekOffset) === 1 ? 1 : 0;
+    const pricing = calculateAlonPagePricing(targetPage, body.issuesCount || 1);
+
+    const alonPending = allPending.filter((s) => s.alonId === targetAlon.alonId);
+    const avail = buildAlonPageAvailability(targetAlon, alonPending);
+    let weekOffset = requestedWeekOffset;
+    if (pricing.targetPage !== 'full_issue') {
+      const pInfo = avail.find((x) => x.page === pricing.targetPage);
+      if (pInfo && weekOffset === 0 && pInfo.remainingThisWeek <= 0) {
+        weekOffset = 1; // Automatically roll into next week's queue if this week's page is full!
+      }
+    }
+
     const orderId = `as_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
     const nowIso = new Date().toISOString();
     const slot = targetAlon.dedicationSlot || { placement: 'page1_top', style: 'royal-gold', label: PLACEMENT_LABELS.page1_top };
+    const queuePosition = alonPending.filter((s) => (s.weekOffset || 0) === weekOffset).length + 1;
 
     const createdSlots = [];
     for (let i = 1; i <= pricing.issuesCount; i++) {
@@ -211,15 +258,20 @@ export default async function handler(req, res) {
         orderId,
         alonId: targetAlon.alonId,
         alonName: targetAlon.newsletterName,
+        alonAuthorName: targetAlon.authorName || '',
         alonOwnerId: targetAlon.ownerId,
         donorName,
         dedicationType,
         dedicationText,
         formattedLine: `${dedicationType} ${dedicationText}${donorName && donorName !== 'נדבן' ? ` (נתרם ע״י ${donorName})` : ''}`,
+        targetPage: pricing.targetPage,
         scope: pricing.scope,
         scopeLabel: pricing.scopeLabel,
-        requiredPlacement: slot.placement,
-        requiredPlacementLabel: slot.label,
+        weekOffset: weekOffset + (i - 1),
+        queuePosition,
+        requiredPlacement: pricing.targetPage === 'full_issue' ? slot.placement : `page_${pricing.targetPage}`,
+        requiredPlacementLabel:
+          pricing.targetPage === 'full_issue' ? slot.label : `עמוד ${pricing.targetPage} בעלון (${slot.label})`,
         slotStyle: slot.style,
         issueIndex: i,
         totalIssuesInOrder: pricing.issuesCount,
@@ -234,13 +286,13 @@ export default async function handler(req, res) {
       createdSlots.push(sp);
     }
 
-    // Automatically record 10% platform commission into the Finance Ledger!
-    const txId = `tx_fee_${Date.now().toString(36)}`;
+    // Quietly record 2% platform commission into the Finance Ledger (not displayed to donor)
+    const txId = `tx_fee_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
     await dbSet('fin_tx', txId, {
       id: txId,
       type: 'commission',
-      category: 'עמלת הקדשת עלון (10%)',
-      description: `עמלת מערכת מהקדשת "${targetAlon.newsletterName}" (${pricing.scopeLabel}, ₪${pricing.totalPriceIls})`,
+      category: 'עמלת הקדשת עלון (2%)',
+      description: `עמלת מערכת 2% מהקדשת "${targetAlon.newsletterName}" (${pricing.scopeLabel}, ₪${pricing.totalPriceIls})`,
       amount: pricing.platformFeeIls,
       userName: donorName,
       date: nowIso,
@@ -250,6 +302,8 @@ export default async function handler(req, res) {
       ok: true,
       orderId,
       pricing,
+      weekOffset,
+      queuePosition,
       slotsCreated: createdSlots.length,
       firstSlot: createdSlots[0],
     });
@@ -259,7 +313,6 @@ export default async function handler(req, res) {
     const sponsorId = String(body.sponsorId || '').trim();
     const sp = sponsorId ? await dbGet('alon_spn', sponsorId) : null;
     if (!sp) return res.status(404).json({ ok: false, error: 'ההקדשה לא נמצאה או שכבר נוצלה' });
-    // Delete consumed sponsorship so it is removed from the site queue immediately!
     await dbDelete('alon_spn', sponsorId);
     return res.status(200).json({ ok: true, consumedId: sponsorId });
   }

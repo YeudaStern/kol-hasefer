@@ -142,6 +142,70 @@ async function getAllPersistedComments() {
   return Array.from(map.values()).sort((a, b) => new Date(a.created_at || 0) - new Date(b.created_at || 0));
 }
 
+const ALLOWED_FILE_EXTS = new Set(['pdf', 'docx', 'doc', 'txt', 'md', '']);
+const BLOCKED_TERMS_RE = /(פורנו|הימורים|קזינו|סמים|אלימות קשה|זנות|xxx|porn|casino|viagra|betting)/i;
+const MAX_FREE_FILE_BYTES = 5 * 1024 * 1024; // 5MB free; above requires tiny storage fee
+
+async function moderateTorahUpload({ title, content, fileName = '' }) {
+  const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+  if (ext && !ALLOWED_FILE_EXTS.has(ext)) {
+    return { approved: false, reason: `הפורמט .${ext} אינו נתמך. ניתן להעלות רק PDF, Word (DOCX/DOC) או TXT.` };
+  }
+  const combined = `${title} ${content.slice(0, 1500)}`;
+  if (BLOCKED_TERMS_RE.test(combined)) {
+    return { approved: false, reason: 'הקובץ נדחה בסריקה המהירה: זוהה תוכן שאינו מתאים לאוצר התורני.' };
+  }
+
+  // Stage 2: Ultra-cheap AI check on tiny ~550-char sample (start + middle) using gemini-2.5-flash
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || content.length < 30) {
+    return { approved: true, method: 'local' };
+  }
+  try {
+    const mid = Math.floor(content.length / 2);
+    const sample = `${title}\n${content.slice(0, 320)}\n...\n${content.slice(mid, mid + 240)}`;
+    const r = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          generationConfig: { maxOutputTokens: 70, temperature: 0 },
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `בדוק במהירות האם הטקסט הבא מתאים לספרייה תורנית/יהודית/לימודית/קהילתית דתית (שיעור, גמרא, הלכה, פרשה, עלון שבת, מוסר, היסטוריה יהודית, חינוך). דחה רק אם הוא בלתי הולם, זבל פרסומי, או לא קשור כלל לעולם התורני/יהודי/לימודי. החזר JSON בלבד: {"approved":true/false,"reason":"סיבה קצרה בעברית"}\n\n${sample}`,
+                },
+              ],
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(5500),
+      },
+    );
+    if (r.ok) {
+      const data = await r.json();
+      const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const m = txt.match(/\{[\s\S]*\}/);
+      if (m) {
+        const parsed = JSON.parse(m[0]);
+        if (parsed.approved === false) {
+          return {
+            approved: false,
+            reason: parsed.reason || 'הקובץ נדחה בסריקת ה-AI: התוכן אינו מתאים לאוצר התורני.',
+            method: 'ai',
+          };
+        }
+      }
+    }
+  } catch {
+    // Fail-open on network timeout after passing local check
+  }
+  return { approved: true, method: 'ai' };
+}
+
 export default async function handler(req, res) {
   if (!applyCors(req, res)) {
     return res.status(403).json({ ok: false, error: 'Origin not allowed' });
@@ -229,11 +293,19 @@ export default async function handler(req, res) {
     const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
     const nowMs = Date.now();
 
+    const fromDateRaw = String(req.query?.fromDate || '').trim();
+    const toDateRaw = String(req.query?.toDate || '').trim();
+    const fromMs = fromDateRaw ? new Date(`${fromDateRaw}T00:00:00`).getTime() : 0;
+    const toMs = toDateRaw ? new Date(`${toDateRaw}T23:59:59`).getTime() : 0;
+
     const filtered = allItems
       .filter((item) => {
         // Enforce private item isolation!
         if (item.visibility === 'private' && (!ownerId || item.ownerId !== ownerId)) return false;
         if (category && category !== 'הכל' && item.category !== category) return false;
+        const createdMs = new Date(item.createdAt || 0).getTime();
+        if (fromMs && createdMs < fromMs) return false;
+        if (toMs && createdMs > toMs) return false;
         if (!q) return true;
         const hay = `${item.title} ${item.topic} ${item.summary} ${item.authorName} ${item.category} ${item.shortCode || ''}`.toLowerCase();
         return hay.includes(q);
@@ -290,10 +362,30 @@ export default async function handler(req, res) {
       const ownerPhone = String(body.ownerPhone || '').replace(/\D/g, '').slice(0, 20);
       const visibility = body.visibility === 'private' ? 'private' : 'public';
       const summary = String(body.summary || '').trim().slice(0, 320);
-      const content = String(body.content || '').trim().slice(0, 120_000);
+      const content = String(body.content || '').trim().slice(0, 600_000);
+      const fileName = String(body.fileName || '').trim().slice(0, 120);
+      const fileSizeBytes = Math.max(0, Number(body.fileSizeBytes) || 0);
+      const largeFilePaid = Boolean(body.largeFilePaid);
 
       if (!title || !content) {
         return res.status(400).json({ ok: false, error: 'יש למלא כותרת ותוכן' });
+      }
+
+      // Large file storage fee check (> 5MB)
+      if (fileSizeBytes > MAX_FREE_FILE_BYTES && !largeFilePaid) {
+        const feeIls = fileSizeBytes > 25 * 1024 * 1024 ? 12 : 5;
+        return res.status(402).json({
+          ok: false,
+          requiresLargeFileFee: true,
+          requiredFeeIls: feeIls,
+          error: `הקובץ שוקל מעל 5MB ודורש תשלום אחסון חד-פעמי מזערי של ₪${feeIls}.`,
+        });
+      }
+
+      // Ultra-cheap 2-stage Torah & format moderation scan
+      const mod = await moderateTorahUpload({ title, content, fileName });
+      if (!mod.approved) {
+        return res.status(422).json({ ok: false, rejected: true, error: mod.reason });
       }
 
       // Prevent duplicate Alon Shabbat names across the community library!
@@ -327,7 +419,9 @@ export default async function handler(req, res) {
         visibility,
         summary: summary || content.slice(0, 160),
         content,
-        fileType: 'doc',
+        fileType: fileName.toLowerCase().endsWith('.pdf') ? 'pdf' : 'doc',
+        fileName,
+        fileSizeBytes,
         downloads: 0,
         commentsCount: 0,
         reportsCount: 0,
@@ -470,11 +564,14 @@ export default async function handler(req, res) {
       const existingForItem = allCommentsBefore.filter((c) => c.item_id === id);
       const commentNumber = existingForItem.length + 1;
 
+      const pageNumber = Number(body.pageNumber) > 0 ? Math.round(Number(body.pageNumber)) : null;
+
       const commentObj = {
         id: `cmt_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         item_id: id,
         parent_id: parentId,
         comment_number: commentNumber,
+        page_number: pageNumber,
         author_id: authorId,
         author_phone: authorPhone,
         item_owner_id: target?.ownerId || '',

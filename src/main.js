@@ -49,6 +49,7 @@ import {
   editReaderCommentPrompt,
   filterLibraryByAuthor,
   getLibraryItemById,
+  goToReaderPage,
   handleLibraryFileImport,
   loadLibraryItems,
   loadMoreComments,
@@ -62,6 +63,7 @@ import {
   submitLibraryNote,
   submitReaderComment,
   toggleLibraryItemVisibility,
+  toggleReaderCommentsPageFilter,
   toggleReaderFullscreen,
   toggleVoiceCommentRecording,
 } from './modules/torah-library.js';
@@ -189,6 +191,7 @@ import {
   closeSponsorAlonModal,
   embedSponsorBlockIntoAlon,
   exportApprovedAlonPdf,
+  filterAlonSponsorSelectOptions,
   generateFullAlonDraft,
   gotoInspirationModalPage,
   handleAlonLogoUpload,
@@ -208,6 +211,7 @@ import {
   addBlockToActivePage,
   addCanvasPage,
   addQuickImageToActivePage,
+  addShapeOrIconBlock,
   applyFrameToSelectedBlock,
   applyPageLayoutPreset,
   applyPendingAiAlternative,
@@ -226,6 +230,7 @@ import {
   removeCanvasLastPage,
   renderLiveA4Canvas,
   runAiAlonAdvisor,
+  runAlonStudioAiTool,
   selectBlockById,
   setAlonPageBgColor,
   setAlonPageSize,
@@ -234,7 +239,15 @@ import {
   undoAlonAction,
   undoAlonPageBgColor,
   undoSelectedBlockBg,
+  updateAlonAiQuotaBadge,
 } from './modules/alon-canvas-editor.js';
+import {
+  closeAiDocDesignerModal,
+  generateAiDocDesignProposals,
+  openAiDocDesignerModal,
+  purchaseAndDownloadSelectedAiDesign,
+  selectAiDocProposal,
+} from './modules/ai-doc-designer.js';
 import {
   closePdfModal,
   confirmGeneratePdf,
@@ -1213,7 +1226,23 @@ function bindEvents() {
     }
   });
 
-  // Library Full-Screen Reader Modal & Threaded Comments
+  // Library Full-Screen Reader Modal, Book Page Slider & Per-Page Comments
+  document.getElementById('library-date-from')?.addEventListener('change', loadLibraryItems);
+  document.getElementById('library-date-to')?.addEventListener('change', loadLibraryItems);
+  document.getElementById('btn-reader-prev-page')?.addEventListener('click', () => {
+    const s = document.getElementById('reader-page-slider');
+    if (s) goToReaderPage(Number(s.value) - 1);
+  });
+  document.getElementById('btn-reader-next-page')?.addEventListener('click', () => {
+    const s = document.getElementById('reader-page-slider');
+    if (s) goToReaderPage(Number(s.value) + 1);
+  });
+  document.getElementById('reader-page-slider')?.addEventListener('input', (e) => goToReaderPage(Number(e.target.value)));
+  document.getElementById('btn-reader-cmt-scope')?.addEventListener('click', toggleReaderCommentsPageFilter);
+  document.getElementById('reader-pager-bar')?.addEventListener('click', (e) => {
+    const jmp = e.target.closest('[data-jump-reader-page]');
+    if (jmp) goToReaderPage(Number(jmp.getAttribute('data-jump-reader-page')));
+  });
   document.getElementById('btn-close-lib-reader')?.addEventListener('click', closeLibraryReader);
   document.getElementById('btn-reader-fullscreen')?.addEventListener('click', toggleReaderFullscreen);
   document.getElementById('library-reader-modal')?.addEventListener('click', (e) => {
@@ -1221,6 +1250,12 @@ function bindEvents() {
   });
   document.getElementById('reader-comment-form')?.addEventListener('submit', submitReaderComment);
   document.getElementById('reader-comments-list')?.addEventListener('click', (e) => {
+    const jmp = e.target.closest('[data-jump-reader-page]');
+    if (jmp) {
+      goToReaderPage(Number(jmp.getAttribute('data-jump-reader-page')));
+      document.getElementById('reader-body')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     const repBtn = e.target.closest('[data-reader-reply]');
     if (repBtn) {
       const [cid, num, sender] = repBtn.getAttribute('data-reader-reply').split('|');
@@ -1261,7 +1296,8 @@ function bindEvents() {
   document.getElementById('alon-sponsor-modal')?.addEventListener('click', (e) => {
     if (e.target === e.currentTarget) closeSponsorAlonModal();
   });
-  ['alon-sponsor-target-select', 'alon-sponsor-ded-type', 'alon-sponsor-ded-text', 'alon-sponsor-donor', 'alon-sponsor-scope', 'alon-sponsor-issues'].forEach((id) => {
+  document.getElementById('alon-sponsor-search')?.addEventListener('input', filterAlonSponsorSelectOptions);
+  ['alon-sponsor-target-select', 'alon-sponsor-ded-type', 'alon-sponsor-ded-text', 'alon-sponsor-donor', 'alon-sponsor-scope', 'alon-sponsor-week', 'alon-sponsor-issues'].forEach((id) => {
     document.getElementById(id)?.addEventListener('input', updateAlonSponsorPricePreview);
     document.getElementById(id)?.addEventListener('change', updateAlonSponsorPricePreview);
   });
@@ -1273,6 +1309,16 @@ function bindEvents() {
   document.getElementById('btn-alon-jump-studio')?.addEventListener('click', () => {
     document.getElementById('alon-review-anchor')?.scrollIntoView({ behavior: 'smooth' });
   });
+  document.querySelectorAll('[data-cv-add-shape]').forEach((b) => {
+    b.addEventListener('click', () => addShapeOrIconBlock('shape', b.getAttribute('data-cv-add-shape')));
+  });
+  document.querySelectorAll('[data-cv-add-icon]').forEach((b) => {
+    b.addEventListener('click', () => addShapeOrIconBlock('icon', b.getAttribute('data-cv-add-icon')));
+  });
+  document.querySelectorAll('[data-alon-ai-tool]').forEach((b) => {
+    b.addEventListener('click', () => runAlonStudioAiTool(b.getAttribute('data-alon-ai-tool')));
+  });
+  updateAlonAiQuotaBadge();
   document.getElementById('btn-pa-publish-alon-lib')?.addEventListener('click', () => {
     openPublishToLibraryModal({ prefillFromAlon: true });
   });
@@ -1356,6 +1402,20 @@ function bindEvents() {
     document.getElementById('pa-dedication-custom-wrap')?.classList.toggle('hidden', e.target.value !== '__custom__');
     updateDedicationPricePreview();
   });
+
+  // Regular Studio AI Automatic Document Designer (3 free proposals, pay only if chosen!)
+  document.getElementById('btn-open-ai-doc-designer')?.addEventListener('click', openAiDocDesignerModal);
+  document.getElementById('btn-close-ai-doc-designer')?.addEventListener('click', closeAiDocDesignerModal);
+  document.getElementById('ai-doc-designer-modal')?.addEventListener('click', (e) => {
+    if (e.target === e.currentTarget) closeAiDocDesignerModal();
+  });
+  document.getElementById('aidoc-config-form')?.addEventListener('submit', generateAiDocDesignProposals);
+  document.getElementById('aidoc-proposals-grid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-aidoc-pick]');
+    if (card) selectAiDocProposal(card.getAttribute('data-aidoc-pick'));
+  });
+  document.getElementById('btn-aidoc-pay-ils')?.addEventListener('click', () => purchaseAndDownloadSelectedAiDesign('ils'));
+  document.getElementById('btn-aidoc-pay-mins')?.addEventListener('click', () => purchaseAndDownloadSelectedAiDesign('minutes'));
 
   // Contact Us (Admin dashboard is now standalone at /dashbord)
   document.getElementById('contact-us-form')?.addEventListener('submit', submitContactInquiry);

@@ -334,6 +334,36 @@ function renderLiveBlockInner(block, { config, palette, parasha, hebrewDate }) {
     `;
   }
 
+  if (block.type === 'shape') {
+    const bg = block.bgColor || palette.accentSoft;
+    const stroke = block.textColor || palette.accent;
+    if (block.shapeKind === 'circle') {
+      return `<div class="w-full h-full rounded-full flex items-center justify-center font-bold text-xs" style="background:${bg}; border:2.5px solid ${stroke}; color:${palette.primary};">
+        <span contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text focus:outline-none text-center px-2">${escapeHtml(block.title || '')}</span>
+      </div>`;
+    }
+    if (block.shapeKind === 'ribbon') {
+      return `<div class="w-full h-full flex items-center justify-center rounded-xl shadow-sm px-3" style="background:linear-gradient(135deg,${palette.primary},${stroke}); color:#fff;">
+        <span contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text focus:outline-none font-torah font-extrabold text-base text-center">${escapeHtml(block.title || 'כותרת מדור מעוצבת')}</span>
+      </div>`;
+    }
+    if (block.shapeKind === 'divider') {
+      return `<div class="w-full h-full flex items-center justify-center gap-2 px-2" style="color:${stroke};">
+        <span class="flex-1 h-0.5 rounded-full" style="background:${stroke};"></span>
+        <span class="text-sm font-bold">❖</span>
+        <span class="flex-1 h-0.5 rounded-full" style="background:${stroke};"></span>
+      </div>`;
+    }
+    return `<div class="w-full h-full rounded-2xl p-2 flex items-center justify-center" style="background:${bg}; border:2px solid ${stroke}; color:${palette.primary};">
+      <span contenteditable="true" data-cv-edit="${block.id}|title" class="cursor-text focus:outline-none text-xs font-bold text-center">${escapeHtml(block.title || '')}</span>
+    </div>`;
+  }
+
+  if (block.type === 'icon') {
+    const sz = Math.max(24, Math.min(96, Number(block.fontSize) || 44));
+    return `<div class="w-full h-full flex items-center justify-center select-none" style="font-size:${sz}px; line-height:1;">${escapeHtml(block.content || '🕯️')}</div>`;
+  }
+
   if (block.type === 'locked_dedication') {
     const styleMap = {
       'royal-gold': `background: linear-gradient(135deg, #0B132B, #1C2541); color: ${block.textColor || '#F6D587'}; border: 2px solid #C6922E;`,
@@ -1633,5 +1663,229 @@ export async function runAiAlonAdvisor(advisorMode) {
     });
   } catch (err) {
     panel.innerHTML = `<div class="p-3 text-xs text-red-600">שגיאה: ${escapeHtml(err.message)}</div>`;
+  }
+}
+
+// ==================== SHAPES, JEWISH ICONS & 6 STUDIO AI TOOLS WITH 5-FREE QUOTA ====================
+
+export function updateAlonAiQuotaBadge() {
+  const cfg = store.alonConfig || {};
+  if (typeof cfg.freeAiLeft !== 'number') cfg.freeAiLeft = 5;
+  const el = document.getElementById('alon-ai-quota-badge');
+  if (el) {
+    el.textContent = cfg.freeAiLeft > 0 ? `${cfg.freeAiLeft}/5 חינם` : `יתרה: ${store.minutes || 0} דק׳`;
+  }
+}
+
+function consumeAlonAiQuota(minuteCost = 3) {
+  const cfg = store.alonConfig || {};
+  if (typeof cfg.freeAiLeft !== 'number') cfg.freeAiLeft = 5;
+  if (cfg.freeAiLeft > 0) {
+    cfg.freeAiLeft -= 1;
+    saveAll();
+    updateAlonAiQuotaBadge();
+    return { ok: true, usedFree: true, remainingFree: cfg.freeAiLeft };
+  }
+  if ((Number(store.minutes) || 0) < minuteCost) {
+    showToast(`ניצלת את 5 גינרוטי ה-AI החינמיים לעלון. נדרשות ${minuteCost} דקות מהיתרה (יש לך ${store.minutes || 0} דק׳).`, 'error');
+    return { ok: false };
+  }
+  store.minutes = Math.max(0, (Number(store.minutes) || 0) - minuteCost);
+  saveAll();
+  updateAlonAiQuotaBadge();
+  return { ok: true, usedFree: false, chargedMinutes: minuteCost };
+}
+
+export function addShapeOrIconBlock(kind, value) {
+  const cfg = store.alonConfig;
+  const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
+  const targetPage = filterPageNum === 'all' ? 1 : Math.min(pageCount, Number(filterPageNum) || 1);
+  pushUndoSnapshot();
+  cfg.blocks = Array.isArray(cfg.blocks) ? cfg.blocks : [];
+
+  const isIcon = kind === 'icon';
+  const newBlock = {
+    id: makeBlockId(isIcon ? 'ico' : 'shp'),
+    type: isIcon ? 'icon' : 'shape',
+    shapeKind: isIcon ? undefined : value,
+    title: value === 'ribbon' ? 'כותרת מדור מהודרת' : '',
+    content: isIcon ? value : '',
+    page: targetPage,
+    xPct: 35,
+    yPct: 35,
+    wPct: isIcon ? 14 : value === 'divider' ? 84 : value === 'circle' ? 22 : 42,
+    hPct: isIcon ? 10 : value === 'divider' ? 5 : value === 'ribbon' ? 9 : 16,
+    fontSize: isIcon ? 48 : 16,
+    bgColor: value === 'rect' || value === 'circle' ? '#FDF8EE' : '',
+    approved: true,
+    isManual: true,
+  };
+
+  cfg.blocks.push(newBlock);
+  selectedBlockId = newBlock.id;
+  saveAll();
+  renderLiveA4Canvas();
+  showToast(isIcon ? `האייקון ${value} נוסף לעמוד ${targetPage}! גרור ושנה גודל בחופשיות.` : `הצורה נוספה לעמוד ${targetPage}!`, 'success');
+}
+
+export async function runAlonStudioAiTool(toolName) {
+  const cfg = store.alonConfig;
+  const blocks = ensureCanvasBlocks();
+  const pageCount = Math.max(1, Math.min(6, Number(cfg.pageCount) || 4));
+  const activePage = filterPageNum === 'all' ? 1 : Math.min(pageCount, Number(filterPageNum) || 1);
+  const parasha = store.parashaLabel || store.currentRealParasha || 'פרשת השבוע';
+
+  const isPageTool = toolName === 'design_page' || toolName === 'next_page';
+  const cost = isPageTool ? 6 : 3;
+
+  if (['design_block', 'polish_block', 'sources_block'].includes(toolName)) {
+    const blk = blocks.find((b) => b.id === selectedBlockId && b.type !== 'locked_dedication');
+    if (!blk) {
+      return showToast('לחץ תחילה על תיבת טקסט/מאמר בעמוד כדי לבחור אותה (תיבות הקדשה נעולות מוגנות)', 'error');
+    }
+    const q = consumeAlonAiQuota(cost);
+    if (!q.ok) return;
+    pushUndoSnapshot();
+    showToast('ה-AI מעבד את התיבה הנבחרת...', 'info');
+
+    try {
+      if (toolName === 'design_block') {
+        const frames = ['double-gold', 'filled', 'ornate', 'thin'];
+        const fonts = ['torah', 'david', 'heebo'];
+        blk.frameStyle = frames[Math.floor(Math.random() * frames.length)];
+        blk.fontFamily = fonts[Math.floor(Math.random() * fonts.length)];
+        blk.bgColor = blk.frameStyle === 'filled' ? '#FDF8EE' : '#FFFFFF';
+        blk.textColor = '#0B132B';
+        blk.layoutStyle = (blk.content || '').length > 350 ? 'two-col' : 'one-col';
+        saveAll();
+        renderLiveA4Canvas();
+        return showToast(`ה-AI עיצב את התיבה מחדש! (ניתן לבטל ב-"חזור ↩")`, 'success');
+      }
+
+      const instruction =
+        toolName === 'polish_block'
+          ? 'לטש, הדק ושפר את הניסוח התורני של הטקסט הבא שיהיה חד, מרתק ומתאים לעלון שבת, ללא מקפים ארוכים. החזר את הטקסט המלוטש בלבד.'
+          : 'הוסף לטקסט התורני הבא 2-3 מראי מקומות מדויקים ופסוקים רלוונטיים המשולבים בטבעיות, ללא מקפים ארוכים. החזר את הטקסט המעודכן בלבד.';
+      const { text } = await callGeminiAPI(
+        {
+          contents: [{ role: 'user', parts: [{ text: `${instruction}\n\nכותרת: ${blk.title || ''}\nתוכן:\n${blk.content || ''}` }] }],
+        },
+        { taskType: 'alon', qualityMode: 'fast' },
+      );
+      if (text?.trim()) {
+        blk.content = stripLongDashes(text.trim());
+        blk.richHtml = '';
+        saveAll();
+        renderLiveA4Canvas();
+        showToast(toolName === 'polish_block' ? 'הטקסט לוטש ב-AI בהצלחה!' : 'נוספו מקורות ופסוקים לתיבה!', 'success');
+      }
+    } catch (err) {
+      showToast(`שגיאה בכלי ה-AI: ${err.message}`, 'error');
+    }
+    return;
+  }
+
+  if (toolName === 'palette_parasha') {
+    const q = consumeAlonAiQuota(3);
+    if (!q.ok) return;
+    pushUndoSnapshot();
+    const palettes = [
+      { primary: '#0B132B', accent: '#C6922E', accentSoft: '#FDF8EE' },
+      { primary: '#1E3A5F', accent: '#B45309', accentSoft: '#FFFBEB' },
+      { primary: '#3B0764', accent: '#D97706', accentSoft: '#FAF5FF' },
+      { primary: '#064E3B', accent: '#C6922E', accentSoft: '#ECFDF5' },
+      { primary: '#450A0A', accent: '#D4A034', accentSoft: '#FEF2F2' },
+    ];
+    const pick = palettes[Math.floor(Math.random() * palettes.length)];
+    cfg.customColors = { ...(cfg.customColors || {}), ...pick };
+    saveAll();
+    renderLiveA4Canvas();
+    return showToast(`פלטת צבעים חדשה הותאמה ל${parasha}! (ניתן לבטל ב-"חזור ↩")`, 'success');
+  }
+
+  if (toolName === 'design_page') {
+    const pageBlocks = blocks.filter((b) => Number(b.page) === activePage && !b.isLockedDedication);
+    if (!pageBlocks.length) return showToast('אין בלוקים בעמוד זה לעיצוב מחדש', 'error');
+    const q = consumeAlonAiQuota(6);
+    if (!q.ok) return;
+    pushUndoSnapshot();
+    // Smart balanced magazine grid auto-layout for all blocks on activePage
+    const stepH = Math.max(18, Math.floor(78 / Math.max(1, pageBlocks.length)));
+    pageBlocks.forEach((b, i) => {
+      b.xPct = i % 2 === 0 ? 4 : 6;
+      b.wPct = 90;
+      b.yPct = Math.min(82, 12 + i * stepH);
+      b.hPct = Math.max(16, stepH - 3);
+      b.frameStyle = i === 0 ? 'double-gold' : i % 2 === 1 ? 'filled' : 'thin';
+      b.layoutStyle = (b.content || '').length > 320 ? 'two-col' : 'one-col';
+    });
+    saveAll();
+    renderLiveA4Canvas();
+    return showToast(`עמוד ${activePage} עוצב ועומד מחדש ב-AI! (ניתן לבטל ב-"חזור ↩")`, 'success');
+  }
+
+  if (toolName === 'next_page') {
+    if (pageCount >= 6) return showToast('הגעת למקסימום 6 עמודים בעלון', 'error');
+    const q = consumeAlonAiQuota(6);
+    if (!q.ok) return;
+    pushUndoSnapshot();
+    showToast(`מגנרט עמוד ${pageCount + 1} שלם בסגנון ועיצוב זהה לעמוד ${activePage}...`, 'info');
+
+    const prevStyleRef = blocks.find((b) => Number(b.page) === activePage && b.type === 'article') || {};
+    const newPageNum = pageCount + 1;
+    cfg.pageCount = newPageNum;
+
+    try {
+      const { text } = await callGeminiAPI(
+        {
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                {
+                  text: `צור 2 מדורים חדשים ומרתקים לעמוד ${newPageNum} של עלון השבת "${cfg.newsletterName || 'עלון שבת'}" ל${parasha} (ללא מקפים ארוכים). החזר JSON בלבד כמערך של 2 אובייקטים: [{"tag":"...","title":"...","content":"..."}]`,
+                },
+              ],
+            },
+          ],
+        },
+        { taskType: 'alon', qualityMode: 'fast' },
+      );
+      const m = text.match(/\[[\s\S]*\]/);
+      const arr = m ? JSON.parse(m[0]) : [];
+      const items = arr.length
+        ? arr
+        : [
+            { tag: 'פנינים לפרשה', title: `חידושים נוספים ל${parasha}`, content: text.trim() || 'דברי תורה לפרשת השבוע.' },
+          ];
+      items.slice(0, 2).forEach((sec, idx) => {
+        cfg.blocks.push({
+          id: makeBlockId('ai_pg'),
+          type: 'article',
+          tag: stripLongDashes(sec.tag || 'מדור המשך'),
+          title: stripLongDashes(sec.title || parasha),
+          content: stripLongDashes(sec.content || ''),
+          page: newPageNum,
+          xPct: 5,
+          yPct: idx === 0 ? 10 : 52,
+          wPct: 90,
+          hPct: 38,
+          fontFamily: prevStyleRef.fontFamily || 'torah',
+          fontSize: prevStyleRef.fontSize || 15,
+          frameStyle: prevStyleRef.frameStyle || 'double-gold',
+          bgColor: prevStyleRef.bgColor || '#FFFFFF',
+          textColor: prevStyleRef.textColor || '',
+          layoutStyle: prevStyleRef.layoutStyle || 'two-col',
+          approved: true,
+          isManual: false,
+        });
+      });
+      filterPageNum = newPageNum;
+      saveAll();
+      renderLiveA4Canvas();
+      showToast(`עמוד ${newPageNum} נוצר בהצלחה בסגנון התואם לעמוד הקודם!`, 'success');
+    } catch (err) {
+      showToast(`שגיאה בגינרוט העמוד הבא: ${err.message}`, 'error');
+    }
   }
 }

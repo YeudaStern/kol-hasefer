@@ -5,10 +5,49 @@ import {
   validateGeminiPayload,
 } from './_lib/security.js';
 import { getModelChainForTask } from './_lib/model-router.js';
+import { dbList } from './_lib/db-store.js';
 import { logUsageEvent } from './_lib/storage-adapter.js';
 
 let cachedGlobalRules = [];
 let cachedGlobalRulesAt = 0;
+let cachedLibItems = [];
+let cachedLibItemsAt = 0;
+
+async function getLibraryInspirationSnippets(promptText = '') {
+  const now = Date.now();
+  if (now - cachedLibItemsAt > 60_000 || cachedLibItems.length === 0) {
+    try {
+      const items = await dbList('lib_item', 40);
+      cachedLibItems = (items || []).filter((i) => i && i.visibility !== 'private' && i.content);
+      cachedLibItemsAt = now;
+    } catch {
+      // keep previous cache
+    }
+  }
+  if (!cachedLibItems.length) return [];
+  const words = String(promptText || '')
+    .toLowerCase()
+    .split(/[\s,.;:!?()"׳״]+/)
+    .filter((w) => w.length >= 3)
+    .slice(0, 12);
+
+  const scored = cachedLibItems
+    .map((it) => {
+      const hay = `${it.title || ''} ${it.category || ''} ${it.topic || ''}`.toLowerCase();
+      let score = 0;
+      for (const w of words) {
+        if (hay.includes(w)) score += 2;
+      }
+      return { it, score };
+    })
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 2);
+
+  return scored.map(
+    ({ it }) => `מתוך "${it.title}" (${it.category || 'אוצר'}): ${String(it.content || '').slice(0, 280).replace(/\s+/g, ' ')}`,
+  );
+}
 
 async function getActiveGlobalAiRules() {
   const now = Date.now();
@@ -82,14 +121,24 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: validation.error });
   }
 
-  // Auto-inject active global learned AI rules into systemInstruction so every generation self-improves
-  const globalRules = await getActiveGlobalAiRules();
+  // Auto-inject active global learned AI rules + relevant Torah Library inspiration snippets (RAG)
+  const userTextSample = String(geminiBody.contents?.[0]?.parts?.[0]?.text || '').slice(0, 400);
+  const [globalRules, libSnippets] = await Promise.all([
+    getActiveGlobalAiRules(),
+    taskType === 'transcribe' || taskType === 'ocr' ? Promise.resolve([]) : getLibraryInspirationSnippets(userTextSample),
+  ]);
+  let injectedContext = '';
   if (globalRules.length > 0) {
-    const ruleText = `\n\nהנחיות איכות שלמד המודל ממשוב המשתמשים (חובה להקפיד):\n- ${globalRules.join('\n- ')}`;
+    injectedContext += `\n\nהנחיות איכות שלמד המודל ממשוב המשתמשים (חובה להקפיד):\n- ${globalRules.join('\n- ')}`;
+  }
+  if (libSnippets.length > 0) {
+    injectedContext += `\n\nהשראה וסגנון תורני מקבצים נבחרים באוצר הקהילה (היעזר בסגנון ובמקורות הרלוונטיים מבלי להעתיק מילה במילה):\n- ${libSnippets.join('\n- ')}`;
+  }
+  if (injectedContext) {
     if (geminiBody.systemInstruction?.parts?.[0]?.text) {
-      geminiBody.systemInstruction.parts[0].text += ruleText;
+      geminiBody.systemInstruction.parts[0].text += injectedContext;
     } else {
-      geminiBody.systemInstruction = { parts: [{ text: ruleText.trim() }] };
+      geminiBody.systemInstruction = { parts: [{ text: injectedContext.trim() }] };
     }
   }
 
